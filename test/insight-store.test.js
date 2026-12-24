@@ -30,7 +30,9 @@ function setUp({ version, reader = inline(), ...options } = {}) {
 const poll = async (done, what) => { for (let k = 0; k < 1000; k += 1) { const value = await done(); if (value) return value; await new Promise((r) => setTimeout(r, 5)); } throw new Error(`waited too long: ${what}`); };
 const filesIn = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir) : []);
 const read = async (store) => { await store.refresh({ force: true }); await store.settled(); return summarizeInsight(store.sessions(), { range: 'all', now: NOW }); };
-const logs = (count, seed = 7) => { const rnd = random(seed); return Array.from({ length: count }, (_, k) => randomLog(rnd, `s-${k}`)); };
+// By today's clock: a time still to come is not believed (`npm run test:clock` sets the clock back).
+const recent = (rnd) => NOW - 5 * 86_400_000 + rnd.int(3 * 86_400_000);
+const logs = (count, seed = 7) => { const rnd = random(seed); return Array.from({ length: count }, (_, k) => randomLog(rnd, `s-${k}`, { at: recent(rnd) })); };
 const spyRuns = (store) => { const ran = []; const run = store.reader.run.bind(store.reader); store.reader.run = (job, how) => { ran.push(job.id); return run(job, how); }; return ran; };
 
 test('the same figures from the worker thread, from this thread, and through the host\'s own storage (DSH 0.2.1)', async () => {
@@ -291,7 +293,7 @@ test('a worker that hangs is stopped and the log left out; no worker at all read
 test('a log longer than its turn goes on after the others, and ends complete', async () => {
   const { host, store } = setUp({ turnMs: 1 });
   const rnd = random(5);
-  const made = Array.from({ length: 3 }, (_, k) => randomLog(rnd, `long-${k}`));
+  const made = Array.from({ length: 3 }, (_, k) => randomLog(rnd, `long-${k}`, { at: recent(rnd) }));
   for (const { log } of made) { while (log.events.length < 12_000) log.begin('x'.repeat(200)).reply({ usage: null }).end(); host.put(log, { raw: true }); }
   const ran = spyRuns(store);
   const s = await read(store);

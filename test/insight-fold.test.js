@@ -186,7 +186,7 @@ test('events that are unknown, misshapen or named like object internals do no ha
   for (const [type, data] of [['future/event', { a: 1 }], ['assistant/message', null], ['assistant/message', { message: 5, usage: { inputTokens: 'many' } }], ['tool/result', {}], ['user/message', undefined], ['request/header', { header: { tools: [null, 7] } }],
     ['step/end', {}], ['turn/end', {}], ['approval/decided', {}], ['tool/call', {}], ['compaction/summary', { usage: { inputTokens: -5 } }], ['team/task', {}]]) log.add(type, data, { surfaceOp: 'append' });
   const f = fold(JSON.parse(JSON.stringify(log)));
-  const again = new Fold({ state: JSON.parse(JSON.stringify(f.state())) });
+  const again = new Fold({ state: JSON.parse(JSON.stringify(f.state())), now: T0 + 30 * 86_400_000 });
   assert.equal(again.s.days[dayOf(T0)].tools.__proto__.n, 1);
   assert.equal(again.s.days[dayOf(T0)].tools.constructor.n, 1);
 });
@@ -206,9 +206,10 @@ test('random logs: the classes add up to the tokens, the phases to the turns, an
     for (const d of days) for (const key of TIME_PARTS) assert.ok(d.time[key] >= 0);
     assert.equal(days.reduce((n, d) => n + TIME_PARTS.reduce((m, key) => m + d.time[key], 0), 0), truth.wall, `seed ${seed}`);
     // Stopped after any event, stored as JSON, and gone on.
-    let g = new Fold();
+    const now = T0 + 30 * 86_400_000;
+    let g = new Fold({ now });
     g.take(log.head);
-    for (const event of log.events) { if (rnd.next() < 0.2) g = new Fold({ state: JSON.parse(JSON.stringify(g.state())) }); g.take(event); }
+    for (const event of log.events) { if (rnd.next() < 0.2) g = new Fold({ state: JSON.parse(JSON.stringify(g.state())), now }); g.take(event); }
     assert.deepEqual(JSON.parse(JSON.stringify([g.state(), brief(g)])), JSON.parse(JSON.stringify([f.state(), brief(f)])), `seed ${seed}`);
   }
 });
