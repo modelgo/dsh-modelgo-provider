@@ -1352,13 +1352,13 @@ test('the peak hint in English; without cheaper models it names the window only;
 });
 
 /** The dock with a selection the test changes, as the host publishes it, and how often each draw asked for access. */
-const liveDock = async ({ selection, hints = {}, access = () => true, localStorage }) => {
+const liveDock = async ({ selection, hints = {}, access = () => true, localStorage, ...page }) => {
   const state = { selection, turns: [{ turn: 1, seq: 1 }] };
   let asked = 0;
   const client = loadClient({
-    lang: 'zh', answer: async (name, payload) => (name === 'peakHint' ? { ok: true, value: hints[payload.model] ?? { enabled: true, peak: false } } : host({ pricing: TABLE })(name, payload)),
+    lang: 'zh', answer: async (name, payload) => (name === 'peakHint' ? { ok: true, value: (typeof hints === 'function' ? hints() : hints)[payload.model] ?? { enabled: true, peak: false } } : host({ pricing: TABLE })(name, payload)),
     session: { selectModel: async ({ provider, model }) => { state.selection = { ...state.selection, next: { provider, model } }; return { ok: true }; } },
-    localStorage,
+    localStorage, ...page,
   });
   await ticks();
   const dock = client.mount(DOCK, { sessionId: 'sess-1', useProjection: (key) => ({ modelSelection: state.selection, turnOutline: state.turns })[key], useAccess: () => { asked += 1; return access(); } });
@@ -1453,6 +1453,44 @@ test('each peak model a session is switched to is hinted; closing one closes the
   assert.deepEqual([live.dock.text(), await pick('peak-other'), await pick('peak-demo')], ['', '', '']);
   // Opened again: closed is kept, for each of them.
   for (const model of ['peak-demo', 'peak-other']) assert.equal((await liveDock({ selection: { lastUsed: null, next: on(model) }, hints: { 'peak-demo': PEAK, 'peak-other': OTHER }, localStorage })).dock.text(), '', model);
+});
+
+test('closed for one peak period only: on a page left open the hint is back in the next one', async () => {
+  const HOUR = 3600_000;
+  const start = Date.parse('2026-12-21T10:00:00+08:00');
+  // 09:00–12:00 and 14:00–18:00.
+  const periods = [[start - HOUR, start + 2 * HOUR], [start + 4 * HOUR, start + 8 * HOUR]];
+  for (const label of [/^×$/, /^本时段不再提示$/]) {
+    let now = start;
+    const pending = new Map();
+    let id = 0;
+    const timers = { setTimeout: (run, ms) => { id += 1; pending.set(id, { run, at: now + ms }); return id; }, clearTimeout: (key) => pending.delete(key) };
+    const hints = () => { const period = periods.find(([from, to]) => now >= from && now < to); return period ? { 'peak-demo': { ...PEAK, endsAt: period[1] } } : {}; };
+    const { dock } = await liveDock({ selection: { lastUsed: on('peak-demo'), next: on('peak-demo') }, hints, timers, clock: () => now });
+    /** The page's clock moves on to `to`; what it scheduled runs when it is due. */
+    const until = async (to) => {
+      for (;;) {
+        const [key, next] = [...pending].filter(([, timer]) => timer.at <= to).sort((a, b) => a[1].at - b[1].at)[0] ?? [];
+        if (!next) break;
+        pending.delete(key);
+        now = Math.max(now, next.at);
+        next.run();
+        await dock.settle();
+      }
+      now = to;
+      await dock.settle();
+    };
+    assert.match(dock.text(), /peak-demo 现在是高峰时段/);
+    button(dock, label).props.onClick();
+    await dock.settle();
+    assert.equal(dock.text(), '');
+    await until(start + 1.9 * HOUR);
+    assert.equal(dock.text(), '', 'the same period');
+    await until(start + 3.9 * HOUR);
+    assert.equal(dock.text(), '', 'between the two');
+    await until(start + 4.3 * HOUR);
+    assert.match(dock.text(), /peak-demo 现在是高峰时段/, `the next period, after ${label}`);
+  }
 });
 
 test('what earlier versions kept about the peak hint is read: closed stays closed, a model seen no longer silences another', async () => {

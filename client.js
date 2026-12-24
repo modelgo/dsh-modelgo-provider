@@ -4371,7 +4371,7 @@ window.__ModuleLoader__.load({
       const model = chosen?.provider === ROUTE ? chosen.model : undefined;
       const [hint, setHint] = useState(undefined);
       const [tick, setTick] = useState(0);
-      const [closed, setClosed] = useState(false);
+      const [, setClosed] = useState(0);
       const [switching, setSwitching] = useState(undefined);
       const [message, setMessage] = useState(undefined);
       const call = modelgo?.call;
@@ -4387,29 +4387,30 @@ window.__ModuleLoader__.load({
         const wait = hint?.peak ? Math.max(1000, Math.min(hint.endsAt - Date.now() + 1000, 10 * 60_000)) : 10 * 60_000;
         const timer = setTimeout(() => setTick((n) => n + 1), wait);
         return () => clearTimeout(timer);
-      }, [model, hint?.endsAt]);
+      }, [model, hint?.endsAt, tick]);
       const lastUsed = selection?.lastUsed?.model;
       // Switched here: the peak line no longer applies, only the confirmation stays, until it is closed, the
       // next message is sent, or another model is picked. The host may say the new model is next a moment after its answer.
       const arrived = message?.kind === 'ok' && model === message.to;
       useEffect(() => { if (arrived && !message.arrived) setMessage({ ...message, arrived: true }); }, [arrived]);
-      const done = message?.kind === 'ok' && !closed && message.lastUsed === lastUsed && message.turn === turn && (arrived || (model === message.from && !message.arrived));
+      const done = message?.kind === 'ok' && message.lastUsed === lastUsed && message.turn === turn && (arrived || (model === message.from && !message.arrived));
       // Over is over: picking that model again later does not bring it back.
       const over = message?.kind === 'ok' && !done;
       useEffect(() => { if (over) setMessage(undefined); }, [over]);
       if (done) {
         return h('div', { className: 'mgo-peak', role: 'status', 'aria-live': 'polite' },
           h('p', { className: 'mgo-grow mgo-msg ok' }, message.text),
-          h('div', { className: 'mgo-peak-actions' }, h('button', { type: 'button', className: 'mgo-btn quiet mgo-peak-x', 'aria-label': t.peakClose, title: t.peakClose, onClick: () => { peakMemory.close(sessionId, message.endsAt); setClosed(true); } }, '×')));
+          h('div', { className: 'mgo-peak-actions' }, h('button', { type: 'button', className: 'mgo-btn quiet mgo-peak-x', 'aria-label': t.peakClose, title: t.peakClose, onClick: () => { peakMemory.close(sessionId, message.endsAt); setMessage(undefined); } }, '×')));
       }
-      if (!hint?.enabled || !hint.peak || hint.model !== model || closed || !sessionId) return null;
+      if (!hint?.enabled || !hint.peak || hint.model !== model || !sessionId) return null;
       if (peakMemory.closed(sessionId, hint.endsAt)) return null;
       const select = modelgo?.selectModel;
       const canSwitch = typeof select === 'function' && allowed;
       const end = clock(t, hint.endsAt);
       const ruleEnd = hint.end && hint.end !== end ? t.peakZone(hint.timeZone, hint.end) : '';
       const pct = (x) => `${Math.round(x * 100)}%`;
-      const close = (everywhere) => { peakMemory.close(sessionId, hint.endsAt, everywhere); setClosed(true); };
+      // Closed for this period only: peakMemory says for which, the state just draws again.
+      const close = (everywhere) => { peakMemory.close(sessionId, hint.endsAt, everywhere); setClosed((n) => n + 1); };
       const swap = (alt) => {
         setSwitching(alt.id);
         setMessage(undefined);
