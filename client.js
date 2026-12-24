@@ -4355,6 +4355,9 @@ window.__ModuleLoader__.load({
       const selection = typeof useProjection === 'function' ? useProjection('modelSelection') : undefined;
       // A Hook like the others: asked on every draw, before any early return.
       const allowed = typeof useAccess === 'function' ? useAccess('session/selectModel') !== false : true;
+      // The conversation's turns: each message sent begins one, also on the model used before.
+      const outline = typeof useProjection === 'function' ? useProjection('turnOutline') : undefined;
+      const turn = Array.isArray(outline) ? outline.at(-1)?.turn : undefined;
       const chosen = selection?.next ?? selection?.lastUsed;
       const model = chosen?.provider === ROUTE ? chosen.model : undefined;
       const [hint, setHint] = useState(undefined);
@@ -4381,7 +4384,10 @@ window.__ModuleLoader__.load({
       // next message is sent, or another model is picked. The host may say the new model is next a moment after its answer.
       const arrived = message?.kind === 'ok' && model === message.to;
       useEffect(() => { if (arrived && !message.arrived) setMessage({ ...message, arrived: true }); }, [arrived]);
-      const done = message?.kind === 'ok' && !closed && message.lastUsed === lastUsed && (arrived || (model === message.from && !message.arrived));
+      const done = message?.kind === 'ok' && !closed && message.lastUsed === lastUsed && message.turn === turn && (arrived || (model === message.from && !message.arrived));
+      // Over is over: picking that model again later does not bring it back.
+      const over = message?.kind === 'ok' && !done;
+      useEffect(() => { if (over) setMessage(undefined); }, [over]);
       if (done) {
         return h('div', { className: 'mgo-peak', role: 'status', 'aria-live': 'polite' },
           h('p', { className: 'mgo-grow mgo-msg ok' }, message.text),
@@ -4399,7 +4405,7 @@ window.__ModuleLoader__.load({
         setSwitching(alt.id);
         setMessage(undefined);
         Promise.resolve().then(() => select({ sessionId, provider: ROUTE, model: alt.id })).then(
-          (result) => { setSwitching(undefined); setMessage(result?.ok === false ? { kind: 'bad', text: t.peakSwitchFailed } : { kind: 'ok', text: t.peakSwitched(alt.name), from: model, to: alt.id, lastUsed, endsAt: hint.endsAt }); },
+          (result) => { setSwitching(undefined); setMessage(result?.ok === false ? { kind: 'bad', text: t.peakSwitchFailed } : { kind: 'ok', text: t.peakSwitched(alt.name), from: model, to: alt.id, lastUsed, turn, endsAt: hint.endsAt }); },
           () => { setSwitching(undefined); setMessage({ kind: 'bad', text: t.peakSwitchFailed }); },
         );
       };

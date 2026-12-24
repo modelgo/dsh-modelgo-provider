@@ -1344,7 +1344,7 @@ test('the peak hint in English; without cheaper models it names the window only;
 
 /** The dock with a selection the test changes, as the host publishes it, and how often each draw asked for access. */
 const liveDock = async ({ selection, hints = {}, access = () => true, localStorage }) => {
-  const state = { selection };
+  const state = { selection, turns: [{ turn: 1, seq: 1 }] };
   let asked = 0;
   const client = loadClient({
     lang: 'zh', answer: async (name, payload) => (name === 'peakHint' ? { ok: true, value: hints[payload.model] ?? { enabled: true, peak: false } } : host({ pricing: TABLE })(name, payload)),
@@ -1352,7 +1352,7 @@ const liveDock = async ({ selection, hints = {}, access = () => true, localStora
     localStorage,
   });
   await ticks();
-  const dock = client.mount(DOCK, { sessionId: 'sess-1', useProjection: () => state.selection, useAccess: () => { asked += 1; return access(); } });
+  const dock = client.mount(DOCK, { sessionId: 'sess-1', useProjection: (key) => ({ modelSelection: state.selection, turnOutline: state.turns })[key], useAccess: () => { asked += 1; return access(); } });
   await dock.settle();
   return { dock, state, asked: () => asked, calls: () => client.calls.filter((c) => c.method === 'modelgo.peakHint').map((c) => c.payload.model) };
 };
@@ -1370,8 +1370,8 @@ test('the peak hint follows the model the next message uses, not the one last us
 });
 
 test('switched from the hint: the confirmation stays until the next message or another choice', async () => {
-  const swapped = async () => {
-    const live = await liveDock({ selection: { lastUsed: on('peak-demo'), next: on('peak-demo') }, hints: { 'peak-demo': PEAK } });
+  const swapped = async (lastUsed = 'peak-demo') => {
+    const live = await liveDock({ selection: { lastUsed: on(lastUsed), next: on('peak-demo') }, hints: { 'peak-demo': PEAK } });
     button(live.dock, /^切换$/).props.onClick();
     await live.dock.settle();
     assert.equal(live.state.selection.next.model, 'deepseek-flash');
@@ -1382,10 +1382,18 @@ test('switched from the hint: the confirmation stays until the next message or a
   sent.state.selection = { lastUsed: on('deepseek-flash'), next: on('deepseek-flash') };
   await sent.dock.settle();
   assert.equal(sent.dock.text(), '');
+  // The model switched to is the one used before the peak model was tried: only the new turn tells.
+  const same = await swapped('deepseek-flash');
+  same.state.turns = [...same.state.turns, { turn: 2, seq: 9 }];
+  await same.dock.settle();
+  assert.equal(same.dock.text(), '');
   const other = await swapped();
   other.state.selection = { ...other.state.selection, next: on('gpt-5') };
   await other.dock.settle();
   assert.equal(other.dock.text(), '');
+  other.state.selection = { ...other.state.selection, next: on('deepseek-flash') };
+  await other.dock.settle();
+  assert.equal(other.dock.text(), '', 'picked by hand later: not said again');
   const back = await swapped();
   back.state.selection = { ...back.state.selection, next: on('peak-demo') };
   await back.dock.settle();
