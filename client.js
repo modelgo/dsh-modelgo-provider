@@ -122,7 +122,8 @@ window.__ModuleLoader__.load({
       badFormat: '密钥以 mgk_ 开头，且不含空格。请检查是否粘贴完整。',
       auth: '这个密钥无效。请确认它没有被删除。',
       network: '无法连接 ModelGo，请检查网络后重试。',
-      notSaved: (m) => `${m}密钥没有保存。`,
+      notSaved: (m) => `密钥没有保存：${m}`,
+      notRemoved: (m) => `密钥没有移除：${m}`,
       storedBroken: (m) => `已保存的密钥无法读取模型列表：${m}`,
       saved: (n) => (n === null ? '已保存。' : `已保存，可用 ${n} 个模型。`),
       savedEmpty: '已保存，但这个密钥目前没有可用的对话模型。请在 ModelGo 控制台检查它的模型权限。',
@@ -640,7 +641,8 @@ window.__ModuleLoader__.load({
       badFormat: 'A key starts with mgk_ and has no spaces. Check that it was pasted completely.',
       auth: 'This key is not valid. Check that it has not been deleted.',
       network: 'Could not reach ModelGo. Check your network and try again.',
-      notSaved: (m) => `${m} The key was not saved.`,
+      notSaved: (m) => `The key was not saved: ${m}`,
+      notRemoved: (m) => `The key was not removed: ${m}`,
       storedBroken: (m) => `The saved key cannot read the model list: ${m}`,
       saved: (n) => (n === null ? 'Saved.' : `Saved — ${n} models available.`),
       savedEmpty: 'Saved, but this key has no chat models available yet. Check its model permissions in the ModelGo console.',
@@ -2125,6 +2127,9 @@ window.__ModuleLoader__.load({
         return () => { turn.current += 1; };
       }, [configured, keyConfigured]);
 
+      /** `keyRef()`, or undefined once the page says what was not done and why, whatever the error. */
+      const refOr = async (failed) => { try { return await keyRef(); } catch (error) { setResult({ kind: 'bad', text: failed(explain(t, error?.message)) }); return undefined; } };
+
       const save = async () => {
         const value = key.trim();
         if (!value) { setResult({ kind: 'bad', text: t.empty }); return false; }
@@ -2135,7 +2140,9 @@ window.__ModuleLoader__.load({
         try {
           const answer = await listModels(value);
           if (!answer.ok) return refused(answer.message);
-          const stored = await remote.credentials.set(await keyRef(), value);
+          const ref = await refOr(t.notSaved);
+          if (!ref) return false;
+          const stored = await remote.credentials.set(ref, value);
           if (!stored.ok) { setResult({ kind: 'bad', text: stored.error?.message ?? t.refused }); return false; }
           turn.current += 1;
           setKey('');
@@ -2157,7 +2164,9 @@ window.__ModuleLoader__.load({
         setBusy(true);
         setResult(undefined);
         try {
-          const removed = await remote.credentials.unset(await keyRef());
+          const ref = await refOr(t.notRemoved);
+          if (!ref) return false;
+          const removed = await remote.credentials.unset(ref);
           if (removed && removed.ok === false) { setResult({ kind: 'bad', text: removed.error?.message ?? t.refused }); return false; }
           turn.current += 1;
           setOverride(false);

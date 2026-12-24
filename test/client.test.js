@@ -118,17 +118,26 @@ test('"saved" takes the place of the vendor marks and gives it back, so nothing 
   assert.ok(parts().includes('mgo-notice bad'));
 });
 
-test('where the key goes cannot be told: nothing is stored, and the page says it was not', async () => {
-  const stored = [];
-  const client = loadClient({ lang: 'zh', answer: host({ keyRef: { refuse: { message: 'network error' } } }), credentials: { set: async (...args) => { stored.push(args); return { ok: true }; } } });
-  const page = client.mount('settings.models.provider-card#modelgo', { keyConfigured: false });
-  await page.settle();
-  page.find((n) => n.type === 'input' && n.props.type === 'password')[0].props.onChange({ target: { value: 'mgk_made_up_key_00000001' } });
-  await page.settle();
-  page.find((n) => n.type === 'form')[0].props.onSubmit({ preventDefault() {} });
-  await page.settle();
-  assert.deepEqual(stored, []);
-  assert.match(page.text(), /没有保存|未保存/);
+test('where the key goes cannot be told: nothing is stored or removed, and the page says so, whatever the error', async () => {
+  for (const [lang, saved, removed, refused] of [['zh', '密钥没有保存：', '密钥没有移除：', 'DSH 拒绝了这次操作。'], ['en', 'The key was not saved: ', 'The key was not removed: ', 'DSH refused this operation.']]) {
+    for (const [message, said] of [['network error', undefined], ['HTTP 404', 'HTTP 404'], ['Unknown endpoint modelgo.keyRef', 'Unknown endpoint modelgo.keyRef'], ['', refused]]) {
+      const asked = [];
+      const credentials = { set: async (...args) => { asked.push(args); return { ok: true }; }, unset: async (...args) => { asked.push(args); return { ok: true }; } };
+      const page = loadClient({ lang, answer: host({ keyRef: { refuse: { message } } }), credentials }).mount('settings.models.provider-card#modelgo', { keyConfigured: true });
+      await page.settle();
+      page.find((n) => n.type === 'input' && n.props.type === 'password')[0].props.onChange({ target: { value: 'mgk_made_up_key_00000001' } });
+      await page.settle();
+      page.find((n) => n.type === 'form')[0].props.onSubmit({ preventDefault() {} });
+      await page.settle();
+      assert.ok(page.text().includes(saved + (said ?? '')), `${lang} save, ${message || 'no message'}: ${page.text()}`);
+      button(page, /^(移除|Remove)$/).props.onClick();
+      await page.settle();
+      page.find((n) => n.type === 'button' && n.props.autoFocus)[0].props.onClick();
+      await page.settle();
+      assert.ok(page.text().includes(removed + (said ?? '')), `${lang} remove, ${message || 'no message'}: ${page.text()}`);
+      assert.deepEqual(asked, []);
+    }
+  }
 });
 
 test('the page is the top block and four tabs, opening on usage; without the plugin\'s own calls it is the top block alone', async () => {
