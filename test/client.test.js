@@ -1411,6 +1411,9 @@ test('the line under a model row starts below its price: no negative margin draw
   const source = fs.readFileSync(new URL('../client.js', import.meta.url), 'utf8');
   const [, margin] = source.match(/^\s*\.mgo-item-sub\{[^}]*margin:([^;}]*)/m);
   assert.doesNotMatch(margin.split(' ')[0], /^-/, `the first line under the row is pulled up by ${margin.split(' ')[0]}`);
+  // A second line may close part of the gap the first leaves below itself, never more than that.
+  const [, next] = source.match(/^\s*\.mgo-item-sub\+\.mgo-item-sub\{margin-top:(-?\d+)px\}/m);
+  assert.ok(parseInt(margin.split(' ')[2], 10) + Number(next) >= 0, `the second line is pulled ${next}px, over the first`);
 });
 
 test('the peak chip never runs over the column before the price: it wraps above the price where both do not fit (#40)', () => {
@@ -1419,7 +1422,20 @@ test('the peak chip never runs over the column before the price: it wraps above 
   assert.match(now, /display:flex/);
   assert.match(now, /flex-wrap:wrap/);
   // Chip and price together take up to 176 px ("peak ×2 $0.6402 / $1.9206").
-  assert.ok(Number(source.match(/^\s*\.mgo-facts\{[^}]*grid-template-columns:\d+px (\d+)px/m)[1]) >= 176, 'at the usual width they share a line');
+  // With and without the New chat button (.go), which is a column of its own.
+  for (const row of ['.mgo-facts', '.mgo-facts.go']) {
+    const rule = source.slice(source.indexOf(`\n      ${row}{`)).match(/grid-template-columns:\d+px (\d+)px/);
+    assert.ok(Number(rule[1]) >= 176, `${row}: at the usual width they share a line`);
+  }
+});
+
+test('the facts of a model row go under its name up to 900 px, where the columns would cut the name off, and not on a desktop page (#40)', () => {
+  const source = fs.readFileSync(new URL('../client.js', import.meta.url), 'utf8');
+  const [, block] = source.split('/* Too narrow for the columns beside a readable name');
+  assert.equal(block.match(/@container mgo \(max-width:(\d+)px\)/)[1], '900');
+  assert.match(block.split('/* discount badges')[0], /\.mgo-facts,\.mgo-facts\.go\{display:flex/);
+  // A touch screen always shows Rename: just above that width the price column gives the name its room back.
+  assert.match(source, /@media \(hover:none\)\{@container mgo \(max-width:980px\)\{\s*\.mgo-facts\{grid-template-columns:76px 150px [^}]*\}\s*\.mgo-facts\.go\{grid-template-columns:76px 150px /);
 });
 
 test('a model row: official price struck out, ModelGo price, a badge in its tier, none without a cheaper official price', async () => {

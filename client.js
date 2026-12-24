@@ -1855,19 +1855,23 @@ window.__ModuleLoader__.load({
       .mgo-pick-price{display:block;margin-top:1px;font-size:12px;color:var(--mgo-ink2);font-variant-numeric:tabular-nums}
       .mgo-pick .mgo-disc{flex:none;padding:1px 8px;font-size:11.5px}
       .mgo-pick .mgo-disc small{display:inline;font-size:10px;font-weight:600;color:inherit}
-      @container mgo (max-width:860px){
+      /* A touch screen always shows Rename: the peak chip wraps above the price, and the name gets the room. */
+      @media (hover:none){@container mgo (max-width:980px){
         .mgo-facts{grid-template-columns:76px 150px 92px 40px 36px}
         .mgo-facts.go{grid-template-columns:76px 150px 92px 40px max-content 36px}
-      }
+      }}
       /* Too narrow for the columns beside a readable name: the name on its own line, the facts under it, no struck-out price or context. */
-      @container mgo (max-width:760px){
+      @container mgo (max-width:900px){
         .mgo-facts .mgo-was,.mgo-facts>.mgo-context{display:none}
         .mgo-item{position:relative;gap:4px 8px;padding:8px 60px 8px 19px}
         .mgo-item>.mgo-item-main{flex-basis:100%;flex-wrap:wrap}
         .mgo-item-main .mgo-name{flex-basis:100%}
         .mgo-item .mgo-rename{order:1}
         /* Over the end of the name's line, not on a line of its own that stays empty until the row is pointed at. */
-        @media (hover:hover){.mgo-item .mgo-rename{position:absolute;right:60px;top:9px}}
+        @media (hover:hover){
+          .mgo-item .mgo-rename{position:absolute;right:60px;top:9px}
+          .mgo-item:hover .mgo-name,.mgo-item:focus-within .mgo-name{box-sizing:border-box;padding-right:80px}
+        }
         .mgo-facts,.mgo-facts.go{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-left:36px}
         .mgo-facts>.mgo-vis:empty{display:none}
         .mgo-facts .mgo-pcell{flex-direction:row;align-items:baseline;gap:6px}
