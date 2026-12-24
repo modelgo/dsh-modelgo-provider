@@ -1865,12 +1865,12 @@ window.__ModuleLoader__.load({
         .mgo-facts .mgo-was,.mgo-facts>.mgo-context{display:none}
         .mgo-item{position:relative;gap:4px 8px;padding:8px 60px 8px 19px}
         .mgo-item>.mgo-item-main{flex-basis:100%;flex-wrap:wrap}
-        .mgo-item-main .mgo-name{flex-basis:100%}
+        .mgo-item-main .mgo-name{flex:0 1 auto}
         .mgo-item .mgo-rename{order:1}
-        /* Over the end of the name's line, not on a line of its own that stays empty until the row is pointed at. */
+        /* In a place kept for it at the end of the name's line: pointing at the row moves and covers nothing. */
         @media (hover:hover){
+          .mgo-item>.mgo-item-main{box-sizing:border-box;padding-right:80px}
           .mgo-item .mgo-rename{position:absolute;right:60px;top:9px}
-          .mgo-item:hover .mgo-name,.mgo-item:focus-within .mgo-name{box-sizing:border-box;padding-right:80px}
         }
         .mgo-facts,.mgo-facts.go{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-left:36px}
         .mgo-facts>.mgo-vis:empty{display:none}
