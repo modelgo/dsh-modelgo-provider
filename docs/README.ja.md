@@ -44,7 +44,7 @@ DSH 0.2.1-rc.1 以降、0.5.0 未満が必要です（0.5.0 とそのプレリ�
 <td width="50%" align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-key-en-dark.png">
-  <img alt="左サイドバーの ModelGo ページの Get started タブ。上部に「One key for every model family」と、使用中のキーが未設定（Not set）であることを表示。その下のバナーには 1 つのキーで 100+ モデル、OpenAI・Anthropic・Gemini などの API、SLA 99.5%、最大 70% 節約（ベンダー公式価格比）。タブは Get started、Usage、Models、Images、Self-check。キーを貼り付ける 3 つの手順、API key 入力欄、Verify and save ボタン" src="images/screenshot-key-en-light.png" width="100%">
+  <img alt="左サイドバーの ModelGo ページの Get started タブ。キーは未設定（Not set）。バナーの先頭は最大 70% 節約（ベンダー公式価格比）、続いて 1 つのキーで 100+ モデル、OpenAI・Anthropic・Gemini などの API、SLA 99.5%。タブは Get started、Usage、Models、Images。Connect ModelGo の下に 3 つの手順、API key 入力欄、Verify and save ボタン" src="images/screenshot-key-en-light.png" width="100%">
 </picture>
 <br><sub>② ここにキーを貼り付け、Verify and save をクリック（キーを貼り付ける前の画面）</sub>
 </td>
@@ -91,12 +91,12 @@ export MODELGO_API_KEY=mgk_...
 <td width="50%" align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-models-en-dark.png">
-  <img alt="ModelGo ページ。上部にベンダーのマークが並び、伏せ字のキー mgk_de…w9Rb、接続は正常、ピッカーに 77 / 77 モデルを表示、画像生成はオン。Models タブには価格の出典、通貨、価格のあるモデル数、読み取り時刻を示す行と Read prices again。その下に検索欄、All・Recommended・New・Image input・Discounted・Hidden のフィルター、By discount。開いた Claude グループの各行に、モデル名、Image input、ModelGo 価格、コンテキスト長、New chat、スイッチ。割引のある行には取り消し線付きの公式価格と割引バッジも表示" src="images/screenshot-models-en-light.png" width="100%">
+  <img alt="ModelGo ページの Models タブ。上部に接続状態、伏せ字のキー、Replace key、Console。価格の出典、通貨、価格のあるモデル数、読み取り時刻を示す行。Pick by use には Coding 向けの 3 モデルがあり、それぞれにスコア、タスクあたりの費用、価格、Show in list、New chat。その下に検索欄、フィルター、By discount。開いた Claude グループの各行に、モデル名、Image input、ModelGo 価格、New chat、スイッチ。割引のある行には取り消し線付きの公式価格と割引バッジも表示" src="images/screenshot-models-en-light.png" width="100%">
 </picture>
 <br><sub>ベンダーごとにまとまったモデル。表示するモデルを選び、名前も変更できます</sub>
 </td>
 <td width="50%" align="center">
-<img alt="ModelGo ページの Usage タブ（過去 7 日間）。上部に推定費用、トークン、セッション、キャッシュヒット、キャッシュによる節約額、公式価格に対する節約額。日別の使用量の棒グラフ、13 週間のアクティビティのマス目、Timing セクション" src="images/screenshot-usage-en.png" width="100%">
+<img alt="ModelGo ページの Usage タブ（過去 7 日間）。先頭の最も大きな数値は公式価格に対する節約額。続いて推定費用、トークン、呼び出し回数、キャッシュヒット、キャッシュによる節約額。その下に使用量の推移、13 週間の Token Activity のマス目、モデル別の内訳" src="images/screenshot-usage-en.png" width="100%">
 <br><sub>Usage タブ：いくら、何に使ったか</sub>
 </td>
 </tr>

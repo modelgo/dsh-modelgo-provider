@@ -138,7 +138,8 @@ const measureArea = (widths) => {
         }
       });
       const size = (selector) => { const el = root.querySelector(selector); return el ? parseFloat(getComputedStyle(el).fontSize) : undefined; };
-      out.push({ case: root.dataset.case, width, texts: boxes.map((box) => box.label), covered: [...covered], lead: size('.mgo-promo-lead'), promo: size('.mgo-promo li:not(.mgo-promo-lead)'),
+      out.push({ case: root.dataset.case, width, texts: boxes.map((box) => box.label), covered: [...covered],
+        cut: [...root.querySelectorAll('.mgo-ellipsis')].filter((el) => el.checkVisibility() && el.scrollWidth > el.clientWidth + 1).map((el) => `${el.textContent} ${el.clientWidth}/${el.scrollWidth}`), lead: size('.mgo-promo-lead'), promo: size('.mgo-promo li:not(.mgo-promo-lead)'),
         figures: [...root.querySelectorAll('.mgo-usage-tiles .mgo-big')].map((el) => parseFloat(getComputedStyle(el).fontSize)) });
     }
   }
@@ -148,7 +149,7 @@ const measureArea = (widths) => {
 
 /** Every model row of every case at every width: [{ case, width, id, covered, name: [shown, full], stacked, struck, reachable }]. */
 export const measureRows = (chrome, options) => run(chrome, measure, options);
-/** Every case, a whole page, at every width: [{ case, width, texts, covered, lead, promo, figures }]. */
+/** Every case, a whole page, at every width: [{ case, width, texts, covered, cut, lead, promo, figures }]. */
 export const measurePages = (chrome, options) => run(chrome, measureArea, options);
 
 async function run(chrome, measure, { css, cases, widths, situation }) {

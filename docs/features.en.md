@@ -22,7 +22,7 @@ On the **Models** tab of **Plugins → ModelGo**, models are grouped by vendor. 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-models-en-dark.png">
-  <img alt="The ModelGo page: a row of vendor marks at the top, the masked key mgk_de…w9Rb, the connection working, 77 of 77 models shown in the picker and images on; on the Models tab, one line names the price source, currency, how many models are priced and when they were read, with Read prices again; then a search box, the All, Recommended, New, Image input, Discounted and Hidden filters and By discount; the Claude group is open, each row showing the model, Image input, the ModelGo price, context length, New chat and a switch, and a discounted one also the official price struck out and the discount badge" src="images/screenshot-models-en-light.png" width="100%">
+  <img alt="The Models tab of the ModelGo page: the connection, the masked key, Replace key and Console at the top; one line names the price source, currency, how many models are priced and when they were read; Pick by use lists three models for Coding, each with its score, cost per task, price, Show in list and New chat; then a search box, the filters and By discount; the Claude group is open, each row showing the model, Image input, the ModelGo price, New chat and a switch, and a discounted one also the official price struck out and the discount badge" src="images/screenshot-models-en-light.png" width="100%">
 </picture>
 
 ## Pick by use
@@ -37,7 +37,7 @@ On the **Usage** tab, open **Self-check and updates** at its foot. It checks by 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-self-check-en-dark.png">
-  <img alt="The Self-check tab: everything works; DSH version, connection to ModelGo, API key, model list, model protocols and image tool, all six passed, with the image tool on" src="images/screenshot-self-check-en-light.png" width="100%">
+  <img alt="Self-check and updates, open at the foot of the Usage tab: everything works; DSH version, connection to ModelGo, API key, model list, model protocols and image tool, all six passed; below, Plugin updates with the version, Check now, and the Update automatically switch, off" src="images/screenshot-self-check-en-light.png" width="100%">
 </picture>
 
 ## Generate images
@@ -62,7 +62,7 @@ When ModelGo launches models, the plugin puts no notice on the page; the top of 
 - ModelGo in the sidebar shows a count, "N new", or a dot on the collapsed rail (on DSH builds whose sidebar rows take extra content). **Opening the Models tab** counts as having seen them: the batch, image models included, goes into the list kept on this computer and the count goes away.
 - On the Models and Images tabs, newly launched models carry a "New" tag, and the Models tab's **New** filter lists the chat models that carry it. Image models with the tag are not in the chat list, so under the filter a line above the list names them, with **Images tab**.
 
-<img alt="Two screenshots side by side. Left: with new models, ModelGo in the sidebar shows 7 new; the top of the page holds the promo strip alone, with no close button and no notice. Right: after opening the Models tab the count is gone; on the New filter a line above the list names 3 new image models with Images tab, then the chat models tagged New" src="images/screenshot-new-models-en.png" width="100%">
+<img alt="Two screenshots side by side. Left: with new models, ModelGo in the sidebar shows 12 new; the top of the page holds the banner alone, with no notice. Right: after opening the Models tab the count is gone, and the New filter lists the chat models tagged New" src="images/screenshot-new-models-en.png" width="100%">
 
 What counts as new: only models your key can use and the website's price catalog lists. The "New" tag follows the catalog: a model it flags as new (`is_new`), or one not yet in the list kept on this computer. The sidebar counts only the latter. The first time (a new install, or the first start after upgrading to a version with this feature) there is no list yet. Rather than calling every model new, the plugin goes by the catalog's `is_new` flag, and for a model the catalog gives no flag, by a `released_at` within the last 30 days. Every other model goes straight onto the list. While the model list or the price catalog cannot be read, or the catalog lists none of the models your key can use, nothing is counted and the list is left as it is. A list file that is damaged or in a format the plugin does not know is kept as it is: nothing is counted, and nothing is written over it.
 

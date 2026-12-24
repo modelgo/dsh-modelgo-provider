@@ -1512,11 +1512,12 @@ window.__ModuleLoader__.load({
       .mgo-peak strong{font-weight:500}
       .mgo-peak-actions{grid-area:1/-2;gap:2px}
       .mgo-peak-actions button{display:grid;place-items:center;padding:0}
-      .mgo-peak-alts{grid-column:1/-1;display:grid;gap:4px 10px;min-width:0}
-      .mgo-peak-alt{gap:4px}
+      /* Side by side when both fit whole, else one under the other: a model's name is what the line is for. */
+      .mgo-peak-alts{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px 10px;min-width:0}
+      .mgo-peak-alt{flex:1 1 auto;max-width:100%;gap:4px}
       .mgo-peak-alt .mgo-logo{box-shadow:none}
       .mgo-peak-off,.mgo-peak-note{font-size:11.5px}
-      .mgo-peak-note{color:var(--mgo-ink2)}
+      .mgo-peak-note{grid-column:1/-1;color:var(--mgo-ink2)}
       .mgo-peak button.mgo-peak-action{cursor:pointer;background:none;color:var(--mgo-ink2);font:inherit;white-space:nowrap;border:0;border-radius:6px;padding:0 5px;height:24px}
       .mgo-peak button.mgo-peak-switch{margin-left:auto;color:var(--mgo-blue-text);font-weight:500}
       .mgo-peak button.mgo-peak-action:hover:not(:disabled){background:var(--mgo-hover)}
@@ -1524,9 +1525,8 @@ window.__ModuleLoader__.load({
       .mgo-peak button.mgo-peak-action:disabled{opacity:.6;cursor:wait}
       .mgo-peak-row [role=alert]{grid-column:1/-1}
       @container peak (min-width:680px){
-        .mgo-peak-row:has(.mgo-peak-alt:only-child){grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) auto}
+        .mgo-peak-row:has(.mgo-peak-alt:only-child){grid-template-columns:minmax(0,1fr) auto auto}
         .mgo-peak-alts:has(>:only-child){grid-area:1/2;border-left:1px solid var(--mgo-line);padding-left:10px}
-        .mgo-peak-alts{grid-auto-flow:column;grid-auto-columns:minmax(0,auto)}
       }
       @container peak (max-width:420px){
         .mgo-peak-row{column-gap:4px;padding-left:8px}
@@ -1886,7 +1886,7 @@ window.__ModuleLoader__.load({
       .mgo-cost-trigger{display:inline-flex;align-items:center;gap:4px;height:calc(28px + var(--dsh-content-font-delta,0px));padding:0 8px;border:0;border-radius:var(--dsw-radius-sm,6px);background:transparent;color:var(--mgo-ink3);font:inherit;font-size:calc(var(--dsh-content-font-size-secondary,13px) - 1px);font-variant-numeric:tabular-nums;white-space:nowrap;cursor:pointer}
       .mgo-cost-trigger svg{width:calc(15px + var(--dsh-content-font-delta,0px));height:calc(15px + var(--dsh-content-font-delta,0px));stroke-width:1.15}
       .mgo-cost-trigger:hover,.mgo-cost-trigger[aria-expanded=true]{background:var(--mgo-hover);color:var(--mgo-ink2)}
-      .mgo-cost-dialog{--width:min(336px,100vw - 24px);position:fixed;position-anchor:--mgo-cost;inset:auto;bottom:calc(anchor(top) + 8px);left:clamp(12px,anchor(left),100vw - var(--width) - 12px);position-try-fallbacks:flip-block;margin:0;width:var(--width);max-height:min(420px,50dvh - 42px);overflow:auto;overscroll-behavior:contain;box-sizing:border-box;padding:14px 16px;border:1px solid var(--mgo-hair);border-radius:var(--dsw-radius-lg,14px);background:var(--dsw-specific-menu,var(--mgo-card));backdrop-filter:var(--dsw-menu-backdrop-filter,none);box-shadow:var(--dsw-elevation-prominent,0 5px 24px #0002);color:var(--mgo-ink2);font-size:12px;line-height:1.5;font-variant-numeric:tabular-nums;white-space:normal;overflow-wrap:anywhere}
+      .mgo-cost-dialog{--width:min(336px,100vw - 24px);position:fixed;position-anchor:--mgo-cost;inset:auto;bottom:calc(anchor(top) + 8px);left:clamp(12px,anchor(left),100vw - var(--width) - 12px);position-try-fallbacks:flip-block;margin:0;width:var(--width);max-height:min(420px,50dvh - 42px);overflow:auto;overscroll-behavior:contain;box-sizing:border-box;padding:14px 16px;border:1px solid var(--mgo-hair);border-radius:var(--dsw-radius-lg,14px);background:var(--mgo-card);backdrop-filter:var(--dsw-menu-backdrop-filter,none);box-shadow:var(--dsw-elevation-prominent,0 5px 24px #0002);color:var(--mgo-ink2);font-size:12px;line-height:1.5;font-variant-numeric:tabular-nums;white-space:normal;overflow-wrap:anywhere}
       .mgo-cost-pair{display:flex;justify-content:space-between;gap:10px;align-items:baseline;margin-top:6px}
       .mgo-cost-pair>:last-child{text-align:right;color:var(--mgo-ink)}
       .mgo-cost-line{display:flex}
@@ -5623,9 +5623,9 @@ window.__ModuleLoader__.load({
               h('span', { className: 'mgo-peak-off', title: t.peakPrices(money(alt.input, hint.currency), money(alt.output, hint.currency)) },
                 t.peakOff(pct(alt.inputOff), pct(alt.outputOff))),
               canSwitch ? h('button', { type: 'button', className: 'mgo-peak-action mgo-peak-switch', disabled: Boolean(switching),
-                'aria-label': t.peakSwitchTo(alt.name), onClick: () => swap(alt) }, switching === alt.id ? t.loading : t.peakSwitch) : null)),
-            // Said before any click, and where a touch screen shows it too: the models are not otherwise alike.
-            h('p', { className: 'mgo-peak-note' }, t.peakCapability)) : null,
+                'aria-label': t.peakSwitchTo(alt.name), onClick: () => swap(alt) }, switching === alt.id ? t.loading : t.peakSwitch) : null))) : null,
+          // Said before any click, and where a touch screen shows it too: the models are not otherwise alike.
+          alternatives.length ? h('p', { className: 'mgo-peak-note' }, t.peakCapability) : null,
           h('div', { className: 'mgo-peak-actions' },
             h('button', { type: 'button', className: 'mgo-update-close', 'aria-label': t.peakMute, title: t.peakMute, onClick: () => close(true) },
               glyph(14, 'M2 2l12 12M6 2.6A4 4 0 0 1 12 6v1l1 2M4.3 4.3A4 4 0 0 0 4 6v1l-2 4h9M6.5 13.5a2 2 0 0 0 3 0')),

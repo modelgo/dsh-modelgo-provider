@@ -44,7 +44,7 @@ Requires DSH 0.2.1-rc.1 or later and below 0.5.0, but not 0.5.0 or its prereleas
 <td width="50%" align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-key-en-dark.png">
-  <img alt="The Get started tab of the ModelGo page in the left sidebar: the top block reads One key for every model family, with Key in use: Not set; a banner below it: 100+ models with one key, OpenAI, Anthropic, Gemini & more APIs, 99.5% SLA, save up to 70% (vs. vendors' official prices); the tabs Get started, Usage, Models, Images and Self-check; three steps to paste a key, the API key field and the Verify and save button" src="images/screenshot-key-en-light.png" width="100%">
+  <img alt="The Get started tab of the ModelGo page in the left sidebar, with the key not set; the banner leads with save up to 70% (vs. vendors' official prices), then 100+ models with one key, OpenAI, Anthropic, Gemini & more APIs and 99.5% SLA; the tabs Get started, Usage, Models and Images; under Connect ModelGo, three steps, the API key field and the Verify and save button" src="images/screenshot-key-en-light.png" width="100%">
 </picture>
 <br><sub>② Paste the key here, then Verify and save (shown before a key is pasted)</sub>
 </td>
@@ -91,12 +91,12 @@ export MODELGO_API_KEY=mgk_...
 <td width="50%" align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-models-en-dark.png">
-  <img alt="The ModelGo page: a row of vendor marks at the top, the masked key mgk_de…w9Rb, the connection working, 77 of 77 models shown in the picker and images on; on the Models tab, one line names the price source, currency, how many models are priced and when they were read, with Read prices again; then a search box, the All, Recommended, New, Image input, Discounted and Hidden filters and By discount; the Claude group is open, each row showing the model, Image input, the ModelGo price, context length, New chat and a switch, and a discounted one also the official price struck out and the discount badge" src="images/screenshot-models-en-light.png" width="100%">
+  <img alt="The Models tab of the ModelGo page: the connection, the masked key, Replace key and Console at the top; one line names the price source, currency, how many models are priced and when they were read; Pick by use lists three models for Coding, each with its score, cost per task, price, Show in list and New chat; then a search box, the filters and By discount; the Claude group is open, each row showing the model, Image input, the ModelGo price, New chat and a switch, and a discounted one also the official price struck out and the discount badge" src="images/screenshot-models-en-light.png" width="100%">
 </picture>
 <br><sub>Models grouped by vendor: choose which appear, and rename them</sub>
 </td>
 <td width="50%" align="center">
-<img alt="The Usage tab of the ModelGo page, last 7 days: estimated cost, tokens, sessions, cache hits, what the cache saved and the saving against official prices at the top; a bar chart of usage by day, 13 weeks of activity squares and the Timing section" src="images/screenshot-usage-en.png" width="100%">
+<img alt="The Usage tab of the ModelGo page, last 7 days: the saving against official prices first and largest, then estimated cost, tokens, calls, cache hits and what the cache saved; below, the usage trend, 13 weeks of Token Activity squares and the split by model" src="images/screenshot-usage-en.png" width="100%">
 <br><sub>The Usage tab: what you spent, and on what</sub>
 </td>
 </tr>

@@ -22,7 +22,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/modelgo/dsh-modelgo-provider/HEAD/docs/images/screenshot-models-zh-dark.png">
-  <img alt="ModelGo 页面：顶部一排厂商标志，显示打码的密钥 mgk_de…w9Rb、连接正常、选择器里显示 77 / 77 个模型、生图已开启；模型页签顶部一行写明价格来源、币种、有价格的模型数和读取时间，旁边是「重新读取价格」；下面是搜索框，全部、推荐、新上线、可看图、有折扣、已隐藏筛选和「按折扣排序」；Claude 一组展开，每行是模型名、可看图、ModelGo 价、上下文长度、「用它开会话」和开关，有折扣的另有划线的官方价和折扣标识" src="images/screenshot-models-zh-light.png" width="100%">
+  <img alt="ModelGo 页面的模型管理页签：顶部是连接状态、打码的密钥、更换密钥和控制台；一行写明价格来源、币种、有价格的模型数和读取时间；「场景推荐」列出编程开发的三个模型，各有评分、单任务成本、价格、「在列表里看」和「开始会话」；下面是搜索框、筛选和「按折扣排序」；Claude 一组展开，每行是模型名、可看图、ModelGo 价、「开始会话」和开关，有折扣的另有划线的官方价和折扣标识" src="images/screenshot-models-zh-light.png" width="100%">
 </picture>
 
 ## 场景推荐
@@ -37,7 +37,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/modelgo/dsh-modelgo-provider/HEAD/docs/images/screenshot-self-check-zh-dark.png">
-  <img alt="自检页签：一切正常，DSH 版本、连接 ModelGo、API 密钥、模型列表、模型协议、生图工具六项都通过，生图工具已开启" src="images/screenshot-self-check-zh-light.png" width="100%">
+  <img alt="用量统计页最下面展开的「连接自检与更新」：一切正常，DSH 版本、连接 ModelGo、API 密钥、模型列表、模型协议、生图工具六项都通过；下面是插件更新：当前版本、「立即检查」，以及关着的「自动更新」开关" src="images/screenshot-self-check-zh-light.png" width="100%">
 </picture>
 
 ## 生成图片
@@ -62,7 +62,7 @@ ModelGo 上线了新模型时，插件不在页面上弹提示条，页面顶部
 - 侧栏 ModelGo 旁边标出数量“新 N”，侧栏收起时是一个小圆点（需要 DSH 支持侧栏条目的附加内容）。**打开模型管理页签**就算看过：这一批（包括生图模型）记入本机记录，数量随即消失。
 - 模型管理和图像生成页签里，新上线的模型挂一个“新”标识；模型管理页签的**新上线**筛选列出带“新”标识的对话模型。带“新”标识的生图模型不在对话列表里，筛选时在列表上方单独一行写出，带**去生图页**。
 
-<img alt="两张并排的截图。左：有新模型时，侧栏 ModelGo 旁标着“新 7”，页面顶部只有宣传横幅，没有关闭按钮，也没有新模型提示条。右：打开模型页签后，侧栏数量消失；「新上线」筛选上方一行写着另有 3 个新上线的生图模型，带「去生图页」，下面列出带“新”标识的对话模型" src="images/screenshot-new-models-zh.png" width="100%">
+<img alt="两张并排的截图。左：有新模型时，侧栏 ModelGo 旁标着“新 12”，页面顶部只有宣传横幅，没有新模型提示条。右：打开模型管理页签后，侧栏数量消失；选中「新上线」筛选，列出带“新”标识的对话模型" src="images/screenshot-new-models-zh.png" width="100%">
 
 怎么算“新”：只看你的 Key 能用、并且官网价格目录里列出的模型。“新”标识跟着目录走：目录标为新品（`is_new`），或者本机记录里还没有的模型。侧栏数量只数本机记录里还没有的。第一次运行（新装，或刚升级到带这项功能的版本）时还没有记录，插件不会把所有模型都当成新的，而是看目录的 `is_new` 标记；目录没给这个标记的模型，`released_at` 在最近 30 天内的才算。其余模型直接记为已看过。读不到模型列表或价格目录、或目录里没有列出你的 Key 能用的任何模型时，不计数，也不改动这份记录。这份记录文件损坏或格式认不出时，原文件保留不动：不计数，也不覆盖。
 

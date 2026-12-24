@@ -22,7 +22,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-models-en-dark.png">
-  <img alt="ModelGo ページ。上部にベンダーのマークが並び、伏せ字のキー mgk_de…w9Rb、接続は正常、ピッカーに 77 / 77 モデルを表示、画像生成はオン。Models タブには価格の出典、通貨、価格のあるモデル数、読み取り時刻を示す行と Read prices again。その下に検索欄、All・Recommended・New・Image input・Discounted・Hidden のフィルター、By discount。開いた Claude グループの各行に、モデル名、Image input、ModelGo 価格、コンテキスト長、New chat、スイッチ。割引のある行には取り消し線付きの公式価格と割引バッジも表示" src="images/screenshot-models-en-light.png" width="100%">
+  <img alt="ModelGo ページの Models タブ。上部に接続状態、伏せ字のキー、Replace key、Console。価格の出典、通貨、価格のあるモデル数、読み取り時刻を示す行。Pick by use には Coding 向けの 3 モデルがあり、それぞれにスコア、タスクあたりの費用、価格、Show in list、New chat。その下に検索欄、フィルター、By discount。開いた Claude グループの各行に、モデル名、Image input、ModelGo 価格、New chat、スイッチ。割引のある行には取り消し線付きの公式価格と割引バッジも表示" src="images/screenshot-models-en-light.png" width="100%">
 </picture>
 
 ## 用途で選ぶ
@@ -37,7 +37,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-self-check-en-dark.png">
-  <img alt="Self-check タブ。すべて正常で、DSH のバージョン、ModelGo への接続、API キー、モデル一覧、モデルのプロトコル、画像ツールの 6 項目すべてに合格。画像ツールはオン" src="images/screenshot-self-check-en-light.png" width="100%">
+  <img alt="Usage タブの一番下で展開した Self-check and updates。すべて正常で、DSH のバージョン、ModelGo への接続、API キー、モデル一覧、モデルのプロトコル、画像ツールの 6 項目すべてに合格。その下の Plugin updates に、現在のバージョン、Check now、オフの Update automatically スイッチ" src="images/screenshot-self-check-en-light.png" width="100%">
 </picture>
 
 ## 画像を生成する
@@ -62,7 +62,7 @@ ModelGo が新しいモデルを公開しても、プラグインはページに
 - サイドバーの ModelGo に「N new」と件数を表示します。サイドバーを折りたたんでいるときは点で示します（サイドバーの行に追加表示ができる DSH のみ）。**Models タブを開く**と確認済みとみなし、画像モデルも含めてその回の新モデルをこのコンピューターの一覧に記録し、件数は消えます。
 - Models タブと Images タブでは、新しいモデルに「New」タグが付きます。Models タブの **New** フィルターは、タグの付いたチャットモデルを一覧にします。タグの付いた画像モデルはチャットの一覧にはないため、フィルター使用時は一覧の上に 1 行で示し、**Images tab** を付けます。
 
-<img alt="並べた 2 枚のスクリーンショット。左：新しいモデルがあるとき、サイドバーの ModelGo に「7 new」。ページ上部はバナーだけで、閉じるボタンも通知もない。右：Models タブを開いた後は件数が消え、New フィルターでは一覧の上の行に新しい画像モデル 3 つと Images tab、その下に New タグの付いたチャットモデル" src="images/screenshot-new-models-en.png" width="100%">
+<img alt="並べた 2 枚のスクリーンショット。左：新しいモデルがあるとき、サイドバーの ModelGo に「12 new」。ページ上部はバナーだけで、通知はない。右：Models タブを開いた後は件数が消え、New フィルターで New タグの付いたチャットモデルを一覧" src="images/screenshot-new-models-en.png" width="100%">
 
 「新しい」とみなすのは、お使いのキーで利用でき、ウェブサイトの価格カタログに載っているモデルだけです。「New」タグはカタログに従い、カタログで新しいとされたモデル（`is_new`）か、このコンピューターの一覧にまだないモデルに付きます。サイドバーの件数は後者だけを数えます。初回（新規インストール、またはこの機能を含むバージョンへの更新後の最初の起動）は、まだ一覧がありません。すべてのモデルを新しいとみなすのではなく、カタログの `is_new` に従い、その指定がないモデルは `released_at` が過去 30 日以内かどうかで判断します。それ以外のモデルはそのまま一覧に加えます。モデル一覧や価格カタログを読み取れない間、またはお使いのキーで使えるモデルがカタログに 1 つもない場合は、何も数えず、一覧も変更しません。一覧のファイルが壊れているか、プラグインの知らない形式の場合は、そのまま残し、数えることも上書きすることもしません。
 

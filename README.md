@@ -44,7 +44,7 @@ dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.13.0
 <td width="50%" align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/modelgo/dsh-modelgo-provider/HEAD/docs/images/screenshot-key-zh-dark.png">
-  <img alt="左侧栏 ModelGo 页面的「开始使用」页签：顶部写着“一个密钥，用上各家模型”，正在用的密钥未设置；下面一行横幅：一个 Key 用 100+ 模型、兼容 OpenAI · Anthropic · Gemini 等协议、SLA 99.5%、最高省 70%（相对厂商官方价）；页签依次是开始使用、用量、模型、生图、自检；「粘贴密钥，开始使用」的三步说明、API 密钥输入框和「验证并保存」按钮" src="docs/images/screenshot-key-zh-light.png" width="100%">
+  <img alt="左侧栏 ModelGo 页面的「开始使用」页签：密钥未设置；横幅第一条是最高省 70%（相对厂商官方价），其后是一个 Key 用 100+ 模型、兼容 OpenAI · Anthropic · Gemini 等协议、SLA 99.5%；页签依次是开始使用、用量统计、模型管理、图像生成；下面是「连接 ModelGo」的三步说明、API 密钥输入框和「验证并保存」按钮" src="docs/images/screenshot-key-zh-light.png" width="100%">
 </picture>
 <br><sub>② 在这里粘贴 Key，点「验证并保存」（图为粘贴 Key 之前的界面）</sub>
 </td>
@@ -91,12 +91,12 @@ export MODELGO_API_KEY=mgk_...
 <td width="50%" align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/modelgo/dsh-modelgo-provider/HEAD/docs/images/screenshot-models-zh-dark.png">
-  <img alt="ModelGo 页面：顶部一排厂商标志，显示打码的密钥 mgk_de…w9Rb、连接正常、选择器里显示 77 / 77 个模型、生图已开启；模型页签顶部一行写明价格来源、币种、有价格的模型数和读取时间，旁边是「重新读取价格」；下面是搜索框，全部、推荐、新上线、可看图、有折扣、已隐藏筛选和「按折扣排序」；Claude 一组展开，每行是模型名、可看图、ModelGo 价、上下文长度、「用它开会话」和开关，有折扣的另有划线的官方价和折扣标识" src="docs/images/screenshot-models-zh-light.png" width="100%">
+  <img alt="ModelGo 页面的模型管理页签：顶部是连接状态、打码的密钥、更换密钥和控制台；一行写明价格来源、币种、有价格的模型数和读取时间；「场景推荐」列出编程开发的三个模型，各有评分、单任务成本、价格、「在列表里看」和「开始会话」；下面是搜索框、筛选和「按折扣排序」；Claude 一组展开，每行是模型名、可看图、ModelGo 价、「开始会话」和开关，有折扣的另有划线的官方价和折扣标识" src="docs/images/screenshot-models-zh-light.png" width="100%">
 </picture>
 <br><sub>按厂商分组，选择要显示的模型，也可以改名</sub>
 </td>
 <td width="50%" align="center">
-<img alt="ModelGo 页面的用量页签（近 7 天）：顶部是估算费用、Token、会话、缓存命中、缓存省下和比官方价省；下面是按天的用量柱状图、近 13 周的活跃度方格，以及耗时区块" src="docs/images/screenshot-usage-zh.png" width="100%">
+<img alt="ModelGo 页面的用量统计页签（近 7 天）：第一格、最大的数字是比官方价省，其后是估算费用、Token、调用次数、缓存命中和缓存省下；下面是用量趋势、近 13 周的 Token 活动方格和模型分布" src="docs/images/screenshot-usage-zh.png" width="100%">
 <br><sub>用量统计页签：花了多少、用在哪</sub>
 </td>
 </tr>

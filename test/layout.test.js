@@ -121,3 +121,28 @@ test('the banner, the usage page and the self-check under it in a real Chrome: n
     }
   }
 });
+
+test('the peak-hour line above the message box in a real Chrome: the models it offers can be read by name', { skip }, async () => {
+  assert.ok(chrome, 'CI has a Chrome; without one the layout goes unchecked');
+  const cases = {};
+  let css;
+  for (const lang of ['zh', 'en']) for (const count of [1, 2]) {
+    const cheaper = [{ id: 'glm-5.3-flash', name: 'glm-5.3-flash', input: 0.03, output: 0.12, inputOff: 0.54, outputOff: 0.6 }, { id: 'claude-sonnet-5.6', name: 'claude-sonnet-5.6', input: 0.03, output: 0.18, inputOff: 0.6, outputOff: 0.4 }].slice(0, count);
+    const hint = { enabled: true, peak: true, model: 'deepseek-flash', rate: 2, end: '18:00', timeZone: 'Asia/Shanghai', endsAt: Date.now() + 3600_000, currency: 'USD', current: { input: 0.15, output: 0.6 }, cheaper };
+    const styles = [];
+    const make = () => { const element = { style: {}, classList: { add() {}, remove() {} }, setAttribute() {}, append() {}, appendChild() {}, remove() {}, addEventListener() {} }; styles.push(element); return element; };
+    const client = loadClient({ lang, session: { selectModel: async () => ({ ok: true }) }, dom: { body: make(), make }, answer: async (name) => ({ ok: true, value: name === 'peakHint' ? hint : {} }) });
+    await new Promise((done) => setTimeout(done, 20)); // the row is registered once the host's services are in
+    const next = { provider: 'modelgo', model: 'deepseek-flash' };
+    const dock = client.mount('conversation.input.dock#@model-go/dsh-modelgo-provider/peak-hint', { sessionId: 'sess-1', useProjection: (key) => (key === 'modelSelection' ? { lastUsed: next, next } : undefined), useAccess: () => true });
+    await dock.settle();
+    cases[`${lang} ${count}`] = toHtml(dock.find((n) => n.props.className === 'mgo-peak')[0]);
+    css = styles.map((element) => element.textContent ?? '').join('\n');
+  }
+  // The room DSH gives the row: a narrow window up to its widest conversation.
+  for (const situation of ['rest', 'touch']) for (const area of await measurePages(chrome, { css, cases, widths: [390, 420, 560, 700, 712, 760], situation })) {
+    const at = `${situation} ${area.case} ${area.width}px`;
+    assert.deepEqual([area.covered, area.cut], [[], []], at);
+    for (const text of [/^glm-5\.3-flash$/, /^(切换并设为默认|Switch & set default)$/, /^(模型能力可能有所差异。|Model capabilities may differ\.)$/]) assert.ok(area.texts.some((t) => text.test(t)), `${at}: ${text}`);
+  }
+});

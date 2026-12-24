@@ -22,7 +22,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-models-en-dark.png">
-  <img alt="ModelGo 페이지. 상단에 공급사 마크, 가려진 키 mgk_de…w9Rb, 정상 연결, 선택기에 77개 중 77개 모델 표시, 이미지 생성 켜짐. Models 탭에는 가격 출처, 통화, 가격이 있는 모델 수, 읽은 시각을 알려 주는 줄과 Read prices again. 그 아래 검색창, All·Recommended·New·Image input·Discounted·Hidden 필터, By discount. 펼쳐진 Claude 그룹의 각 행에 모델 이름, Image input, ModelGo 가격, 컨텍스트 길이, New chat, 스위치. 할인이 있는 행에는 취소선이 그어진 공식 가격과 할인 배지도 표시" src="images/screenshot-models-en-light.png" width="100%">
+  <img alt="ModelGo 페이지의 Models 탭. 상단에 연결 상태, 가려진 키, Replace key, Console. 가격 출처, 통화, 가격이 있는 모델 수, 읽은 시각을 알려 주는 줄. Pick by use에는 Coding용 모델 세 개가 있고 각각 점수, 작업당 비용, 가격, Show in list, New chat 표시. 그 아래 검색창, 필터, By discount. 펼쳐진 Claude 그룹의 각 행에 모델 이름, Image input, ModelGo 가격, New chat, 스위치. 할인이 있는 행에는 취소선이 그어진 공식 가격과 할인 배지도 표시" src="images/screenshot-models-en-light.png" width="100%">
 </picture>
 
 ## 용도별로 고르기
@@ -37,7 +37,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-self-check-en-dark.png">
-  <img alt="Self-check 탭. 모두 정상이며 DSH 버전, ModelGo 연결, API 키, 모델 목록, 모델 프로토콜, 이미지 도구 6개 항목을 모두 통과. 이미지 도구는 켜짐" src="images/screenshot-self-check-en-light.png" width="100%">
+  <img alt="Usage 탭 맨 아래에 펼쳐진 Self-check and updates. 모두 정상이며 DSH 버전, ModelGo 연결, API 키, 모델 목록, 모델 프로토콜, 이미지 도구 6개 항목을 모두 통과. 그 아래 Plugin updates에 현재 버전, Check now, 꺼져 있는 Update automatically 스위치" src="images/screenshot-self-check-en-light.png" width="100%">
 </picture>
 
 ## 이미지 생성
@@ -62,7 +62,7 @@ ModelGo가 새 모델을 출시해도 플러그인은 페이지에 알림을 띄
 - 사이드바의 ModelGo에 "N new"로 개수를 표시하고, 사이드바를 접으면 점으로 표시합니다(사이드바 행에 추가 내용을 표시할 수 있는 DSH에서만). **Models 탭을 열면** 확인한 것으로 보고, 이미지 모델을 포함한 이번 새 모델을 이 컴퓨터의 목록에 기록하며 개수는 사라집니다.
 - Models 탭과 Images 탭에서는 새로 출시된 모델에 "New" 태그가 붙고, Models 탭의 **New** 필터는 태그가 붙은 채팅 모델을 보여 줍니다. 태그가 붙은 이미지 모델은 채팅 목록에 없으므로, 필터를 켜면 목록 위에 한 줄로 이름을 표시하고 **Images tab**을 붙입니다.
 
-<img alt="나란히 놓인 스크린샷 두 장. 왼쪽: 새 모델이 있을 때 사이드바의 ModelGo에 7 new 표시. 페이지 상단에는 배너만 있고 닫기 버튼도 알림도 없음. 오른쪽: Models 탭을 연 뒤에는 개수가 사라지고, New 필터에서 목록 위 한 줄에 새 이미지 모델 3개와 Images tab, 그 아래 New 태그가 붙은 채팅 모델" src="images/screenshot-new-models-en.png" width="100%">
+<img alt="나란히 놓인 스크린샷 두 장. 왼쪽: 새 모델이 있을 때 사이드바의 ModelGo에 12 new 표시. 페이지 상단에는 배너만 있고 알림은 없음. 오른쪽: Models 탭을 연 뒤에는 개수가 사라지고, New 필터가 New 태그가 붙은 채팅 모델을 보여 줌" src="images/screenshot-new-models-en.png" width="100%">
 
 "새 모델"로 보는 기준: 키로 사용할 수 있고 웹사이트의 가격 카탈로그에 있는 모델만 해당합니다. "New" 태그는 카탈로그를 따르며, 카탈로그가 새 모델로 표시했거나(`is_new`) 이 컴퓨터의 목록에 아직 없는 모델에 붙습니다. 사이드바는 후자만 셉니다. 처음 실행할 때(새로 설치했거나 이 기능이 있는 버전으로 업데이트한 뒤 처음 시작할 때)는 아직 목록이 없습니다. 이때 모든 모델을 새 모델로 보지 않고 카탈로그의 `is_new` 표시를 따르며, 표시가 없는 모델은 `released_at`이 최근 30일 이내인지로 판단합니다. 나머지 모델은 바로 목록에 넣습니다. 모델 목록이나 가격 카탈로그를 읽을 수 없거나, 키로 사용할 수 있는 모델이 카탈로그에 하나도 없으면 아무것도 세지 않고 목록도 그대로 둡니다. 목록 파일이 손상되었거나 플러그인이 모르는 형식이면 그대로 두고, 세지도 덮어쓰지도 않습니다.
 
