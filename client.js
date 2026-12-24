@@ -4344,9 +4344,10 @@ window.__ModuleLoader__.load({
       return {
         closed: (session, endsAt) => Boolean(closed[`*|${endsAt}`] || closed[`${session}|${endsAt}`]),
         close(session, endsAt, everywhere) {
-          closed[`${everywhere ? '*' : session}|${endsAt}`] = true;
           const now = Date.now();
           for (const key of Object.keys(closed)) if (Number(key.split('|').pop()) < now) delete closed[key];
+          // After the pruning: by this page's clock the period may be over while DSH, on another machine, still says peak.
+          closed[`${everywhere ? '*' : session}|${endsAt}`] = true;
           try { globalThis.localStorage?.setItem(PEAK_STORE, JSON.stringify({ closed })); } catch { /* not kept */ }
         },
       };
@@ -4384,7 +4385,8 @@ window.__ModuleLoader__.load({
       // Look again when the period ends, and every few minutes for one starting.
       useEffect(() => {
         if (!model) return undefined;
-        const wait = hint?.peak ? Math.max(1000, Math.min(hint.endsAt - Date.now() + 1000, 10 * 60_000)) : 10 * 60_000;
+        // Over by this page's clock and still peak by DSH's: asked again now and then, not every second.
+        const wait = hint?.peak ? Math.max(hint.endsAt > Date.now() ? 1000 : 30_000, Math.min(hint.endsAt - Date.now() + 1000, 10 * 60_000)) : 10 * 60_000;
         const timer = setTimeout(() => setTick((n) => n + 1), wait);
         return () => clearTimeout(timer);
       }, [model, hint?.endsAt, tick]);

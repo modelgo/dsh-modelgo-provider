@@ -1455,20 +1455,15 @@ test('each peak model a session is switched to is hinted; closing one closes the
   for (const model of ['peak-demo', 'peak-other']) assert.equal((await liveDock({ selection: { lastUsed: null, next: on(model) }, hints: { 'peak-demo': PEAK, 'peak-other': OTHER }, localStorage })).dock.text(), '', model);
 });
 
-test('closed for one peak period only: on a page left open the hint is back in the next one', async () => {
-  const HOUR = 3600_000;
-  const start = Date.parse('2026-12-21T10:00:00+08:00');
-  // 09:00–12:00 and 14:00–18:00.
-  const periods = [[start - HOUR, start + 2 * HOUR], [start + 4 * HOUR, start + 8 * HOUR]];
-  for (const label of [/^×$/, /^本时段不再提示$/]) {
-    let now = start;
-    const pending = new Map();
-    let id = 0;
-    const timers = { setTimeout: (run, ms) => { id += 1; pending.set(id, { run, at: now + ms }); return id; }, clearTimeout: (key) => pending.delete(key) };
-    const hints = () => { const period = periods.find(([from, to]) => now >= from && now < to); return period ? { 'peak-demo': { ...PEAK, endsAt: period[1] } } : {}; };
-    const { dock } = await liveDock({ selection: { lastUsed: on('peak-demo'), next: on('peak-demo') }, hints, timers, clock: () => now });
-    /** The page's clock moves on to `to`; what it scheduled runs when it is due. */
-    const until = async (to) => {
+/** A page's clock and timers: `until(to, dock)` moves it on, and what the page scheduled runs when it is due. */
+const movingClock = (start) => {
+  let now = start;
+  let id = 0;
+  const pending = new Map();
+  return {
+    now: () => now,
+    timers: { setTimeout: (run, ms) => { id += 1; pending.set(id, { run, at: now + ms }); return id; }, clearTimeout: (key) => pending.delete(key) },
+    async until(to, dock) {
       for (;;) {
         const [key, next] = [...pending].filter(([, timer]) => timer.at <= to).sort((a, b) => a[1].at - b[1].at)[0] ?? [];
         if (!next) break;
@@ -1479,7 +1474,20 @@ test('closed for one peak period only: on a page left open the hint is back in t
       }
       now = to;
       await dock.settle();
-    };
+    },
+  };
+};
+
+test('closed for one peak period only: on a page left open the hint is back in the next one', async () => {
+  const HOUR = 3600_000;
+  const start = Date.parse('2026-12-21T10:00:00+08:00');
+  // 09:00–12:00 and 14:00–18:00.
+  const periods = [[start - HOUR, start + 2 * HOUR], [start + 4 * HOUR, start + 8 * HOUR]];
+  for (const label of [/^×$/, /^本时段不再提示$/]) {
+    const page = movingClock(start);
+    const hints = () => { const period = periods.find(([from, to]) => page.now() >= from && page.now() < to); return period ? { 'peak-demo': { ...PEAK, endsAt: period[1] } } : {}; };
+    const { dock } = await liveDock({ selection: { lastUsed: on('peak-demo'), next: on('peak-demo') }, hints, timers: page.timers, clock: page.now });
+    const until = (to) => page.until(to, dock);
     assert.match(dock.text(), /peak-demo 现在是高峰时段/);
     button(dock, label).props.onClick();
     await dock.settle();
@@ -1490,6 +1498,33 @@ test('closed for one peak period only: on a page left open the hint is back in t
     assert.equal(dock.text(), '', 'between the two');
     await until(start + 4.3 * HOUR);
     assert.match(dock.text(), /peak-demo 现在是高峰时段/, `the next period, after ${label}`);
+  }
+});
+
+test('a page whose clock is 3 minutes ahead of DSH: few questions around the end of the period, and closing still closes', async () => {
+  const MINUTE = 60_000;
+  const ends = Date.parse('2026-12-21T12:00:00+08:00');
+  const open = async () => {
+    const page = movingClock(ends - MINUTE);
+    // DSH's clock decides whether it is peak.
+    const hints = () => (page.now() - 3 * MINUTE < ends ? { 'peak-demo': { ...PEAK, endsAt: ends } } : {});
+    return { page, ...await liveDock({ selection: { lastUsed: on('peak-demo'), next: on('peak-demo') }, hints, timers: page.timers, clock: page.now }) };
+  };
+  const left = await open();
+  const before = left.calls().length;
+  await left.page.until(ends + 4 * MINUTE, left.dock);
+  const asked = left.calls().length - before;
+  assert.ok(asked >= 1 && asked < 10, `asked ${asked} times in 5 minutes`);
+  assert.equal(left.dock.text(), '', 'gone once DSH says the period is over');
+  for (const label of [/^×$/, /^本时段不再提示$/]) {
+    const { page, dock } = await open();
+    await page.until(ends + MINUTE, dock);
+    assert.match(dock.text(), /peak-demo 现在是高峰时段/, 'over here, not yet for DSH');
+    button(dock, label).props.onClick();
+    await dock.settle();
+    assert.equal(dock.text(), '', `closed by ${label}`);
+    await page.until(ends + 2.5 * MINUTE, dock);
+    assert.equal(dock.text(), '', 'and stays closed');
   }
 });
 
