@@ -559,8 +559,8 @@ test('a call waiting for the prices is neither lost when the plugin is unloaded 
   const one = startPlugin({ key: MOCK_KEY, config: at(mock) });
   await chatOnce(one, { usage: USED });
   assert.deepEqual(recorded(), [], 'waiting');
-  one.dispose();
-  await written(1);
+  // DSH exits once this is settled: the row is on disk by then, not on its way.
+  await one.dispose();
   assert.deepEqual(recorded().map((row) => [row.i, row.c]), [[1000, undefined]], 'unloaded before the prices came: kept without an estimate');
 
   const two = startPlugin({ key: MOCK_KEY, config: at(mock) });

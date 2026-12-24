@@ -309,7 +309,8 @@ export function apply(ctx, config) {
   const recordWaiting = () => {
     for (const waiting of [...unpriced]) { unpriced.delete(waiting); waiting.record(); }
   };
-  ctx.effect(() => recordWaiting);
+  // DSH exits as soon as what this returns is settled: the records are on disk by then.
+  ctx.effect(() => () => { recordWaiting(); return usageLog.settled(); });
   const onUsage = ({ provider, model, sessionId, purpose, usage, time, timing, input }) => {
     if (!pricingConfig().enabled) return;
     let site;
