@@ -7,11 +7,14 @@ import { Log, random } from './session-log.js';
 const model = (currency, input, output, off) => ({ p: { currency, input: input * off, output: output * off, cacheRead: input * off / 10, cacheWrite: input * off * 1.25 }, o: { currency, input, output, cacheRead: input / 10, cacheWrite: input * 1.25, official: true, from: 'catalog' } });
 const ROUTES = [['anthropic', 'claude-opus-5-5'], ['modelgo', 'claude-opus-5.5'], ['modelgo', 'gpt-6.2-sol'], ['openrouter', 'anthropic/claude-opus-5.5'], ['deepseek', 'deepseek-v4.1-pro'], ['ollama', 'home-made-model-with-a-rather-long-name-2026-12-24']];
 const PROJECTS = ['/Users/me/dev/storefront', '/Users/me/dev/payments-gateway-integration-service', '/Users/me/dev/docs', undefined];
-export const TITLES = ['重构结算页的优惠券逻辑', 'Fix flaky checkout tests', '给文档加搜索', 'Investigate the slow query on the orders table and add an index', '升级依赖', 'Write release notes'];
+export const TITLES = {
+  en: ['Refactor the coupon logic at checkout', 'Fix flaky checkout tests', 'Add search to the docs', 'Investigate the slow query on the orders table and add an index', 'Upgrade dependencies', 'Write release notes'],
+  zh: ['重构结算页的优惠券逻辑', '修复不稳定的下单测试', '给文档加搜索', '排查订单表的慢查询并补上缺少的索引，再确认没有影响其他报表', '升级依赖', '写发版说明'],
+};
 const TOOLS = [['bash', { command: 'git status' }], ['bash', { command: 'npm test' }], ['bash', { command: 'cd web && pnpm run build' }], ['read', { file_path: '/Users/me/dev/storefront/src/checkout/coupon.ts' }], ['edit', { file_path: '/Users/me/dev/storefront/src/checkout/coupon.ts' }], ['grep', { path: '/Users/me/dev/storefront/src' }], ['write', { file_path: '/Users/me/dev/docs/a-very-long-folder-name-for-a-guide/getting-started-with-search.md' }], ['skill', { name: 'tdd' }], ['web_search', {}], ['mcp__browser__take_a_screenshot_of_the_whole_page', {}]];
 
 /** `{ sessions, titles, usage, answer(name, payload) }`: what the Host's `insight` and `insightSession` answer at `now`. */
-export function insightData({ now = Date.now(), count = 30, seed = 4, reading = false } = {}) {
+export function insightData({ now = Date.now(), count = 30, seed = 4, reading = false, lang = 'en' } = {}) {
   const readings = [{ from: now - 20 * 86_400_000, to: now, models: { 'claude-opus-5.5': model('USD', 4, 20, 0.5), 'deepseek-v4.1-pro': model('CNY', 4, 12, 0.7) } }];
   const rnd = random(seed);
   const compare = comparer(readings);
@@ -50,7 +53,7 @@ export function insightData({ now = Date.now(), count = 30, seed = 4, reading = 
   const progress = { running: reading, total: count, done: reading ? Math.floor(count * 0.4) : count, sessions: count, read: count, failed: reading ? 1 : 0, large: reading ? 2 : 0, bad: reading ? 3 : 0 };
   return {
     sessions, usage,
-    titles: Object.fromEntries(sessions.filter((_, k) => k % 5 !== 4).map(({ id }, k) => [id, TITLES[k % TITLES.length]])),
+    titles: Object.fromEntries(sessions.filter((_, k) => k % 5 !== 4).map(({ id }, k) => [id, TITLES[lang][k % TITLES[lang].length]])),
     answer(name, payload = {}) {
       if (name === 'insight') return { available: true, enabled: true, writable: true, ...summarizeInsight(sessions, { now, usage, ...payload }), progress, pricesSince: readings[0].from, pricing: true };
       const one = read.get(payload.sessionId);
@@ -63,7 +66,7 @@ export function insightData({ now = Date.now(), count = 30, seed = 4, reading = 
 export async function insightPage(lang, view, { now = Date.now(), range = 'all' } = {}) {
   const { loadClient } = await import('./browser.js');
   const { toHtml } = await import('./render.js');
-  const data = insightData({ now, reading: view === 'reading' });
+  const data = insightData({ now, lang, reading: view === 'reading' });
   const answers = {
     models: { models: ['claude-opus-5.5', 'gpt-6.2-sol'].map((id) => ({ id, defaultName: id, name: '', shown: true })), showNew: true, untouched: true, pinned: 0, writable: true },
     image: { available: true, enabled: false, model: '', dir: '/images', models: [], unread: 0 },

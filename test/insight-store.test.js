@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { CATALOG, startMockGateway } from '../scripts/mock-gateway.mjs';
 import { Log, random, randomLog, storage } from './support/session-log.js';
 import { InsightStore, Reader } from '../lib/insight-store.js';
 import { summarizeInsight } from '../lib/insight-summary.js';
@@ -213,8 +214,35 @@ test('the page: nothing is read before the tab asks; then sessions, one session,
     assert.deepEqual(plugin.writes.at(-1).ops, [{ op: 'set', path: ['insight', 'enabled'], value: false }]);
     plugin.configure({ insight: { enabled: false }, pricing: { enabled: false } });
     const lists = host.asked.list;
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'left.json'), 'x');
     assert.deepEqual(pick(await plugin.call('insight')), { available: true, enabled: false, writable: true });
     assert.equal(pick(await plugin.call('insightSession', { sessionId: 's-1' })).found, false);
     assert.equal(host.asked.list, lists);
+    assert.equal(fs.existsSync(dir), false);
   } finally { await plugin.dispose(); }
+});
+
+test('from the price catalog to the page: what a call elsewhere would have cost here, with nothing but the catalog asked', async () => {
+  const item = { ...structuredClone(CATALOG[0]), id: 'cat-opus', model_id: 'claude-opus-5.5', name: 'claude-opus-5.5', pricing: { ...CATALOG[0].pricing, input_per_1m: '2', output_per_1m: '10', cache_read_per_1m: '0.2' }, promotion: { original_input_per_1m: '4', original_output_per_1m: '20', original_cache_read_per_1m: '0.4' } };
+  const mock = await startMockGateway({ catalog: [...CATALOG, item] });
+  const host = storage(path.join(top, 'priced'));
+  const data = path.join(process.env.DSH_HOME, 'plugin-data', 'dsh-modelgo-provider');
+  fs.rmSync(data, { recursive: true, force: true });
+  const plugin = startPlugin({ config: { sites: { modelgo: { baseURL: mock.origin } } }, extra: { sessionPersistence: host } });
+  const ask = async () => (await plugin.call('insight', { range: 'today', force: true })).value;
+  const until = async (done) => { for (let k = 0; k < 500; k += 1) { const value = await done(); if (value) return value; await new Promise((r) => setTimeout(r, 10)); } throw new Error('waited too long'); };
+  try {
+    await until(async () => { await plugin.call('pricing'); return fs.existsSync(path.join(data, 'insight-prices.json')); });
+    const log = new Log('else', { at: Date.now() + 5 });
+    log.use('anthropic', 'claude-opus-5-5').begin().reply({ usage: { inputTokens: 1e6, outputTokens: 1e5 } }).end().use('someone', 'unknown-model').begin().reply().end();
+    host.put(log);
+    const answer = await until(async () => { const value = await ask(); return !value.progress.running && value.sessions.length ? value : undefined; });
+    assert.deepEqual(answer.elsewhere.money, [{ currency: 'USD', calls: 1, official: 6, modelgo: 3, saved: 3 }]);
+    assert.deepEqual(answer.elsewhere.none, { model: 1, time: 0, rule: 0, empty: 0 });
+    assert.ok(answer.pricesSince <= Date.now());
+    // No key is set here, and nothing of the sessions goes out: the only requests are the public catalog's.
+    assert.ok(mock.seen.every((s) => s.catalog && !s.authorization), JSON.stringify(mock.seen.map((s) => s.route)));
+    assert.doesNotMatch(JSON.stringify(mock.seen), /unknown-model|anthropic/);
+  } finally { await plugin.dispose(); mock.close(); }
 });

@@ -148,3 +148,25 @@ test('clearing asks first; off reads nothing and can be turned on again; a DSH w
   const none = await open('zh', { answer: (name) => (name === 'insight' ? { ...data.answer(name, {}), total: { sessions: 0 }, since: undefined, progress: { running: false, problem: 'UNSUPPORTED' } } : undefined) });
   assert.match(none.page.text(), /没有提供会话日志/);
 });
+
+test('the session\'s ModelGo tab has the same view, read only once it is unfolded', async () => {
+  const total = { calls: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0, unpriced: 0, tokens: 0 };
+  let off = false;
+  const client = loadClient({ titles: data.titles, services: ['connection', 'uiConversation', 'sessions'], answer: async (name, payload) => ({ ok: true, value: name === 'insightSession' ? (off ? { found: false, enabled: false } : data.answer(name, payload)) : name === 'pricing' ? { enabled: true, currency: 'USD', prices: {} } : name === 'sessionUsage' ? { enabled: true, currency: 'USD', total, byModel: [], calls: [], timing: {} } : BASE[name] ?? {} }) });
+  await new Promise((done) => setTimeout(done, 20));
+  const slot = [...client.slots.keys()].find((key) => key.startsWith('conversation.view#'));
+  const asked = () => client.calls.filter((c) => c.method === 'modelgo.insightSession');
+  for (const [turnedOff, words] of [[false, /Context now .* How the context changed/], [true, /Insight is off\. Turn it on/]]) {
+    off = turnedOff;
+    const view = client.mount(slot, { sessionId: 'sess-0' });
+    await view.settle();
+    const before = asked().length;
+    assert.match(view.text(), /Context insight/);
+    assert.doesNotMatch(view.text(), /Context now/);
+    view.find((n) => n.type === 'details').at(-1).props.onToggle({ currentTarget: { open: true } });
+    await view.settle();
+    assert.equal(asked().length, before + 1);
+    assert.deepEqual(asked().at(-1).payload, { sessionId: 'sess-0' });
+    assert.match(view.text(), words);
+  }
+});

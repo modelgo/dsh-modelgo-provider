@@ -298,7 +298,11 @@ export function apply(ctx, config) {
     own: ownRoutes(),
     onError: (error) => reportError('insight', error),
   });
-  ctx.effect(() => () => insight.close());
+  ctx.effect(() => {
+    // Switched off in the configuration: what was kept goes, as when the page's button does it.
+    if (!insightOn()) insight.clear().catch((error) => ctx.logger.warn(`modelgo: insight: ${error?.code ?? 'FAILED'}`));
+    return () => insight.close();
+  });
 
   /** One model's price in a table, or none when the table cannot give it. */
   const priceIn = (table, model) => {
