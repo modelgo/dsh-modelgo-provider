@@ -12,7 +12,7 @@ import { summarize } from '../lib/usage.js';
 import { loadClient } from './support/browser.js';
 import { chromePath, measurePages, measureRows, toHtml } from './support/render.js';
 
-const WIDTHS = [420, 560, 660, 661, 700, 760, 761, 800, 860, 900, 901, 920, 940, 980, 1040, 1100];
+const WIDTHS = [420, 560, 659, 660, 661, 700, 760, 761, 800, 860, 900, 901, 920, 940, 980, 1040, 1100];
 /** Up to here the facts go under the name; a desktop settings page (from about 908 px) keeps the columns. */
 const STACKED = 900;
 const PEAK = Date.UTC(2026, 11, 24, 9, 40); // Thursday 17:40 in Shanghai
@@ -74,7 +74,7 @@ for (const situation of ['rest', 'hover', 'touch']) {
     const full = (width) => situation === 'rest' || width <= STACKED || width >= 980;
     assert.deepEqual(rows.filter((row) => RECOMMENDED.includes(row.id) && full(row.width) && row.name[0] < row.name[1]).map((row) => `${at(row)}: ${row.name.join('/')}`), []);
     // What a discount is off from: shown wherever it fits on the price's line.
-    assert.deepEqual(rows.filter((row) => row.struck !== (DISCOUNTED.includes(row.id) && row.width > 660)).map((row) => `${at(row)}: struck-out price ${row.struck ? 'shown' : 'missing'}`), []);
+    assert.deepEqual(rows.filter((row) => row.struck !== (DISCOUNTED.includes(row.id) && row.width >= 660)).map((row) => `${at(row)}: struck-out price ${row.struck ? 'shown' : 'missing'}`), []);
     assert.deepEqual(rows.filter((row) => !row.reachable).map((row) => `${at(row)}: no way to start a chat`), []);
     assert.deepEqual(rows.filter((row) => row.stacked !== (row.width <= STACKED)).map(at), []);
   });
@@ -162,7 +162,7 @@ test('the image models in a real Chrome: the struck-out price shows by itself wh
   for (const area of await measurePages(chrome, { css, cases, widths: [...WIDTHS, 590, 591, 775, 776], situation: 'rest' })) {
     const at = `${area.case} ${area.width}px`;
     assert.deepEqual(area.covered, [], at);
-    for (const price of ['$5.1234 / $30.4567', '$0.0179']) assert.equal(area.texts.includes(price), area.width > 660, `${at}: ${price}`);
+    for (const price of ['$5.1234 / $30.4567', '$0.0179']) assert.equal(area.texts.includes(price), area.width >= 660, `${at}: ${price}`);
     for (const price of [/^\$4\.2345 \/ \$25\.2345$/, /^\$0\.0111$/, /^\$0\.05$/]) assert.ok(area.texts.some((t) => price.test(t)), `${at}: ${price}`);
   }
 });

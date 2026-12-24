@@ -1204,8 +1204,15 @@ test('an image model set by hand that the site does not list is still asked abou
   assert.deepEqual(mock.seen.filter((s) => s.method === 'POST').map((s) => [s.route, s.body.model]), [['/v1/images/generations', 'my-studio-model']]);
 }));
 
+test('a model on Gemini\'s protocol that the site does not list is judged by its name: a text model is sent nothing, and the error says what to do', withMock({ unlisted: { 'gemini-3.5-flash': ['gemini_generate_content_managed'], 'gemini-9-studio-image': ['gemini_generate_content_managed'] } }, async (mock) => {
+  await assert.rejects(draw(mock, 'gemini-3.5-flash', { prompt: 'a cat' }), /not in the site's model list and its name does not say.*could charge.*pick one of the image models listed on the Images tab.*Nothing was sent/);
+  assert.equal(mock.seen.filter((s) => s.method === 'POST').length, 0);
+  assert.equal((await draw(mock, 'gemini-9-studio-image', { prompt: 'a cat' })).value.images.length, 1);
+  assert.deepEqual(mock.seen.filter((s) => s.method === 'POST').map((s) => s.route), ['/v1beta/models/gemini-9-studio-image:generateContent']);
+}));
+
 test('a listed text model on Gemini\'s protocol is not asked for a picture: nothing is sent', withMock({ listing: { 'gpt-5': { public_protocols: ['gemini_generate_content_managed'] } } }, async (mock) => {
-  await assert.rejects(draw(mock, 'gpt-5', { prompt: 'a cat' }), /does not currently offer.*Nothing was sent/);
+  await assert.rejects(draw(mock, 'gpt-5', { prompt: 'a cat' }), /does not list it as an image model.*Nothing was sent/);
   assert.equal(mock.seen.filter((s) => s.method === 'POST').length, 0);
 }));
 

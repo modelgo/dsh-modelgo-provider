@@ -993,7 +993,7 @@ const costToolbar = {};
 /** The browser's popover, as far as the turn cost uses it: `toggle(state)` is the event it sends when it opened or closed. */
 const costPopover = () => {
   const listeners = new Set();
-  return { showPopover() { this.shown = true; }, addEventListener: (name, run) => { if (name === 'toggle') listeners.add(run); }, removeEventListener: (name, run) => listeners.delete(run),
+  return { style: {}, offsetWidth: 336, offsetHeight: 240, parentElement: { getBoundingClientRect: () => ({ top: 600, bottom: 628, left: 300 }) }, showPopover() { this.shown = true; }, addEventListener: (name, run) => { if (name === 'toggle') listeners.add(run); }, removeEventListener: (name, run) => listeners.delete(run),
     toggle: (newState) => { for (const run of [...listeners]) run({ newState }); } };
 };
 function costClient(lang = 'en', pricing = TABLE) {
@@ -1463,7 +1463,8 @@ const dayText = (time) => { const d = new Date(time); return `${d.getFullYear()}
 test('a custom range: two dates inside retention, the reason said, every section asked for that range', async () => {
   const base = host({ pricing: TABLE });
   const answer = async (method, payload) => (method === 'usage' ? { ok: true, value: USAGE(payload?.range, payload) } : base(method, payload));
-  const { page, calls } = await openUsage({ lang: 'zh', answer });
+  // The page's day is the test's: midnight may pass between reading this file and getting here (test:clock).
+  const { page, calls } = await openUsage({ lang: 'zh', answer, clock: () => NOW });
   button(page, /^自选$/).props.onClick();
   await page.settle();
   const asked = () => calls.filter((c) => c.method === 'modelgo.usage').map((c) => c.payload);
@@ -2944,11 +2945,12 @@ test('no toolbar to put it in: the turn cost gets a line of its own under the re
 
 test('a browser without popovers still opens the turn cost, and a press outside or Escape closes it', async () => {
   const inside = {};
-  const dialog = { style: {}, removeAttribute(name) { this.removed = name; }, parentElement: { contains: (target) => target === inside } };
+  const dialog = { style: {}, removeAttribute(name) { this.removed = name; }, parentElement: { contains: (target) => target === inside, getBoundingClientRect: () => ({ top: 600, bottom: 628, left: 300 }) } };
   const client = loadClient({ lang: 'zh', answer: host({ pricing: TABLE }), elementFor: ({ props }) => (props.role === 'dialog' ? dialog : null) });
   const tail = client.mount(TAIL, { turn: { data: new Map([['modelgo-cost', { turn: 1, calls: [{ model: 'gpt-5', time: NOW, usage: G5 }] }]]) } });
   await tail.settle();
   const shown = () => tail.find((n) => n.props.role === 'dialog').length;
+  const before = client.pageListeners();
   const press = async () => { tail.find((n) => n.props.className === 'mgo-cost-trigger')[0].props.onClick(); await tail.settle(); };
   for (const [name, event] of [['pointerdown', { target: {} }], ['keydown', { key: 'Escape' }]]) {
     await press();
@@ -2966,6 +2968,37 @@ test('a browser without popovers still opens the turn cost, and a press outside 
   assert.equal(shown(), 1, 'one press opens it again');
   await press();
   assert.equal(shown(), 0, 'and its button closes it');
+  assert.deepEqual(client.pageListeners(), before, 'nothing goes on listening once it is closed');
+});
+
+test('where CSS cannot anchor the turn cost, it stays beside its button through scrolling and resizing, and goes with it', async () => {
+  for (const popover of [true, false]) {
+    const at = { top: 600, bottom: 628, left: 300 };
+    const box = { ...(popover ? costPopover() : {}), style: {}, offsetWidth: 336, offsetHeight: 240, parentElement: { contains: () => false, getBoundingClientRect: () => at }, removeAttribute() {} };
+    const client = loadClient({ lang: 'zh', answer: host({ pricing: TABLE }), elementFor: ({ props }) => (props.role === 'dialog' ? box : null) });
+    const tail = client.mount(TAIL, { turn: { data: new Map([['modelgo-cost', { turn: 1, calls: [{ model: 'gpt-5', time: NOW, usage: G5 }] }]]) } });
+    await tail.settle();
+    const before = client.pageListeners();
+    const shown = () => tail.find((n) => n.props.role === 'dialog').length;
+    const place = () => [box.style.left, box.style.top];
+    tail.find((n) => n.props.className === 'mgo-cost-trigger')[0].props.onClick();
+    await tail.settle();
+    assert.deepEqual(place(), ['300px', '352px'], 'above its button');
+    Object.assign(at, { top: 500, bottom: 528 });
+    client.onDocument('scroll', {});
+    assert.deepEqual(place(), ['300px', '252px'], 'scrolled with it');
+    Object.assign(at, { top: 100, bottom: 128 });
+    client.onDocument('scroll', {});
+    assert.deepEqual(place(), ['300px', '136px'], 'under it when there is no room above');
+    client.resize(500, 500);
+    assert.deepEqual(place(), ['152px', '136px'], 'inside a smaller window');
+    Object.assign(at, { top: -60, bottom: -32 });
+    client.onDocument('scroll', {});
+    await tail.settle();
+    assert.equal(shown(), 0, 'closed when its button is out of sight');
+    assert.equal(tail.find((n) => n.props.className === 'mgo-cost-trigger')[0].props['aria-expanded'], false);
+    assert.deepEqual(client.pageListeners(), before, 'nothing goes on listening once it is closed');
+  }
 });
 
 test('the turn cost moves into the toolbar when DSH draws it later, and back to its line when it goes', async () => {

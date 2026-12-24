@@ -2170,7 +2170,7 @@ window.__ModuleLoader__.load({
         .mgo-facts>.mgo-switch{position:absolute;right:16px;top:12px}
       }
       /* Narrower, the struck-out price would push New chat to another line. */
-      @container mgo (max-width:660px){:is(.mgo-facts,.mgo-art-price) .mgo-was{display:none}}
+      @container mgo (width < 660px){:is(.mgo-facts,.mgo-art-price) .mgo-was{display:none}}
 
       /* discount badges: four tiers from the logo band */
       .mgo-disc{position:relative;isolation:isolate;display:inline-flex;align-items:baseline;gap:4px;padding:3px 11px;border-radius:999px;overflow:hidden;font-size:13px;font-weight:800;line-height:1.4;white-space:nowrap;cursor:default;
@@ -6058,13 +6058,25 @@ window.__ModuleLoader__.load({
         open ? h(CostDialog, { t, rows, priced, missing, amount, soFar, currency: table.currency, onClose: () => setOpen(false) }) : null);
     }
 
-    /** Beside its button where CSS cannot anchor it there: above when it fits, else under, inside the window. */
-    function placeCost(box) {
-      if (globalThis.CSS?.supports?.('anchor-name', '--mgo-cost') || !box.parentElement?.getBoundingClientRect) return;
-      const at = box.parentElement.getBoundingClientRect();
-      const { offsetWidth: width, offsetHeight: height } = box;
-      const top = at.top - height - 8 >= 12 ? at.top - height - 8 : Math.max(12, Math.min(at.bottom + 8, window.innerHeight - height - 12));
-      Object.assign(box.style, { inset: 'auto', top: `${top}px`, left: `${Math.max(12, Math.min(at.left, window.innerWidth - width - 12))}px` });
+    /**
+     * Keeps the box beside its button where CSS cannot anchor it there: above when it fits, else under, inside the
+     * window, again on every scroll and resize; closed once the button has left the window.
+     * @returns what stops it.
+     */
+    function placeCost(box, onClose) {
+      if (globalThis.CSS?.supports?.('anchor-name', '--mgo-cost')) return () => {};
+      const place = () => {
+        const at = box.parentElement.getBoundingClientRect();
+        if (at.bottom < 0 || at.top > window.innerHeight) { onClose(); return; }
+        const { offsetWidth: width, offsetHeight: height } = box;
+        const top = at.top - height - 8 >= 12 ? at.top - height - 8 : Math.max(12, Math.min(at.bottom + 8, window.innerHeight - height - 12));
+        Object.assign(box.style, { inset: 'auto', top: `${top}px`, left: `${Math.max(12, Math.min(at.left, window.innerWidth - width - 12))}px` });
+      };
+      place();
+      // Whatever scrolls: the conversation has a scroller of its own, and scroll events do not bubble.
+      document.addEventListener('scroll', place, true);
+      window.addEventListener('resize', place);
+      return () => { document.removeEventListener('scroll', place, true); window.removeEventListener('resize', place); };
     }
 
     function CostDialog({ t, rows, priced, missing, amount, soFar, currency, onClose }) {
@@ -6077,19 +6089,19 @@ window.__ModuleLoader__.load({
           const toggled = (event) => { if (event.newState === 'closed') onClose(); };
           box.addEventListener('toggle', toggled);
           box.showPopover();
-          placeCost(box);
-          return () => box.removeEventListener('toggle', toggled);
+          const stop = placeCost(box, onClose);
+          return () => { box.removeEventListener('toggle', toggled); stop(); };
         }
         // A browser without popovers: the same box over the page, closed the same ways, by a press outside it or Escape.
         box.removeAttribute('popover');
         box.style.zIndex = 1000;
-        placeCost(box);
+        const stop = placeCost(box, onClose);
         const pressed = (event) => { if (!box.parentElement?.contains(event.target)) onClose(); };
         const typed = (event) => { if (event.key === 'Escape') onClose(); };
         // Before the page's own handlers, which may keep an event to themselves.
         document.addEventListener('pointerdown', pressed, true);
         document.addEventListener('keydown', typed, true);
-        return () => { document.removeEventListener('pointerdown', pressed, true); document.removeEventListener('keydown', typed, true); };
+        return () => { document.removeEventListener('pointerdown', pressed, true); document.removeEventListener('keydown', typed, true); stop(); };
       }, []);
       const part = (key, label) => {
         const tokens = (r) => r.call.usage[key + 'Tokens'] ?? 0;
