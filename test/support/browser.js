@@ -154,7 +154,9 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
   const visible = () => { document.visibilityState = 'visible'; for (const listener of docListeners.visibilitychange ?? []) listener(); };
   /** The tab goes out of view. */
   const hidden = () => { document.visibilityState = 'hidden'; for (const listener of docListeners.visibilitychange ?? []) listener(); };
+  /** Something the reader does anywhere on the page (`pointerdown`, `keydown`). */
+  const onDocument = (name, event) => { for (const listener of [...docListeners[name] ?? []]) listener(event); };
   /** How many of the plugin's listeners a host event has. */
   const listening = (name) => remoteListeners[name]?.size ?? 0;
-  return { slots, definitions, calls, nav, mount, emit, listening, visible, hidden };
+  return { slots, definitions, calls, nav, mount, emit, listening, visible, hidden, onDocument };
 }

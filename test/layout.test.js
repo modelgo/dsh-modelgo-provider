@@ -122,6 +122,51 @@ test('the banner, the usage page and the self-check under it in a real Chrome: n
   }
 });
 
+test('dearer than official is not drawn in the colour of a saving, and both read well in light and dark, in a real Chrome', { skip }, async () => {
+  assert.ok(chrome, 'CI has a Chrome; without one the colours go unchecked');
+  const [saved, dearer] = [await usagePage('zh', { folded: true }), await usagePage('zh', { folded: true, dearer: true })];
+  const light = ([r, g, b]) => [r, g, b].map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const contrast = ({ ink, ground }) => { const [a, b] = [light(ink), light(ground)].sort((x, y) => y - x); return (a + 0.05) / (b + 0.05); };
+  for (const dark of [false, true]) {
+    const [good, bad] = await measurePages(chrome, { css: saved.css, cases: { saved: saved.html, dearer: dearer.html }, widths: [1040], situation: 'rest', dark });
+    const at = `${dark ? 'dark' : 'light'}: ${JSON.stringify([good.first, bad.first])}`;
+    assert.ok(good.first.ink[2] > good.first.ink[0], `a saving is blue, ${at}`);
+    assert.ok(bad.first.ink[0] > bad.first.ink[2] + 60, `a loss is amber, ${at}`);
+    for (const { first } of [good, bad]) assert.ok(contrast(first) >= 4.5, `${contrast(first)}, ${at}`);
+  }
+});
+
+test('the image models in a real Chrome: the struck-out price shows by itself wherever the Models tab shows it, and nothing covers anything', { skip }, async () => {
+  assert.ok(chrome, 'CI has a Chrome; without one the layout goes unchecked');
+  const cases = {};
+  let css;
+  const was = { 'gpt-image-2': { input: 5.1234, output: 30.4567 }, 'doubao-seedream-5.0-flash': { perCall: 0.0179 } };
+  const shown = { 'gpt-image-2': { currency: 'USD', input: 4.2345, output: 25.2345 }, 'doubao-seedream-5.0-flash': { currency: 'USD', perCall: 0.0111, from: true }, 'gemini-3-pro-image': { currency: 'USD', perCall: 0.05 } };
+  const discount = { ratio: 0.84, tenths: 8.4, off: 16, tier: 'clear', official: false };
+  const answers = {
+    models: { models: [], showNew: true, untouched: true, pinned: 0, writable: true },
+    image: { available: true, enabled: false, model: '', dir: '/images', models: Object.keys(shown), unread: 0 },
+    pricing: { enabled: true, keyed: true, url: 'https://example.com/pricing', source: { kind: 'site', host: 'modelgo.ai' }, currency: 'USD', prices: {}, unpriced: [], shown,
+      official: { currency: 'USD', models: Object.fromEntries(Object.entries(was).map(([id, price]) => [id, { ...price, from: 'catalog', official: false, discount }])) } },
+  };
+  for (const lang of ['zh', 'en']) {
+    const styles = [];
+    const make = () => { const element = { style: {}, classList: { add() {}, remove() {} }, setAttribute() {}, append() {}, appendChild() {}, remove() {}, addEventListener() {} }; styles.push(element); return element; };
+    const page = loadClient({ lang, dom: { body: make(), make }, answer: async (name) => ({ ok: true, value: answers[name] ?? {} }) }).mount('plugins.bundle.config#@model-go/dsh-modelgo-provider', { view: 'page' });
+    await page.settle();
+    page.find((n) => n.props.role === 'tab' && n.props.id === 'mgo-tab-image')[0].props.onClick();
+    await page.settle();
+    cases[lang] = toHtml(page.find((n) => n.props.id === 'mgo-panel-image')[0]);
+    css = styles.map((element) => element.textContent ?? '').join('\n');
+  }
+  for (const area of await measurePages(chrome, { css, cases, widths: [...WIDTHS, 590, 591, 775, 776], situation: 'rest' })) {
+    const at = `${area.case} ${area.width}px`;
+    assert.deepEqual(area.covered, [], at);
+    for (const price of ['$5.1234 / $30.4567', '$0.0179']) assert.equal(area.texts.includes(price), area.width > 660, `${at}: ${price}`);
+    for (const price of [/^\$4\.2345 \/ \$25\.2345$/, /^\$0\.0111$/, /^\$0\.05$/]) assert.ok(area.texts.some((t) => price.test(t)), `${at}: ${price}`);
+  }
+});
+
 test('the peak-hour line above the message box in a real Chrome: the models it offers can be read by name', { skip }, async () => {
   assert.ok(chrome, 'CI has a Chrome; without one the layout goes unchecked');
   const cases = {};

@@ -326,7 +326,8 @@ window.__ModuleLoader__.load({
       reset: '恢复默认',
 
       imageTitle: '对话生图',
-      imageFee: '点击卡片查看示例提示词，任意生图模型均可使用。',
+      imageFee: '费用按各模型自己的计价方式算（按张或按 token），单价见 ModelGo 官网的模型价格',
+      artHint: '点击卡片查看示例提示词，任意生图模型均可使用。',
       artDefault: '当前生图模型  ',
       artHistory: '生成历史',
       backImages: '返回模型',
@@ -907,7 +908,8 @@ window.__ModuleLoader__.load({
       reset: 'Restore defaults',
 
       imageTitle: 'Images in chat',
-      imageFee: 'Select a card to preview a prompt. Try it with any image model.',
+      imageFee: 'Each model charges its own way (per image or per token). Rates are on the ModelGo website\'s model prices.',
+      artHint: 'Select a card to preview a prompt. Try it with any image model.',
       artDefault: 'Current image model  ',
       artHistory: 'History',
       backImages: 'Back to models',
@@ -2168,7 +2170,7 @@ window.__ModuleLoader__.load({
         .mgo-facts>.mgo-switch{position:absolute;right:16px;top:12px}
       }
       /* Narrower, the struck-out price would push New chat to another line. */
-      @container mgo (max-width:660px){.mgo-facts .mgo-was{display:none}}
+      @container mgo (max-width:660px){:is(.mgo-facts,.mgo-art-price) .mgo-was{display:none}}
 
       /* discount badges: four tiers from the logo band */
       .mgo-disc{position:relative;isolation:isolate;display:inline-flex;align-items:baseline;gap:4px;padding:3px 11px;border-radius:999px;overflow:hidden;font-size:13px;font-weight:800;line-height:1.4;white-space:nowrap;cursor:default;
@@ -2445,7 +2447,7 @@ window.__ModuleLoader__.load({
         .mgo-session-view .mgo-usage-hero .mgo-tile:nth-child(even){border:0}
         .mgo-session-facts{padding-inline:10px}
       }
-      [data-mgo-panel] .mgo-usage-hero .mgo-more .mgo-big{color:var(--mgo-warn)}
+      [data-mgo-panel] .mgo-usage-hero .mgo-tile.mgo-more .mgo-big{color:var(--mgo-warn)}
       .mgo-saving-info{align-items:center;justify-content:center;width:20px;height:20px;color:var(--mgo-ink2)}
       .mgo-saving-info:is(:hover,:focus-visible){color:var(--mgo-blue-text)}
       .mgo-saving-info>.mgo-hover-tip{width:min(270px,90cqw);padding:10px 12px;font-size:12px;line-height:1.6;cursor:auto}
@@ -2545,6 +2547,7 @@ window.__ModuleLoader__.load({
       body:not([data-ds-dark-theme]) .mgo-art-id .mgo-logo{background:none}
       .mgo-art-vendor,.mgo-art-price{color:var(--mgo-ink2);font-size:12px}
       .mgo-art-price{text-align:right}
+      .mgo-pick .mgo-art-price{display:flex;flex-direction:column;align-items:flex-end;line-height:1.35}
       .mgo-art-price .mgo-pick-price{font-size:13px;font-weight:500;color:var(--mgo-ink);margin:0}
       .mgo-art-price .mgo-pick-price>span{color:var(--mgo-ink2);font-size:12px;font-weight:400;white-space:nowrap}
       .mgo-art-discount{display:flex;justify-content:center;white-space:nowrap}
@@ -2579,7 +2582,7 @@ window.__ModuleLoader__.load({
         .mgo-art-list .mgo-pick{row-gap:3px}
         .mgo-art-id{grid-column:1/3}
         .mgo-art-list input{grid-column:3;grid-row:1/3}
-        .mgo-pick .mgo-art-price{grid-row:2;text-align:left;padding-left:33px}
+        .mgo-pick .mgo-art-price{grid-row:2;align-items:flex-start;text-align:left;padding-left:33px}
         .mgo-pick .mgo-art-discount{grid-row:2;justify-content:flex-start}
       }
       @container mgo (max-width:550px){
@@ -3814,6 +3817,8 @@ window.__ModuleLoader__.load({
         const price = prices?.shown?.[id];
         const family = familyOf(id);
         const recommended = !missing && id === artRecommendations[example];
+        const { off, discount } = facts;
+        const was = price && discount && off ? (off.perCall !== undefined ? unit(off.perCall, price.currency) : t.priceCell(unit(off.input, price.currency), unit(off.output, price.currency))) : null;
         const rate = price?.perCall !== undefined ? unit(price.perCall, price.currency)
           : price && Number.isFinite(price.input) && price.output > 0 ? t.priceCell(unit(price.input, price.currency), unit(price.output, price.currency)) : null;
         return h('label', { key: id, className: 'mgo-pick' },
@@ -3822,7 +3827,9 @@ window.__ModuleLoader__.load({
             recommended ? h('span', { className: 'mgo-tag mgo-art-rec' }, t.recommended)
               : newIds.has(id) ? h('span', { className: 'mgo-tag mgo-tag-new', title: t.freshTagHint }, t.freshTag) : null),
           h('span', { className: 'mgo-art-vendor' }, artVendor(id)),
-          h('span', { className: 'mgo-art-price' }, rate ? h('span', { className: 'mgo-pick-price' }, rate, price.from ? h('span', null, t.artFrom) : null,
+          h('span', { className: 'mgo-art-price' },
+            rate && was ? h('span', { className: 'mgo-was', title: off.from === 'catalog' ? t.priceFromCatalog(off) : t.priceFromList(off) }, was) : null,
+            rate ? h('span', { className: 'mgo-pick-price' }, rate, price.from ? h('span', null, t.artFrom) : null,
             price.perCall === undefined ? h('span', { title: price.imageOutput ? t.artUnit : t.imagePerM }, ' / 1M') : h('span', null, t.imagePerImage)) : '—'),
           h('span', { className: 'mgo-art-discount' }, price && rate ? h(ModelDiscount, { t, facts: { ...facts, price } }) : null),
           h('input', { type: 'radio', name: 'mgo-image-model', value: id, checked: model === id, disabled: missing, onChange: () => image.pick(id) }));
@@ -3842,6 +3849,7 @@ window.__ModuleLoader__.load({
           : problem ? h(Pending, { key: 'problem', t, state: { error: problem, load: state.load } })
           : !models.length && !data.model ? h('p', { key: 'none', className: 'mgo-empty' }, t.imageNone)
           : h('div', { key: 'content', className: 'mgo-art' },
+            models.length ? h('p', { className: 'mgo-note mgo-art-hint' }, t.artHint) : null,
             models.length ? h('div', { className: 'mgo-art-scenes', role: 'group', 'aria-label': t.artExample },
               t.artScenes.map((label, i) => h('button', { key: i, type: 'button', 'aria-pressed': example === i,
                 onClick: () => setExample(i), 'data-scene': i },
@@ -6050,9 +6058,39 @@ window.__ModuleLoader__.load({
         open ? h(CostDialog, { t, rows, priced, missing, amount, soFar, currency: table.currency, onClose: () => setOpen(false) }) : null);
     }
 
+    /** Beside its button where CSS cannot anchor it there: above when it fits, else under, inside the window. */
+    function placeCost(box) {
+      if (globalThis.CSS?.supports?.('anchor-name', '--mgo-cost') || !box.parentElement?.getBoundingClientRect) return;
+      const at = box.parentElement.getBoundingClientRect();
+      const { offsetWidth: width, offsetHeight: height } = box;
+      const top = at.top - height - 8 >= 12 ? at.top - height - 8 : Math.max(12, Math.min(at.bottom + 8, window.innerHeight - height - 12));
+      Object.assign(box.style, { inset: 'auto', top: `${top}px`, left: `${Math.max(12, Math.min(at.left, window.innerWidth - width - 12))}px` });
+    }
+
     function CostDialog({ t, rows, priced, missing, amount, soFar, currency, onClose }) {
       const panel = useRef(null);
-      useEffect(() => { panel.current?.showPopover(); }, []);
+      useEffect(() => {
+        const box = panel.current;
+        if (!box) return undefined;
+        // Read from the element itself: React 18 (DSH 0.2.1 and 0.2.2) does not pass a div's `toggle` on to `onToggle`.
+        if (typeof box.showPopover === 'function') {
+          const toggled = (event) => { if (event.newState === 'closed') onClose(); };
+          box.addEventListener('toggle', toggled);
+          box.showPopover();
+          placeCost(box);
+          return () => box.removeEventListener('toggle', toggled);
+        }
+        // A browser without popovers: the same box over the page, closed the same ways, by a press outside it or Escape.
+        box.removeAttribute('popover');
+        box.style.zIndex = 1000;
+        placeCost(box);
+        const pressed = (event) => { if (!box.parentElement?.contains(event.target)) onClose(); };
+        const typed = (event) => { if (event.key === 'Escape') onClose(); };
+        // Before the page's own handlers, which may keep an event to themselves.
+        document.addEventListener('pointerdown', pressed, true);
+        document.addEventListener('keydown', typed, true);
+        return () => { document.removeEventListener('pointerdown', pressed, true); document.removeEventListener('keydown', typed, true); };
+      }, []);
       const part = (key, label) => {
         const tokens = (r) => r.call.usage[key + 'Tokens'] ?? 0;
         const count = priced.reduce((n, r) => n + tokens(r), 0);
@@ -6060,8 +6098,7 @@ window.__ModuleLoader__.load({
         const cost = priced.reduce((n, r) => n + tokens(r) * r.estimate.rates[key], 0) / 1_000_000;
         return h('div', { className: 'mgo-cost-part' }, h('span', null, label), h('span', null, count.toLocaleString() + ' tok'), h('span', null, money(cost, currency)));
       };
-      return h('div', { ref: panel, className: 'mgo-cost-dialog', popover: 'auto', role: 'dialog', 'aria-label': t.costEstimate,
-        onToggle: (event) => { if (event.newState === 'closed') onClose(); } },
+      return h('div', { ref: panel, className: 'mgo-cost-dialog', popover: 'auto', role: 'dialog', 'aria-label': t.costEstimate },
         h('div', { className: 'mgo-cost-pair mgo-cost-head' }, t.costEstimate, h('span', null, amount)),
         h('div', { className: 'mgo-cost-pair' }, t.usageColModel, h('span', null, [...new Set(rows.map((r) => r.call.model))].join(', '))),
         part('input', t.costInput), part('cacheRead', t.usageCacheRead), part('cacheWrite', t.usageCacheWrite), part('output', t.usageOutput),

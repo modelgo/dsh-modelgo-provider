@@ -384,7 +384,7 @@ test('a series is switched as a whole, and only what the filter shows', async ()
 });
 
 test('the image card says only on or off; the price is one grey line under the switch; both start off', async () => {
-  for (const [lang, fee, short] of [['zh', '点击卡片查看示例提示词，任意生图模型均可使用。', '生图'], ['en', 'Select a card to preview a prompt. Try it with any image model.', 'Images']]) {
+  for (const [lang, fee, short] of [['zh', '费用按各模型自己的计价方式算（按张或按 token），单价见 ModelGo 官网的模型价格', '生图'], ['en', 'Each model charges its own way (per image or per token). Rates are on the ModelGo website\'s model prices.', 'Images']]) {
     const { page, calls } = await open({ lang, answer: host() });
     const switches = () => page.find((n) => n.props.role === 'switch' && /^mgo-image/.test(n.props['aria-describedby'] ?? ''));
     assert.equal(switches().length, 2);
@@ -401,6 +401,19 @@ test('the image card says only on or off; the price is one grey line under the s
     assert.deepEqual(calls.find((c) => c.method === 'modelgo.saveImage').payload, { enabled: true, model: 'gpt-image-2' });
     assert.equal(panel(page, 'image').props.hidden, false, 'turning it on at the top leads to the model');
     assert.equal(within(panel(page, 'image'), (n) => /mgo-notice/.test(n.props.className ?? '')).length, 0, 'no word when it worked');
+  }
+});
+
+test('the sample prompts have their own line by the cards, and none where there are no cards', async () => {
+  const image = { available: true, enabled: false, model: '', dir: '/images', models: ['gpt-image-2'], unread: 0 };
+  for (const [lang, hint, charged] of [['zh', '点击卡片查看示例提示词，任意生图模型均可使用。', /计价方式/], ['en', 'Select a card to preview a prompt. Try it with any image model.', /charges its own way/]]) {
+    for (const [value, cards] of [[image, true], [{ ...image, models: [] }, false], [{ ...image, models: [], problem: { code: 'MISSING_CREDENTIAL', message: 'no key' } }, false]]) {
+      const { page } = await open({ lang, answer: host({ image: value }) });
+      const tab = panel(page, 'image');
+      assert.equal(within(tab, (n) => n.props.className === 'mgo-art-scenes').length, cards ? 1 : 0);
+      assert.equal(textOf(tab).includes(hint), cards, `${lang}: ${JSON.stringify(value.problem ?? value.models)}`);
+      assert.match(textOf(within(tab, (n) => n.props.id === 'mgo-image-fee')[0]), charged);
+    }
   }
 });
 
@@ -977,11 +990,17 @@ test('a model row shows its list price per million tokens', async () => {
 });
 
 const costToolbar = {};
+/** The browser's popover, as far as the turn cost uses it: `toggle(state)` is the event it sends when it opened or closed. */
+const costPopover = () => {
+  const listeners = new Set();
+  return { showPopover() { this.shown = true; }, addEventListener: (name, run) => { if (name === 'toggle') listeners.add(run); }, removeEventListener: (name, run) => listeners.delete(run),
+    toggle: (newState) => { for (const run of [...listeners]) run({ newState }); } };
+};
 function costClient(lang = 'en', pricing = TABLE) {
   const marker = { closest: (selector) => selector === '[data-turn-tail]' ? {
     querySelector: (group) => group.includes('_endInfo') ? costToolbar : null,
   } : null };
-  const dialog = { showPopover() { this.shown = true; } };
+  const dialog = costPopover();
   return loadClient({ lang, answer: host({ pricing }), elementFor: ({ props }) => {
     if (props.className === 'mgo-cost-anchor') return marker;
     if (props.role === 'dialog') return dialog;
@@ -990,7 +1009,7 @@ function costClient(lang = 'en', pricing = TABLE) {
 }
 /** A DSH whose reply has no toolbar this plugin knows. */
 const barToolbar = (lang, pricing = TABLE) => {
-  const dialog = { showPopover() { this.shown = true; } };
+  const dialog = costPopover();
   return loadClient({ lang, answer: host({ pricing }), elementFor: ({ props }) => (props.role === 'dialog' ? dialog : null) });
 };
 
@@ -1057,9 +1076,14 @@ test('the usage toolbar shows only this turn’s amount and opens itemized Model
   assert.match(rows, /Cache write 4,000 tok/);
   assert.match(rows, new RegExp(`Conversation \\$${(host$('gpt-5', calls[1][0]) + turn2).toFixed(4)}`), 'what the conversation came to so far');
   assert.doesNotMatch(rows, /gpt-5|Loaded part/);
-  dialog.props.onToggle({ newState: 'closed' });
+  dialog.props.ref.current.toggle('open');
+  await tail.settle();
+  assert.equal(tail.find((n) => n.props.role === 'dialog').length, 1, 'its own opening does not close it');
+  // The browser closes it on a press outside; the button must know, or the next press would only catch up (React 18).
+  dialog.props.ref.current.toggle('closed');
   await tail.settle();
   assert.equal(tail.find((n) => n.props.role === 'dialog').length, 0);
+  await openTurnCost(tail);
 
   // History that starts mid-conversation says so instead of passing for the whole.
   const partial = definition.start({}, { event: { type: 'turn/start', data: { turn: 7 } } }, { previous: () => undefined });
@@ -2104,6 +2128,12 @@ test('a comparison price is called the official price only when it was checked; 
     const { page } = await openModels({ lang, answer: pricedHost(pricing) });
     const was = (id) => within(rowOf(page, id), (n) => n.props.className === 'mgo-was')[0].props.title;
     const badge = (id) => within(rowOf(page, id), (n) => /mgo-disc /.test(n.props.className ?? ''))[0];
+    // What a reader hovers (the whole tooltip) and what a screen reader says (the badge's label), not the short badge alone.
+    const tips = (id) => within(rowOf(page, id), (n) => n.props.className === 'mgo-rate').flatMap((n) => [n.props['aria-label'], textOf(within(n, (m) => m.props.role === 'tooltip')[0])]);
+    const [list, checked] = lang === 'zh' ? [/标价/, /官方价/] : [/list price/i, /official price/i];
+    assert.equal(tips('gpt-5').length, 2);
+    for (const said of tips('gpt-5')) { assert.match(said, list, lang); assert.doesNotMatch(said, /官方|official/i, lang); }
+    for (const said of tips('peak-demo')) assert.match(said, checked, lang);
     if (lang === 'zh') {
       assert.match(was('gpt-5'), /^标价/);
       assert.doesNotMatch(was('gpt-5'), /官方/);
@@ -2422,8 +2452,12 @@ test('the Images tab strikes out a per-image model\'s catalog price before the p
   for (const [lang, line, badge] of [['zh', /\$0\.0111\s+\/ 张/, '限时62折 · 标价'], ['en', /\$0\.0111 per image/, undefined]]) {
     const { page } = await open({ lang, answer: host({ pricing, image: { available: true, enabled: false, model: '', dir: '/images', models: ['doubao-seedream-5.0-flash'], unread: 0 } }) });
     const card = within(panel(page, 'image'), (n) => n.props.className === 'mgo-pick')[0];
-    assert.match(textOf(card), line, `${lang}: current price per image with the original in the tooltip`);
-    assert.equal(textOf(within(card, (n) => n.props.className === 'mgo-was')[0]), '$0.0179');
+    assert.match(textOf(card), line, `${lang}: current price per image`);
+    // Read without hovering: in the price column itself, not only in the badge's tooltip.
+    const [column] = within(card, (n) => n.props.className === 'mgo-art-price');
+    const [was] = within(column, (n) => n.props.className === 'mgo-was');
+    assert.equal(textOf(was), '$0.0179', `${lang}: struck out beside the price`);
+    assert.match(was.props.title, lang === 'zh' ? /^标价/ : /^List price/);
     const mark = within(card, (n) => /mgo-disc /.test(n.props.className ?? ''))[0];
     assert.ok(mark, `${lang}: the badge`);
     if (badge) assert.equal(mark.props['aria-label'], badge);
@@ -2906,6 +2940,32 @@ test('no toolbar to put it in: the turn cost gets a line of its own under the re
   await off.settle();
   assert.equal(off.text(), '', 'estimates switched off: nothing anywhere');
   assert.equal(off.find((n) => n.type === 'button').length, 0);
+});
+
+test('a browser without popovers still opens the turn cost, and a press outside or Escape closes it', async () => {
+  const inside = {};
+  const dialog = { style: {}, removeAttribute(name) { this.removed = name; }, parentElement: { contains: (target) => target === inside } };
+  const client = loadClient({ lang: 'zh', answer: host({ pricing: TABLE }), elementFor: ({ props }) => (props.role === 'dialog' ? dialog : null) });
+  const tail = client.mount(TAIL, { turn: { data: new Map([['modelgo-cost', { turn: 1, calls: [{ model: 'gpt-5', time: NOW, usage: G5 }] }]]) } });
+  await tail.settle();
+  const shown = () => tail.find((n) => n.props.role === 'dialog').length;
+  const press = async () => { tail.find((n) => n.props.className === 'mgo-cost-trigger')[0].props.onClick(); await tail.settle(); };
+  for (const [name, event] of [['pointerdown', { target: {} }], ['keydown', { key: 'Escape' }]]) {
+    await press();
+    assert.equal(shown(), 1);
+    assert.equal(dialog.removed, 'popover', 'the attribute alone hides it where only half of popovers is there');
+    client.onDocument('pointerdown', { target: inside });
+    client.onDocument('keydown', { key: 'a' });
+    await tail.settle();
+    assert.equal(shown(), 1, 'its own button and box do not count as outside');
+    client.onDocument(name, event);
+    await tail.settle();
+    assert.equal(shown(), 0, name);
+  }
+  await press();
+  assert.equal(shown(), 1, 'one press opens it again');
+  await press();
+  assert.equal(shown(), 0, 'and its button closes it');
 });
 
 test('the turn cost moves into the toolbar when DSH draws it later, and back to its line when it goes', async () => {

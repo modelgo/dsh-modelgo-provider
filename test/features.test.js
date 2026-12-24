@@ -1195,6 +1195,26 @@ for (const [name, gemini, expected] of [
   assert.equal(mock.seen.filter((s) => s.method === 'POST').length, 1, 'never sent twice');
 }));
 
+test('an image model set by hand that the site does not list is still asked about, and used when it draws', withMock({ unlisted: { 'my-studio-model': ['openai_images'], 'my-writer-model': ['openai_chat_completions'] } }, async (mock) => {
+  const { value: page } = await startPlugin({ key: MOCK_KEY, config: at(mock) }).call('image');
+  assert.ok(!page.models.includes('my-studio-model'), 'not in the list');
+  const { value } = await draw(mock, 'my-studio-model', { prompt: 'a cat' });
+  assert.equal(value.images.length, 1);
+  await assert.rejects(draw(mock, 'my-writer-model', { prompt: 'a cat' }), /does not currently offer.*Nothing was sent/, 'one that draws on no protocol is refused');
+  assert.deepEqual(mock.seen.filter((s) => s.method === 'POST').map((s) => [s.route, s.body.model]), [['/v1/images/generations', 'my-studio-model']]);
+}));
+
+test('a listed text model on Gemini\'s protocol is not asked for a picture: nothing is sent', withMock({ listing: { 'gpt-5': { public_protocols: ['gemini_generate_content_managed'] } } }, async (mock) => {
+  await assert.rejects(draw(mock, 'gpt-5', { prompt: 'a cat' }), /does not currently offer.*Nothing was sent/);
+  assert.equal(mock.seen.filter((s) => s.method === 'POST').length, 0);
+}));
+
+test('only a Gemini image model\'s tool carries Gemini\'s own limits', withMock({}, async (mock) => {
+  const described = (model) => startPlugin({ key: MOCK_KEY, config: at(mock, {}, { imageTool: { enabled: true, model } }) }).tools.get(TOOL).description;
+  for (const model of ['gemini-3-pro-image', 'gemini-nano-banana-3']) assert.match(described(model), /one image, omit quality.*1K/, model);
+  for (const model of ['gpt-image-2', 'doubao-seedream-5.0-pro', 'unified-image-demo']) assert.doesNotMatch(described(model), /omit quality|1K|Gemini/i, model);
+}));
+
 test('Gemini\'s reason is cut short and never repeats a key', withMock({ gemini: { candidates: [{ content: { parts: [{ text: `${MOCK_KEY} ${'x'.repeat(5000)}` }] }, finishReason: 'SAFETY' }] } }, async (mock) => {
   await assert.rejects(draw(mock, 'gemini-3-pro-image', { prompt: 'x' }), (error) => {
     assert.equal(error.message.includes(MOCK_KEY), false);

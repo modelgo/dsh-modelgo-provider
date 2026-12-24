@@ -29,7 +29,7 @@ import { assertUsableApiKey } from './lib/api-key.js';
 import { clientHeaders } from './lib/client-id.js';
 import { Catalog, DEFAULT_TTL_MS, isChatModel } from './lib/catalog.js';
 import { IMAGE_TOOL, explainImageError, imageTool } from './lib/image-tool.js';
-import { generateImages, imageProtocol, imageRequest, mayBeImageModel, saveImages } from './lib/images.js';
+import { GEMINI_IMAGE, generateImages, imageProtocol, imageRequest, mayBeImageModel, saveImages } from './lib/images.js';
 import { KeyInfo } from './lib/key-info.js';
 import { Refusals } from './lib/refusal.js';
 import { SeenModels } from './lib/new-models.js';
@@ -562,7 +562,11 @@ export function apply(ctx, config) {
     const site = structuredClone(sites()[0]);
     const apiKey = await keyFor(site);
     const known = (await listFor(site, apiKey, { signal })).entries.find((entry) => entry.id === model);
-    const protocol = known && mayBeImageModel(known) && imageProtocol(known.protocols ?? await catalog.protocolsFor(site, apiKey, model, { signal }));
+    // A model that is not in the list (set by hand in the configuration) is asked about like any other.
+    let protocol = imageProtocol(known?.protocols ?? await catalog.protocolsFor(site, apiKey, model, { signal }));
+    // Gemini's `generateContent` is one address for text and pictures alike, unlike the image-only ones: a model the
+    // list does not count as an image model would be sent, and might bill, a request for a picture it cannot make.
+    if (protocol === GEMINI_IMAGE && known && !mayBeImageModel(known)) protocol = undefined;
     if (!protocol) throw new Error(`The site does not currently offer "${model}" for image generation with this key. The user can pick another image model under Plugins → ModelGo. Nothing was sent.`);
     const body = imageRequest(protocol, model, args);
     let result;
