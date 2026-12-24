@@ -300,7 +300,8 @@ test('how long to wait for the answer is set per request, through the process-wi
     const through = [];
     globalThis[slot] = { dispatch: (options, handler) => { through.push(options.origin); return before.dispatch(options, handler); } };
     try { await patientFetch(30_000)(url); } finally { globalThis[slot] = before; }
-    assert.deepEqual(through.map(String), [url], 'a proxy installed there is used');
+    // Its own request only: a price read an earlier test left behind may be tried again meanwhile.
+    assert.deepEqual(through.map(String).filter((origin) => origin === url), [url], 'a proxy installed there is used');
   } finally { server.closeAllConnections(); server.close(); }
 });
 
