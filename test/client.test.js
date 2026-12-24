@@ -1343,12 +1343,13 @@ test('the peak hint in English; without cheaper models it names the window only;
 });
 
 /** The dock with a selection the test changes, as the host publishes it, and how often each draw asked for access. */
-const liveDock = async ({ selection, hints = {}, access = () => true }) => {
+const liveDock = async ({ selection, hints = {}, access = () => true, localStorage }) => {
   const state = { selection };
   let asked = 0;
   const client = loadClient({
     lang: 'zh', answer: async (name, payload) => (name === 'peakHint' ? { ok: true, value: hints[payload.model] ?? { enabled: true, peak: false } } : host({ pricing: TABLE })(name, payload)),
     session: { selectModel: async ({ provider, model }) => { state.selection = { ...state.selection, next: { provider, model } }; return { ok: true }; } },
+    localStorage,
   });
   await ticks();
   const dock = client.mount(DOCK, { sessionId: 'sess-1', useProjection: () => state.selection, useAccess: () => { asked += 1; return access(); } });
@@ -1421,7 +1422,30 @@ test('no peak hint off peak, for another provider, when switched off, or on a ho
   assert.equal(old.slots.has(DOCK), false);
 });
 
-test('the peak hint shows once per session and period: closing hides it here, "not again" everywhere until the period ends', async () => {
+test('each peak model a session is switched to is hinted; closing one closes them all for this session and period', async () => {
+  const stored = new Map();
+  const localStorage = { getItem: (key) => stored.get(key) ?? null, setItem: (key, value) => stored.set(key, value) };
+  const OTHER = { ...PEAK, model: 'peak-other' };
+  const live = await liveDock({ selection: { lastUsed: on('gpt-5'), next: on('peak-demo') }, hints: { 'peak-demo': PEAK, 'peak-other': OTHER }, localStorage });
+  const pick = async (model) => { live.state.selection = { ...live.state.selection, next: on(model) }; await live.dock.settle(); return live.dock.text(); };
+  assert.match(live.dock.text(), /peak-demo 现在是高峰时段/);
+  assert.match(await pick('peak-other'), /peak-other 现在是高峰时段/, 'tried one after another, nothing sent');
+  assert.match(await pick('peak-demo'), /peak-demo 现在是高峰时段/, 'back on the first: still there');
+  live.dock.find((n) => n.type === 'button' && n.props['aria-label'] === '关闭提示')[0].props.onClick();
+  await live.dock.settle();
+  assert.deepEqual([live.dock.text(), await pick('peak-other'), await pick('peak-demo')], ['', '', '']);
+  // Opened again: closed is kept, for each of them.
+  for (const model of ['peak-demo', 'peak-other']) assert.equal((await liveDock({ selection: { lastUsed: null, next: on(model) }, hints: { 'peak-demo': PEAK, 'peak-other': OTHER }, localStorage })).dock.text(), '', model);
+});
+
+test('what earlier versions kept about the peak hint is read: closed stays closed, a model seen no longer silences another', async () => {
+  const shown = async (kept, model = 'peak-demo') => (await liveDock({ selection: { lastUsed: null, next: on(model) }, hints: { 'peak-demo': PEAK }, localStorage: { getItem: () => kept, setItem() {} } })).dock.text();
+  assert.match(await shown(JSON.stringify({ seen: { [`sess-1|${ENDS}`]: 'peak-other' }, closed: {} })), /高峰时段/);
+  for (const who of ['sess-1', '*']) assert.equal(await shown(JSON.stringify({ seen: { [`sess-1|${ENDS}`]: 'peak-demo' }, closed: { [`${who}|${ENDS}`]: true } })), '', who);
+  for (const kept of ['null', '{}', '{"closed":null}', '[]', '7', 'not json']) assert.match(await shown(kept), /高峰时段/, kept);
+});
+
+test('the peak hint, session by session: closing hides it here, "not again" everywhere until the period ends', async () => {
   const client = loadClient({ lang: 'zh', answer: host({ pricing: TABLE, peakHint: PEAK }) });
   await ticks();
   const first = client.mount(DOCK, using('peak-demo'));

@@ -4324,29 +4324,22 @@ window.__ModuleLoader__.load({
 
     // ------------------------------------------------------ the peak-hour hint
     /**
-     * What has been shown and closed, by session and peak period (its end time):
-     * a session is told once per period, and "not again" covers every session
-     * until the period ends. Kept in the browser, pruned as periods end.
+     * Where the hint was closed: `session|end of the peak period`, `*` for every
+     * session ("not again"). Until then each peak model a session is on is hinted.
+     * Kept in the browser, pruned as periods end. Up to 0.13.0 it also held `seen`, one model per session and period.
      */
     const PEAK_STORE = 'modelgo.peakHint';
     const peakMemory = (() => {
-      let state = { seen: {}, closed: {} };
-      try { state = { ...state, ...JSON.parse(globalThis.localStorage?.getItem(PEAK_STORE) ?? '{}') }; } catch { /* private mode */ }
-      const save = () => {
-        const now = Date.now();
-        for (const part of [state.seen, state.closed]) for (const key of Object.keys(part)) if (Number(key.split('|').pop()) < now) delete part[key];
-        try { globalThis.localStorage?.setItem(PEAK_STORE, JSON.stringify(state)); } catch { /* not kept */ }
-      };
+      const closed = {};
+      try { Object.assign(closed, JSON.parse(globalThis.localStorage?.getItem(PEAK_STORE) ?? '{}')?.closed); } catch { /* private mode */ }
       return {
-        /** Whether this session may show the hint for `model` in the period ending `endsAt`; marks it shown. */
-        claim(session, model, endsAt) {
-          if (state.closed[`*|${endsAt}`] || state.closed[`${session}|${endsAt}`]) return false;
-          const key = `${session}|${endsAt}`;
-          if (state.seen[key] && state.seen[key] !== model) return false;
-          if (!state.seen[key]) { state.seen[key] = model; save(); }
-          return true;
+        closed: (session, endsAt) => Boolean(closed[`*|${endsAt}`] || closed[`${session}|${endsAt}`]),
+        close(session, endsAt, everywhere) {
+          closed[`${everywhere ? '*' : session}|${endsAt}`] = true;
+          const now = Date.now();
+          for (const key of Object.keys(closed)) if (Number(key.split('|').pop()) < now) delete closed[key];
+          try { globalThis.localStorage?.setItem(PEAK_STORE, JSON.stringify({ closed })); } catch { /* not kept */ }
         },
-        close(session, endsAt, everywhere) { state.closed[`${everywhere ? '*' : session}|${endsAt}`] = true; save(); },
       };
     })();
     const clock = (t, time) => new Date(time).toLocaleTimeString(t === ZH ? 'zh-CN' : 'en', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -4395,7 +4388,7 @@ window.__ModuleLoader__.load({
           h('div', { className: 'mgo-peak-actions' }, h('button', { type: 'button', className: 'mgo-btn quiet mgo-peak-x', 'aria-label': t.peakClose, title: t.peakClose, onClick: () => { peakMemory.close(sessionId, message.endsAt); setClosed(true); } }, '×')));
       }
       if (!hint?.enabled || !hint.peak || hint.model !== model || closed || !sessionId) return null;
-      if (!peakMemory.claim(sessionId, model, hint.endsAt)) return null;
+      if (peakMemory.closed(sessionId, hint.endsAt)) return null;
       const select = modelgo?.selectModel;
       const canSwitch = typeof select === 'function' && allowed;
       const end = clock(t, hint.endsAt);
