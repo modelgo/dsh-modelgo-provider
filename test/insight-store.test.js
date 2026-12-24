@@ -28,7 +28,8 @@ function setUp({ version, reader = inline(), ...options } = {}) {
   return { root, host, store, errors, dir: path.join(root, 'insight') };
 }
 const poll = async (done, what) => { for (let k = 0; k < 1000; k += 1) { const value = await done(); if (value) return value; await new Promise((r) => setTimeout(r, 5)); } throw new Error(`waited too long: ${what}`); };
-const filesIn = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir) : []);
+// Asked once: the folder may be going away at this moment.
+const filesIn = (dir) => { try { return fs.readdirSync(dir); } catch (error) { if (error.code === 'ENOENT') return []; throw error; } };
 const read = async (store) => { await store.refresh({ force: true }); await store.settled(); return summarizeInsight(store.sessions(), { range: 'all', now: NOW }); };
 // By today's clock: a time still to come is not believed (`npm run test:clock` sets the clock back).
 const recent = (rnd) => NOW - 5 * 86_400_000 + rnd.int(3 * 86_400_000);
@@ -461,7 +462,7 @@ test('from the price catalog to the page: what a call elsewhere would have cost 
   const data = path.join(process.env.DSH_HOME, 'plugin-data', 'dsh-modelgo-provider');
   fs.rmSync(data, { recursive: true, force: true });
   const plugin = startPlugin({ config: { sites: { modelgo: { baseURL: mock.origin } } }, extra: { sessionPersistence: host } });
-  const ask = async () => (await plugin.call('insight', { range: 'today', force: true })).value;
+  const ask = async () => (await plugin.call('insight', { range: 'all', force: true })).value;
   const until = async (done) => { for (let k = 0; k < 500; k += 1) { const value = await done(); if (value) return value; await new Promise((r) => setTimeout(r, 10)); } throw new Error('waited too long'); };
   try {
     await until(async () => { await plugin.call('pricing'); return fs.existsSync(path.join(data, 'insight-prices.json')); });
