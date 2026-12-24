@@ -1860,9 +1860,9 @@ window.__ModuleLoader__.load({
         .mgo-facts{grid-template-columns:76px 150px 92px 40px 36px}
         .mgo-facts.go{grid-template-columns:76px 150px 92px 40px max-content 36px}
       }}
-      /* Too narrow for the columns beside a readable name: the name on its own line, the facts under it, no struck-out price or context. */
+      /* Too narrow for the columns beside a readable name: the name on its own line, the facts under it, no context. */
       @container mgo (max-width:900px){
-        .mgo-facts .mgo-was,.mgo-facts>.mgo-context{display:none}
+        .mgo-facts>.mgo-context{display:none}
         .mgo-item{position:relative;gap:4px 8px;padding:8px 60px 8px 19px}
         .mgo-item>.mgo-item-main{flex-basis:100%;flex-wrap:wrap}
         .mgo-item-main .mgo-name{flex:0 1 auto}
@@ -1877,6 +1877,8 @@ window.__ModuleLoader__.load({
         .mgo-facts .mgo-pcell{flex-direction:row;align-items:baseline;gap:6px}
         .mgo-facts>.mgo-switch{position:absolute;right:16px;top:12px}
       }
+      /* Narrower, the struck-out price would push New chat to another line. */
+      @container mgo (max-width:660px){.mgo-facts .mgo-was{display:none}}
 
       /* discount badges: four tiers from the logo band */
       .mgo-disc{position:relative;isolation:isolate;display:inline-flex;align-items:baseline;gap:4px;padding:3px 11px;border-radius:999px;overflow:hidden;font-size:13px;font-weight:800;line-height:1.4;white-space:nowrap;cursor:default;

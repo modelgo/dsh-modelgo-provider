@@ -86,7 +86,10 @@ const measure = (widths) => {
           }
         });
         const label = name.lastElementChild;
-        out.push({ case: root.dataset.case, width, id: name.title, covered: [...new Set(covered)], name: [label.clientWidth, label.scrollWidth], stacked: getComputedStyle(row.querySelector('.mgo-facts')).display === 'flex' });
+        const [was, now] = ['.mgo-was', '.mgo-now'].map((part) => row.querySelector(part)?.getBoundingClientRect());
+        // The struck-out price reads before the price in force: above it, or to its left on the same line.
+        const struck = Boolean(was?.width) && (was.bottom <= now.top + 1 || was.right <= now.left);
+        out.push({ case: root.dataset.case, width, id: name.title, covered: [...new Set(covered)], name: [label.clientWidth, label.scrollWidth], stacked: getComputedStyle(row.querySelector('.mgo-facts')).display === 'flex', struck });
       }
     }
   }
@@ -97,7 +100,7 @@ const measure = (widths) => {
 /** The document the rows are measured in: `cases` maps a name to the HTML of a mounted page. */
 export const documentOf = (css, cases, situation) => `<!doctype html><meta charset="utf-8"><style>body{margin:16px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Noto Sans CJK SC",sans-serif;background:#fff}${inSituation(css, situation)}*{transition:none!important;animation:none!important}</style><body>${Object.entries(cases).map(([name, html]) => `<div data-case="${esc(name)}"><div class="mgo-page">${html}</div></div>`).join('')}`;
 
-/** Every model row of every case at every width: [{ case, width, id, covered, name: [shown, full], stacked }]. */
+/** Every model row of every case at every width: [{ case, width, id, covered, name: [shown, full], stacked, struck }]. */
 export async function measureRows(chrome, { css, cases, widths, situation }) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'modelgo-chrome-'));
   try {

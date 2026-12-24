@@ -11,7 +11,7 @@ import { parsePrice, ratesFor } from '../lib/pricing.js';
 import { loadClient } from './support/browser.js';
 import { chromePath, measureRows, toHtml } from './support/render.js';
 
-const WIDTHS = [420, 560, 700, 760, 761, 800, 860, 900, 901, 920, 940, 980, 1040, 1100];
+const WIDTHS = [420, 560, 660, 661, 700, 760, 761, 800, 860, 900, 901, 920, 940, 980, 1040, 1100];
 /** Up to here the facts go under the name; a desktop settings page (from about 908 px) keeps the columns. */
 const STACKED = 900;
 const PEAK = Date.UTC(2026, 11, 24, 9, 40); // Thursday 17:40 in Shanghai
@@ -25,6 +25,7 @@ const MODELS = [
   ['deepseek-calm', 0.25, 1, [0.5, 2], []],
   ['deepseek-very-long-model-name-instruct-2026-12-24-preview-thinking', 12.3456, 123.4567, [24.6912, 246.9134], peak('2.25')],
 ];
+const DISCOUNTED = MODELS.filter(([, , , was]) => was).map(([id]) => id);
 const RECOMMENDED = ['deepseek-flash', 'deepseek-v4-pro'];
 
 const mounted = async (lang, time) => {
@@ -71,6 +72,8 @@ for (const situation of ['rest', 'hover', 'touch']) {
     // Just above the stacked layout, Rename takes room from the name while it shows.
     const full = (width) => situation === 'rest' || width <= STACKED || width >= 980;
     assert.deepEqual(rows.filter((row) => RECOMMENDED.includes(row.id) && full(row.width) && row.name[0] < row.name[1]).map((row) => `${at(row)}: ${row.name.join('/')}`), []);
+    // What a discount is off from: shown wherever it fits on the price's line.
+    assert.deepEqual(rows.filter((row) => row.struck !== (DISCOUNTED.includes(row.id) && row.width > 660)).map((row) => `${at(row)}: struck-out price ${row.struck ? 'shown' : 'missing'}`), []);
     assert.deepEqual(rows.filter((row) => row.stacked !== (row.width <= STACKED)).map(at), []);
   });
 }
