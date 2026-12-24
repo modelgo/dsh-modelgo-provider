@@ -580,6 +580,57 @@ test('the usage page read while a call waits for the prices counts it', withMock
   assert.equal(recorded().length, 1, 'once');
 }));
 
+test('a call that waited for the prices is recorded at the time it began, not when it was written', withMock({ catalogDelayMs: 400 }, async (mock) => {
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  const begun = Date.now();
+  await chatOnce(plugin, { usage: USED, wait: 60 });
+  const ended = Date.now();
+  await written(1);
+  assert.ok(Date.now() - ended > 100, 'written well after the call');
+  const [row] = recorded();
+  assert.ok(row.t >= begun && row.t <= ended - 100, `${row.t - begun} ms after it began, of ${ended - begun}`);
+}));
+
+test('prices that never come: the call is recorded after 15 seconds, by a timer that does not keep DSH running', withMock({}, async (mock) => {
+  const real = { fetch: globalThis.fetch, setTimeout: globalThis.setTimeout };
+  const waits = [];
+  // The price list never answers.
+  globalThis.fetch = (url, init) => (String(url).includes('/catalog/')
+    ? new Promise((_, reject) => { init.signal.addEventListener('abort', () => reject(init.signal.reason)); }) : real.fetch(url, init));
+  globalThis.setTimeout = (run, ms, ...args) => { const timer = real.setTimeout(run, ms, ...args); if (ms === 15_000) waits.push({ run, timer }); return timer; };
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  try {
+    await chatOnce(plugin, { usage: USED });
+    await settle();
+    assert.deepEqual(recorded(), [], 'waiting');
+    assert.equal(waits.length, 1);
+    assert.equal(waits[0].timer.hasRef(), false);
+    waits[0].run();
+    await written(1);
+    assert.deepEqual(recorded().map((row) => [row.i, row.c]), [[1000, undefined]]);
+  } finally {
+    Object.assign(globalThis, real);
+    await plugin.dispose();
+  }
+  assert.equal(recorded().length, 1, 'once');
+}));
+
+const HIDDEN_MODEL = { ...CATALOG.find((i) => i.model_id === 'gpt-5'), id: 'cat-hidden-demo', model_id: 'hidden-demo' };
+// Longer than a price read waits for that list (2 s).
+test('a model only the hidden list prices waits for that list', withMock({ models: ['gpt-5', 'hidden-demo'], hidden: [HIDDEN_MODEL], hiddenDelayMs: 2300 }, async (mock) => {
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  await chatOnce(plugin, { model: 'hidden-demo', usage: USED });
+  await written(1);
+  assert.equal(recorded()[0].c, (1000 * 1.25 + 200 * 10) / 1e6);
+}));
+test('the usage page does not wait for the hidden list to count a call that does', withMock({ models: ['gpt-5', 'hidden-demo'], hidden: [HIDDEN_MODEL], hiddenDelayMs: 4000 }, async (mock) => {
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  await chatOnce(plugin, { model: 'hidden-demo', usage: USED });
+  assert.equal((await plugin.call('usage', { range: 'today' })).value.total.calls, 1);
+  await plugin.dispose();
+  assert.equal(recorded().length, 1, 'once');
+}));
+
 test('each call keeps its timing; a failed or stopped one is recorded with its kind, never its message', withMock({}, async (mock) => {
   const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
   await plugin.call('pricing');

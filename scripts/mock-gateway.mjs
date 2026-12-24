@@ -111,13 +111,14 @@ const IMAGE_PROTOCOL = { 'gpt-image-2': ['openai_images', 'openai_images_edits']
  * @param options.catalogDelayMs - how long the catalog takes to answer.
  * @param options.hidden - items the catalog lists only to a coding tool that asks for hidden ones
  *   (`coding_tool` and `include_hidden=true`), as the website does; `null` answers that read with 503.
+ * @param options.hiddenDelayMs - how much longer than the catalog that read takes.
  * @param options.usage - tokens each chat reports: `{ input, cached, output }` (input excludes cached).
  * @param options.thinkMs - pause inside the Messages reply's thinking and its text, so their times can be told apart.
  * @param options.keyInfo - () => `[status, body, headers]` for `GET /v1/key`.
  * @param options.refuse - () => an `error_class` to refuse chats with (402), or undefined.
  * @returns the origin, every request seen so far, and a close function.
  */
-export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-sonnet-5'], imageDelayMs = 0, catalog = CATALOG, catalogDelayMs = 0, hidden = [], usage = { input: 5, cached: 0, output: 3 }, thinkMs = 0, listing = {}, keyInfo, refuse } = {}) {
+export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-sonnet-5'], imageDelayMs = 0, catalog = CATALOG, catalogDelayMs = 0, hidden = [], hiddenDelayMs = 0, usage = { input: 5, cached: 0, output: 3 }, thinkMs = 0, listing = {}, keyInfo, refuse } = {}) {
   const seen = [];
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://mock');
@@ -127,7 +128,8 @@ export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-so
       // Public, like the real one: a key sent here would be a leak, so it is recorded.
       const withHidden = Boolean(url.searchParams.get('coding_tool')) && url.searchParams.get('include_hidden') === 'true';
       seen.push({ method: 'GET', route, catalog: true, ...(withHidden ? { hidden: true } : {}), authorization: req.headers.authorization, cursor: url.searchParams.get('cursor') });
-      if (catalogDelayMs) await new Promise((done) => setTimeout(done, catalogDelayMs));
+      const delay = catalogDelayMs + (withHidden ? hiddenDelayMs : 0);
+      if (delay) await new Promise((done) => setTimeout(done, delay));
       if (catalog === null || (withHidden && hidden === null)) return json(res, 503, { code: 503, msg: 'catalog unavailable' });
       // The website answers that read with the coding tools' models only, hidden ones among them.
       const list = withHidden ? [...catalog, ...hidden] : catalog;
