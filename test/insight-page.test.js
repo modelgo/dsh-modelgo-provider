@@ -46,7 +46,7 @@ test('the saving: about signs, currencies apart, what has no figure is counted, 
     assert.equal(sums.length, 2);
     assert.ok(sums.some((s) => /^≈ \$\d/.test(s)) && sums.some((s) => /^≈ [\d.]+ CNY$/.test(s)), String(sums));
     for (const amount of text.match(/(\S+ )(?:\$[\d.]+|[\d.]+ CNY)/g)) assert.match(amount, /^≈ /, `${lang}: ${amount}`);
-    assert.match(text, lang === 'zh' ? /次是本地运行/ : /run locally/);
+    assert.match(text, lang === 'zh' ? /次在本地或内网运行/ : /run on this computer or a private network/);
     assert.match(text, lang === 'zh' ? /没有调用当时的价格/ : /without a price of their time/);
     assert.ok(!text.includes('home-made'));
     const link = page.find((n) => n.type === 'a' && /plugin_insight/.test(n.props.href ?? ''));
@@ -195,7 +195,7 @@ test('clearing asks first; off reads nothing and can be turned on again; a DSH w
   assert.ok(asked().some((c) => c.method === 'modelgo.insightClear'));
   assert.match(page.text(), /Cleared\. The session logs were not touched/);
   await press((n, text) => text === 'Turn Insight off');
-  assert.match(page.text(), /Insight is off/);
+  assert.match(page.text(), /Insight is off.*Turned off\. The figures and prices kept have been deleted/);
   await press((n, text) => text === 'Turn Insight on');
   assert.match(page.text(), /Where tokens go/);
   const none = await open('zh', { answer: (name) => (name === 'insight' ? { ...data.answer(name, {}), total: { sessions: 0 }, since: undefined, progress: { running: false, problem: 'UNSUPPORTED' } } : undefined) });

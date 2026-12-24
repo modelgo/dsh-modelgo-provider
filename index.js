@@ -320,10 +320,15 @@ export function apply(ctx, config) {
     const cleared = insight.clear({ off: true });
     try { priceHistory.clear(); } finally { await cleared; }
   };
-  // Switched off in the configuration: what was kept goes, as when the page's button does it, and a reading under way stops.
-  const obeyInsight = () => { if (!insightOn()) insightOff().catch((error) => ctx.logger.warn(`modelgo: insight: ${error?.code ?? 'FAILED'}`)); };
+  // Switched off in the configuration while DSH runs: what was kept goes, as when the page's button does it, and a reading under way stops.
+  // Off from the start deletes nothing: the files are shared by every profile, and another one may have Insight on.
+  let insightWas = insightOn();
+  const obeyInsight = async () => {
+    const was = insightWas;
+    insightWas = insightOn();
+    if (was && !insightWas) await insightOff().catch((error) => ctx.logger.warn(`modelgo: insight: ${error?.code ?? 'FAILED'}`));
+  };
   ctx.effect(() => {
-    obeyInsight();
     if (insightOn() && insight.opened()) watchPrices();
     return () => { stopPrices(); insight.close(); };
   });
@@ -606,7 +611,7 @@ export function apply(ctx, config) {
     catalog.invalidate();
     try { ensureRegistration(); } catch (error) { ctx.logger.error(error); }
     syncImageTool();
-    obeyInsight();
+    void obeyInsight();
     if (shownPickers !== (shownPickers = pickers())) {
       for (const site of sites()) { try { ctx.emit('llm/models-updated', site.id); } catch (error) { ctx.logger.warn(error); } }
     }
@@ -841,6 +846,7 @@ export function apply(ctx, config) {
       },
       clear: () => insight.clear(),
       off: insightOff,
+      obey: obeyInsight,
     },
     settings: () => ctx.get('settings'),
     settingsNs,

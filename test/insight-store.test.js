@@ -1,7 +1,7 @@
 /** Reading every session's log behind the page (lib/insight-store.js, lib/insight-job.js), and the page's own calls for it. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -337,13 +337,60 @@ test('the page: nothing is read before the tab asks; then sessions, one session,
     assert.deepEqual(plugin.writes.at(-1).ops, [{ op: 'set', path: ['insight', 'enabled'], value: false }]);
     plugin.configure({ insight: { enabled: false }, pricing: { enabled: false } });
     const lists = host.asked.list;
+    // Kept by another profile since: looking at a tab that is off takes nothing from it.
+    await poll(() => !fs.existsSync(dir), 'the folder to go');
+    await new Promise((done) => setTimeout(done, 50));
     fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, 'left.json'), 'x');
+    fs.writeFileSync(path.join(dir, 'theirs.json'), 'x');
     assert.deepEqual(pick(await plugin.call('insight')), { available: true, enabled: false, writable: true });
     assert.equal(pick(await plugin.call('insightSession', { sessionId: 's-1' })).found, false);
     assert.equal(host.asked.list, lists);
-    assert.equal(fs.existsSync(dir), false);
-  } finally { await plugin.dispose(); }
+    assert.deepEqual(filesIn(dir), ['theirs.json']);
+  } finally { await plugin.dispose(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('a profile that starts with Insight off deletes nothing of another that has it on; turned off while it runs, it does', async () => {
+  const data = path.join(process.env.DSH_HOME, 'plugin-data', 'dsh-modelgo-provider');
+  const kept = () => filesIn(data).filter((name) => name.startsWith('insight')).sort();
+  const all = ['insight', 'insight-prices.json', 'insight-state.json'];
+  const host = storage(path.join(top, 'profiles'));
+  for (const { log } of logs(3)) host.put(log);
+  const start = (enabled) => startPlugin({ config: { pricing: { enabled: false }, insight: { enabled } }, extra: { sessionPersistence: host } });
+  const ask = async (plugin) => (await plugin.call('insight', { range: 'all' })).value;
+  const wait = () => new Promise((done) => setTimeout(done, 100));
+  const a = start(true);
+  let b;
+  try {
+    await poll(async () => { const { progress } = await ask(a); return !progress.running && progress.read === 3; }, 'the sessions');
+    fs.writeFileSync(path.join(data, 'insight-prices.json'), '{"format":1,"readings":[]}');
+    b = start(false);
+    await wait();
+    assert.deepEqual([kept(), filesIn(path.join(data, 'insight')).length], [all, 3], 'started');
+    assert.equal((await ask(b)).enabled, false);
+    b.configure({ insight: { enabled: false }, pricing: { enabled: false }, catalogTtlMs: 60_000 });
+    await wait();
+    assert.deepEqual([kept(), filesIn(path.join(data, 'insight')).length], [all, 3], 'its tab opened, and something else configured');
+    const still = await ask(a);
+    assert.deepEqual([still.sessions.length, still.cleared], [3, undefined]);
+
+    b.configure({ insight: { enabled: true }, pricing: { enabled: false } });
+    b.configure({ insight: { enabled: false }, pricing: { enabled: false } });
+    await poll(() => !kept().length, 'the files to go');
+  } finally { await b?.dispose(); await a.dispose(); }
+});
+
+test('what a process that is gone left half written is deleted at the next look; a living one\'s stays', async () => {
+  const { host, store, dir } = setUp();
+  host.put(logs(1)[0].log);
+  await read(store);
+  const name = filesIn(dir)[0];
+  const gone = spawnSync(process.execPath, ['-e', '']).pid;
+  const mine = [`${name}.${process.pid}.tmp`, `${name}.${process.ppid}.tmp`, `notes.${gone}.tmp`];
+  for (const each of [`${name}.${gone}.tmp`, ...mine]) fs.writeFileSync(path.join(dir, each), 'half');
+  const again = new InsightStore({ dir, persistence: () => host, reader: inline() });
+  await read(again);
+  assert.deepEqual(filesIn(dir).sort(), [name, ...mine].sort());
+  assert.equal(again.sessions().length, 1);
 });
 
 test('turned off by the page, or in the configuration while logs are read: the reading stops, and files, marker and prices go', async () => {

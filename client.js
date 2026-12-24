@@ -173,7 +173,7 @@ window.__ModuleLoader__.load({
         unsupported: '这个版本的 DSH 没有提供会话日志，洞察用不了。升级 DSH 后再打开。',
         listFailed: '没能取到会话列表，点“刷新”再试。',
         unavailable: '当前环境没有会话数据可读。',
-        offTitle: '洞察已关闭', offText: '关闭时不读取会话日志，之前保存的统计也已删除。', turnOn: '开启洞察', turnOff: '关闭洞察', locked: '配置文件是只读的，请改配置里的 insight.enabled。',
+        offTitle: '洞察已关闭', offText: '关闭时不读取会话日志，也不记录对照价。', offDone: '已关闭，保存的统计和对照价已删除。', turnOn: '开启洞察', turnOff: '关闭洞察', locked: '配置文件是只读的，请改配置里的 insight.enabled。',
         none: '这段时间没有会话。', noSessions: '还没有会话。和模型聊过之后，这里会显示每个会话用了多少 Token、花了多长时间。',
         tokens: 'Token', tokensSub: (i, o) => `输入 ${i} · 输出 ${o}`,
         calls: '模型调用', callsSub: (own, other) => `ModelGo ${own} 次 · 其他服务商 ${other} 次`,
@@ -188,9 +188,9 @@ window.__ModuleLoader__.load({
         saveLine: (a, b) => `厂商官方价 ≈ ${a}，ModelGo ≈ ${b}`, saveCalls: (n) => `${n.toLocaleString()} 次调用`,
         saveAllOwn: '这段时间的模型调用都走了 ModelGo，没有可以比较的。', saveNoCalls: '这段时间没有其他服务商的调用。', saveNothing: '这段时间其他服务商的调用都没有可用的对照价，所以不给金额。',
         saveGo: '用 ModelGo 试试', saveBasis: '怎么算的',
-        saveBasisText: '用每次调用的 Token 数，分别按调用当时的厂商官方价和 ModelGo 价估算，两者相减。只比较官方价核对过的模型；不同币种分开列，不相加。你在其他服务商实际付的钱可能不同。是不是走 ModelGo、是不是本地运行，按服务商的名字和 DSH 现在配置的地址判断；已经删掉或改过地址的服务商可能判断不准。',
+        saveBasisText: '用每次调用的 Token 数，分别按调用当时的厂商官方价和 ModelGo 价估算，两者相减。只比较官方价核对过的模型；不同币种分开列，不相加。你在其他服务商实际付的钱可能不同。是不是走 ModelGo、是不是在本地或内网运行，按服务商的名字和 DSH 现在配置的地址判断；已经删掉或改过地址的服务商可能判断不准。',
         saveSince: (time) => `对照价从 ${time} 开始记录，更早的调用没有当时的价格，不估算。`, saveNoPrices: '还没有记录到对照价，读到官网价格后，新的调用就能比较。', savePricingOff: '价格估算已关闭，没有对照价，所以不给金额。',
-        noFigure: { model: (n) => `${n.toLocaleString()} 次的模型没有核对过的官方价`, time: (n) => `${n.toLocaleString()} 次没有调用当时的价格`, rule: (n) => `${n.toLocaleString()} 次的计价方式无法对照`, empty: (n) => `${n.toLocaleString()} 次没有报告 Token`, local: (n) => `${n.toLocaleString()} 次是本地运行` },
+        noFigure: { model: (n) => `${n.toLocaleString()} 次的模型没有核对过的官方价`, time: (n) => `${n.toLocaleString()} 次没有调用当时的价格`, rule: (n) => `${n.toLocaleString()} 次的计价方式无法对照`, empty: (n) => `${n.toLocaleString()} 次没有报告 Token`, local: (n) => `${n.toLocaleString()} 次在本地或内网运行` },
         noFigureLead: '没有计入：',
         ownCost: (amount, calls) => `同一时段 ModelGo 的 ${calls.toLocaleString()} 次调用，估算费用 ${amount}`,
         colModel: '模型', colOfficial: '厂商官方价', colModelgo: 'ModelGo', colSaved: '省', colSavedMore: (x) => `多花 ≈ ${x}`,
@@ -813,7 +813,7 @@ window.__ModuleLoader__.load({
         unsupported: 'This version of DSH does not offer its session logs, so there is nothing to show. Update DSH and open this tab again.',
         listFailed: 'The list of sessions could not be read. Choose Refresh to try again.',
         unavailable: 'There is no session data to read here.',
-        offTitle: 'Insight is off', offText: 'While it is off no session log is read, and the figures kept before have been deleted.', turnOn: 'Turn Insight on', turnOff: 'Turn Insight off', locked: 'The configuration is read-only. Change insight.enabled in it instead.',
+        offTitle: 'Insight is off', offText: 'While it is off, no session log is read and no prices to compare with are noted.', offDone: 'Turned off. The figures and prices kept have been deleted.', turnOn: 'Turn Insight on', turnOff: 'Turn Insight off', locked: 'The configuration is read-only. Change insight.enabled in it instead.',
         none: 'No sessions in this period.', noSessions: 'No sessions yet. Once you have talked to a model, this page shows the tokens and time each session took.',
         tokens: 'Tokens', tokensSub: (i, o) => `${i} in · ${o} out`,
         calls: 'Model calls', callsSub: (own, other) => `${own} on ModelGo · ${other} elsewhere`,
@@ -828,9 +828,9 @@ window.__ModuleLoader__.load({
         saveLine: (a, b) => `Official price ≈ ${a}, ModelGo ≈ ${b}`, saveCalls: (n) => `${n.toLocaleString()} ${n === 1 ? 'call' : 'calls'}`,
         saveAllOwn: 'Every model call in this period went through ModelGo, so there is nothing to compare.', saveNoCalls: 'No calls to other providers in this period.', saveNothing: 'No call to another provider in this period has prices to compare with, so no amount is given.',
         saveGo: 'Try ModelGo', saveBasis: 'How this is worked out',
-        saveBasisText: 'Each call\'s tokens are priced twice, at the vendor\'s official price and at ModelGo\'s price, both as they were at the time of the call. Only models whose official price has been checked are compared. Currencies are listed apart and never added. What you actually paid the other provider may differ. Whether a call went through ModelGo or ran locally is told by the provider\'s name and the address DSH has for it now, so a provider since removed or pointed elsewhere may be told wrong.',
+        saveBasisText: 'Each call\'s tokens are priced twice, at the vendor\'s official price and at ModelGo\'s price, both as they were at the time of the call. Only models whose official price has been checked are compared. Currencies are listed apart and never added. What you actually paid the other provider may differ. Whether a call went through ModelGo, or ran on this computer or a private network, is told by the provider\'s name and the address DSH has for it now, so a provider since removed or pointed elsewhere may be told wrong.',
         saveSince: (time) => `Prices to compare with are kept from ${time} on. Earlier calls have no price of their time and are left out.`, saveNoPrices: 'No prices to compare with yet. Once the price list has been read, new calls can be compared.', savePricingOff: 'Cost estimates are off, so there are no prices to compare with and no amount is given.',
-        noFigure: { model: (n) => `${n.toLocaleString()} on models without a checked official price`, time: (n) => `${n.toLocaleString()} without a price of their time`, rule: (n) => `${n.toLocaleString()} priced in a way that cannot be compared`, empty: (n) => `${n.toLocaleString()} that reported no tokens`, local: (n) => `${n.toLocaleString()} run locally` },
+        noFigure: { model: (n) => `${n.toLocaleString()} on models without a checked official price`, time: (n) => `${n.toLocaleString()} without a price of their time`, rule: (n) => `${n.toLocaleString()} priced in a way that cannot be compared`, empty: (n) => `${n.toLocaleString()} that reported no tokens`, local: (n) => `${n.toLocaleString()} run on this computer or a private network` },
         noFigureLead: 'Not counted: ',
         ownCost: (amount, calls) => `${calls.toLocaleString()} ModelGo ${calls === 1 ? 'call' : 'calls'} in the same period, estimated cost ${amount}`,
         colModel: 'Model', colOfficial: 'Official price', colModelgo: 'ModelGo', colSaved: 'Saving', colSavedMore: (x) => `≈ ${x} more`,
@@ -5673,7 +5673,7 @@ window.__ModuleLoader__.load({
           done?.();
         } catch (error) { setTold({ kind: 'bad', text: t.saveFailed(describe(t, error)) }); }
       };
-      const turnTo = (enabled) => act('setInsight', { enabled }, () => { setConfirming(false); if (enabled) again(); else setState({ busy: false, value: { available: true, enabled: false, writable: true } }); });
+      const turnTo = (enabled) => act('setInsight', { enabled }, () => { setConfirming(false); if (enabled) { again(); return; } setTold({ kind: 'ok', text: s.offDone }); setState({ busy: false, value: { available: true, enabled: false, writable: true } }); });
       const message = told ? h('p', { key: 'told', className: `mgo-msg ${told.kind}`, role: told.kind === 'bad' ? 'alert' : 'status' }, told.text) : null;
       if (picked) return h(InsightSession, { key: picked, t, call, id: picked, onBack: () => setPicked(undefined) });
       if (!data) return h(Pending, { t, state: { ...state, load: () => load() } });
