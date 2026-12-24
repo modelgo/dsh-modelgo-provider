@@ -831,7 +831,7 @@ window.__ModuleLoader__.load({
         noFigure: { model: (n) => `${n.toLocaleString()} on models without a checked official price`, time: (n) => `${n.toLocaleString()} without a price of their time`, rule: (n) => `${n.toLocaleString()} priced in a way that cannot be compared`, empty: (n) => `${n.toLocaleString()} that reported no tokens` },
         noFigureLead: 'Not counted: ',
         ownCost: (amount, calls) => `${calls.toLocaleString()} ModelGo ${calls === 1 ? 'call' : 'calls'} in the same period, estimated cost ${amount}`,
-        colModel: 'Model', colOfficial: 'Official price', colModelgo: 'ModelGo', colSaved: 'Saved', colSavedMore: (x) => `≈ ${x} more`,
+        colModel: 'Model', colOfficial: 'Official price', colModelgo: 'ModelGo', colSaved: 'Saving', colSavedMore: (x) => `≈ ${x} more`,
         trend: 'Token trend', bySide: 'By provider', byFlow: 'In and out', own: 'ModelGo', other: 'Other providers',
         dayHint: 'Choose a day to see only that day.',
         parts: 'Where tokens go', partsNote: 'Input is divided by the size of what was in the context at the time, output by thinking, text and tool arguments. The classes add up to the total the provider reported. Every call sends the whole context again, so the same content counts more than once.',
@@ -5451,7 +5451,7 @@ window.__ModuleLoader__.load({
         h('span', { className: 'mgo-in-cardhead' }, h('strong', { className: 'mgo-ellipsis', title: row.title }, row.title), h('span', { className: 'mgo-note' }, when(t, row.last))),
         h('span', { className: 'mgo-note mgo-ellipsis', title: row.models.join(', ') }, [grouped ? null : row.folder, row.models[0], row.models.length > 1 ? `+${row.models.length - 1}` : null].filter(Boolean).join(' · ')),
         h('span', { className: 'mgo-in-facts' },
-          h('span', null, `${shortTokens(row.tokens)} Token`), h('span', null, t.usageCallsN(row.calls)), row.turns ? h('span', null, `${s.colTurns} ${row.turns}`) : null, row.agents ? h('span', null, s.agents(row.agents)) : null,
+          h('span', null, `${shortTokens(row.tokens)} ${t === ZH ? 'Token' : 'tokens'}`), h('span', null, t.usageCallsN(row.calls)), row.turns ? h('span', null, `${s.colTurns} ${row.turns}`) : null, row.agents ? h('span', null, s.agents(row.agents)) : null,
           row.lastInput ? h('span', null, `${s.colContext} ${row.contextWindow ? fraction(row.lastInput / row.contextWindow) : shortTokens(row.lastInput)}`) : null,
           row.money.filter((m) => m.saved > 0).map((m) => h('span', { key: m.currency, className: 'mgo-in-less' }, `${s.colSaved} ${about(m.saved, m.currency)}`)))));
       const groups = new Map();
