@@ -8,17 +8,17 @@ The plugin interface is in Chinese and English.
 
 The top of the **ModelGo** page in the left sidebar always shows the key in use (only its first and last few characters, such as `mgk_ab…a3f9`), the connection, **Replace key** and **Console**, whichever tab is open. Without a key, the page opens on the **Get started** tab.
 
-The same field is in the [ModelGo](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin) row of **Settings → Models**.
+The same field is in the [ModelGo](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin) row of **Settings → Models**. Saved keys are masked. Select **Replace key** to enter a new key.
 
 The key is checked against the site before it is saved, so a mistyped key is refused on the spot. It is kept in the DSH credential store, never written to a config file and never shown again.
 
 ## Balance and limits
 
-Below the top block, after the banner, the page shows the key's name, the account balance, what this key can still spend, and its limit and budgets. A team key sees neither the account balance nor any budget amount, only what this key can still spend, its own limit, and whether the budget the team shares is used up. When a call fails because the balance is too low, the conversation offers **Top up** and **Try again** (**Try again** needs DSH 0.2.2-rc.2 or later). This needs support from the ModelGo gateway; when it cannot be read, this part is not shown, except that the last figures stay, greyed out, when the gateway says to try later.
+The dashboard shows the account balance and available key quota. Open **Quota details** to view the key name, limits, budget usage and reset times. Team keys show only the available quota, key limits and shared budget status. If a call fails due to insufficient funds, the conversation offers **Top up** and **Try again** (requires DSH 0.2.2-rc.2 or later). The panel stays hidden on unsupported gateways. If the gateway requests a retry, the panel shows the last available data and its timestamp.
 
 ## Choose which models to show
 
-On the **Models** tab of **Plugins → ModelGo**, models are grouped by vendor. Switch them on or off one by one or a whole group at once, search, filter by Recommended, Image input, Discounted or Hidden, sort by discount, rename them, or keep only the recommended ones. Every change takes effect and is stored as soon as you make it, **Restore defaults** included. Models the site adds later appear by themselves, or wait until you switch them on.
+On the **Models** tab of **Plugins → ModelGo**, models are grouped by vendor. Switch them on or off one by one or a whole group at once, search, filter by Recommended, Image input, Discounted or Hidden, sort by discount, or keep only the recommended ones. Every change takes effect and is stored as soon as you make it, **Restore defaults** included. Models the site adds later appear by themselves, or wait until you switch them on.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-models-en-dark.png">
@@ -42,8 +42,8 @@ On the **Self-check** tab, **Run self-check** goes through the DSH version, netw
 
 ## Generate images
 
-1. On the **Images** tab of **Plugins → ModelGo**, turn on **Generate images in a conversation** and pick an **Image model**. The image switch at the top of the page turns it on too.
-2. In any conversation, ask for the image you want. It works from your next message.
+1. Enable **Images in chat** under **ModelGo → Images**. Search by model or vendor and select a model.
+2. Describe an image in a chat with tools, or select an example and choose **New chat** to edit and send the prompt. Preview or download local images in **History**.
 
 > [!WARNING]
 > 💳 Every image is charged to your account at ModelGo prices. While the tool is on, the model calls it without asking you each time.

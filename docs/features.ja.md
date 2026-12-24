@@ -8,7 +8,7 @@
 
 左サイドバーの **ModelGo** ページの上部に、使用中のキー（`mgk_ab…a3f9` のように先頭と末尾の数文字のみ）、接続状態、**Replace key**、**Console** を、どのタブでも常に表示します。キーが未設定のときは **Get started** タブが開きます。
 
-同じ入力欄は **Settings → Models** の [ModelGo](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin) の行にもあります。
+同じ入力欄は **Settings → Models** の [ModelGo](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin) の行にもあります。 保存済みのキーは一部だけ表示されます。**Replace key** で新しいキーを入力できます。
 
 キーは保存前にサイトで検証されるため、入力ミスがあればその場で分かります。保存先は DSH の資格情報ストアで、設定ファイルに書き込まれることも、再び表示されることもありません。
 
@@ -18,7 +18,7 @@
 
 ## 表示するモデルを選ぶ
 
-**Plugins → ModelGo** の **Models** タブでは、モデルがベンダーごとにまとまっています。1 つずつ、またはグループ単位でオン・オフを切り替えられ、検索、Recommended / Image input / Discounted / Hidden での絞り込み、割引率順の並べ替え、表示名の変更、おすすめだけを残す操作もできます。変更は **Restore defaults** も含めてすぐに反映・保存されます。サイトに後から追加されたモデルは、自動で表示するか、オンにするまで待つかを選べます。
+**Plugins → ModelGo** の **Models** タブでは、モデルがベンダーごとにまとまっています。1 つずつ、またはグループ単位でオン・オフを切り替えられ、検索、Recommended / Image input / Discounted / Hidden での絞り込み、割引率順の並べ替え、おすすめだけを残す操作もできます。変更は **Restore defaults** も含めてすぐに反映・保存されます。サイトに後から追加されたモデルは、自動で表示するか、オンにするまで待つかを選べます。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-models-en-dark.png">
@@ -42,8 +42,8 @@
 
 ## 画像を生成する
 
-1. **Plugins → ModelGo** の **Images** タブで **Generate images in a conversation** をオンにし、**Image model** を選びます。ページ上部の画像スイッチでもオンにできます。
-2. 会話で欲しい画像を伝えます。次のメッセージから有効になります。
+1. **ModelGo → Images** で **Images in chat** をオンにし、モデル名やベンダー名で検索してモデルを選びます。
+2. ツールを使える会話で画像を説明します。例を選び **New chat** で編集してから送信することもできます。保存した画像は **History** で確認、ダウンロードできます。
 
 > [!WARNING]
 > 💳 画像は 1 枚ごとに、ModelGo の価格でアカウントに課金されます。ツールがオンの間、モデルは毎回確認を求めずに呼び出します。

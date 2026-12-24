@@ -29,7 +29,7 @@ import { assertUsableApiKey } from './lib/api-key.js';
 import { clientHeaders } from './lib/client-id.js';
 import { Catalog, DEFAULT_TTL_MS, isChatModel } from './lib/catalog.js';
 import { IMAGE_TOOL, explainImageError, imageTool } from './lib/image-tool.js';
-import { generateImages, imageProtocol, imageRequest, saveImages } from './lib/images.js';
+import { generateImages, imageProtocol, imageRequest, mayBeImageModel, saveImages } from './lib/images.js';
 import { KeyInfo } from './lib/key-info.js';
 import { Refusals } from './lib/refusal.js';
 import { SeenModels } from './lib/new-models.js';
@@ -88,7 +88,7 @@ const Picker = z.object({
   showNew: z.boolean().default(true).description('Show a model the site adds later. When off, only the models in `shown` appear.'),
   hidden: z.array(z.string()).default([]).description('Model ids left out of the picker while `showNew` is on.'),
   shown: z.array(z.string()).default([]).description('Model ids in the picker while `showNew` is off.'),
-  names: z.dict(z.string()).description('Display names by model id.'),
+  names: z.dict(z.string()).hidden(), // Legacy picker data, ignored by current clients.
   turnedOn: z.array(z.string()).default(undefined).description('Model ids turned on by hand. They stay on when the site\'s model marketplace does not show them; any other such model is off unless in use here.'),
 });
 
@@ -159,6 +159,8 @@ export function apply(ctx, config) {
   const storedEarlier = (siteId) => {
     const picker = pickerFor(siteId);
     if (picker.turnedOn) return false;
+    // An alias alone also identifies a saved pre-0.11 choice, even when raw config is unavailable.
+    if (picker.names) return true;
     const written = ctx.fiber.entry?.options?.config?.sites?.[siteId]?.picker;
     return !isDefaultPicker(picker) || (Boolean(written) && typeof written === 'object' && Object.keys(written).length > 0);
   };
@@ -561,12 +563,12 @@ export function apply(ctx, config) {
     const site = structuredClone(sites()[0]);
     const apiKey = await keyFor(site);
     const known = (await listFor(site, apiKey, { signal })).entries.find((entry) => entry.id === model);
-    const protocol = imageProtocol(known?.protocols ?? await catalog.protocolsFor(site, apiKey, model, { signal }));
+    const protocol = known && mayBeImageModel(known) && imageProtocol(known.protocols ?? await catalog.protocolsFor(site, apiKey, model, { signal }));
     if (!protocol) throw new Error(`The site does not currently offer "${model}" for image generation with this key. The user can pick another image model under Plugins → ModelGo. Nothing was sent.`);
     const body = imageRequest(protocol, model, args);
     let result;
     try {
-      result = await generateImages({ site, apiKey, headers: { ...attributionHeaders(), ...clientHeadersFor(site) }, protocol, body, signal });
+      result = await generateImages({ site, apiKey, headers: { ...attributionHeaders(), ...clientHeadersFor(site) }, protocol, model, body, signal });
     } catch (error) {
       if (signal?.aborted) throw error;
       const text = redact(explainImageError(error, { model, protocol }), apiKey);

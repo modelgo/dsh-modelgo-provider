@@ -7,7 +7,7 @@
   - `GET /v1/models/{model}/endpoints`（モデル ID に `/` を含む場合は `GET /v1/models/endpoints?model=…`）：モデルがどのプロトコルで提供されているかを問い合わせます。
   - `GET /v1/key`：このキーの名前、上限、予算、アカウント残高を読み取ります。ModelGo ページを開いている間だけ、最大でも約 1 分に 1 回です（ゲートウェイが後で再試行するよう返した場合も同じ。キー、アドレス、ヘッダーが変わったときは直ちに。この API がなく 404 を返すゲートウェイには、その間に別のキー、アドレス、ヘッダーで読み取ったか DSH を再起動した場合を除き、1 時間は問い合わせません）。応答はメモリにだけ置き、ファイルには書き込みません。ブラウザーには、表示場所を確保するため、前回数値があったかどうかだけを残し、金額もキーも含めません。
   - `POST /v1/messages`、`POST /v1/chat/completions`、`POST /v1/responses` のいずれか：会話を送ります。
-  - `POST /v1/images/generations` または `POST /v1/modelgo/images`：画像を依頼します。画像ツールがオンで、モデルが呼び出したときだけです。
+  - `POST /v1beta/models/{model}:generateContent`、`POST /v1/images/generations` または `POST /v1/modelgo/images`：画像を依頼します。画像ツールがオンで、モデルが呼び出したときだけです。
 
   セルフチェックが使うのは最初の 2 つだけです。
 - **開くリンク。** プラグインページの **Console** は ModelGo コンソールの概要ページ `https://console.modelgo.ai/dashboard` を開きます。キーが未設定のときの **Get a key**（プラグインページの上部、Get started タブ、Settings → Models のキー入力欄の横）は API キーのページ `https://console.modelgo.ai/api-keys` を、「Not priced」の横の **View bill** は請求ページ `https://console.modelgo.ai/billing` を開きます。残高の横と残高不足の通知にある **Top up** は、ゲートウェイに対応する請求ページを開きます。`api.modelgo.ai` なら `https://console.modelgo.ai/billing`、`api.modelgo.com` なら `https://console.modelgo.com/billing` で、それ以外のゲートウェイでは表示しません。これらはブラウザーで開き、ページの言語（`lang=zh` または `lang=en`）とキャンペーンタグ（`utm_source=dsh-market`、`utm_medium=sponsorship`、およびリンクの位置を示す `utm_content`。`plugin_console` や `plugin_get_key` など）が付きます。ユーザーに関する情報もキーも含みません。ページがプラグインに問い合わせられないとき（Settings でサイト情報を取得できない場合など）は、キャンペーンタグなし、言語だけを付けてこれらのページを直接開きます。サインインしていなければ、コンソールは先にサインインを求め、その後そのページに戻ります。**Pick by use** の下の **See the model rankings** はサイトのランキングページを開きます。Coding ではコーディングのランキング `https://modelgo.ai/models/rankings/text/code-generation`、その他の用途ではチャットのランキング `https://modelgo.ai/models/rankings/text/chat` です。中国語の画面から開くと、アドレスの `models/` の前に `zh/` が付きます。この 2 つのリンクにはパラメーターが付きません。
@@ -20,4 +20,4 @@
   - `plugin-data/dsh-modelgo-provider/usage-modelgo.jsonl` とそのアーカイブ `usage-modelgo.*.jsonl`、モード `600`：使用量の記録（時刻、セッション ID、モデル、トークン数、推定費用と通貨、比較できる場合は公式価格での費用、所要時間と失敗の分類、入力の分類ごとの推定トークン数。会話、エラーの本文、キーは含みません）。全体が 90 日を過ぎるか最新 50,000 件から外れたアーカイブは削除します。ダッシュボードから消去できます。
   - `plugin-data/dsh-modelgo-provider/images/`：画像ツールで作った画像。各ファイルのモードは `600` で、ご自身で削除するまで残ります。
   - `plugin-data/dsh-modelgo-provider/updates-<profile>.json`：プロファイルごとの更新記録（プロファイルが分からないときは `updates-_unknown.json`）。最後に確認した時刻、更新可能なバージョン、前回の更新の結果、失敗時に DSH が伝えた理由を含み、ユーザーに関する情報は含みません。その横に一時的に `updates-<profile>.<id>.receipt.json` が置かれることがあります。DSH に停止された旧バージョンの ModelGo が残した 1 回の更新への DSH の応答で、読み取ると削除します。
-  - プロファイルの `cordis.patch.yml`：プラグインページでの選択（表示するモデル、名前、画像ツール）。キーは含みません。
+  - プロファイルの `cordis.patch.yml`：プラグインページでの選択（表示するモデル、画像ツール、ピーク料金の通知）。キーは含みません。

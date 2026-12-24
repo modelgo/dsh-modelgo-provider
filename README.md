@@ -77,8 +77,8 @@ export MODELGO_API_KEY=mgk_...
 |---|---|
 | 🤖 **在 DSH 里用 ModelGo 的模型** | 模型选择器里多一组 ModelGo，列出你的 Key 能用的对话模型。 |
 | 🔌 **知道 Key 连没连上** | **ModelGo** 页面的顶部一直显示正在用的 Key 和连接状态。 |
-| 💰 **知道还剩多少钱** | 同一页显示账户余额，以及这把 Key 还能花多少。 |
-| 📋 **让选择器只显示常用模型** | 在**模型**页签里打开、关闭、搜索或改名，改动立即生效。 |
+| 💰 **余额与额度** | 查看账户余额、密钥可用额度及预算明细。 |
+| 📋 **让选择器只显示常用模型** | 在**模型**页签里打开、关闭、搜索模型，改动立即生效。 |
 | 🎯 **不知道该选哪个模型** | **按场景选**给写代码、日常问答、长文档等场景各推荐最多三个模型。 |
 | 🧮 **知道大概花了多少钱** | 每轮回答下方显示估算费用，**用量**页签按天、模型和项目汇总。 |
 | ⏰ **避开高峰加价** | 对话用的模型处在高峰时段时会提示，并列出此刻更便宜的模型。 |
@@ -93,7 +93,7 @@ export MODELGO_API_KEY=mgk_...
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/modelgo/dsh-modelgo-provider/HEAD/docs/images/screenshot-models-zh-dark.png">
   <img alt="ModelGo 页面：顶部一排厂商标志，显示打码的密钥 mgk_de…w9Rb、连接正常、选择器里显示 77 / 77 个模型、生图已开启；模型页签顶部一行写明价格来源、币种、有价格的模型数和读取时间，旁边是「重新读取价格」；下面是搜索框，全部、推荐、新上线、可看图、有折扣、已隐藏筛选和「按折扣排序」；Claude 一组展开，每行是模型名、可看图、ModelGo 价、上下文长度、「用它开会话」和开关，有折扣的另有划线的官方价和折扣标识" src="docs/images/screenshot-models-zh-light.png" width="100%">
 </picture>
-<br><sub>按厂商分组，选择要显示的模型，也可以改名</sub>
+<br><sub>按厂商分组，选择要显示的模型</sub>
 </td>
 <td width="50%" align="center">
 <img alt="ModelGo 页面的用量页签（近 7 天）：顶部是估算费用、Token、会话、缓存命中、缓存省下和比官方价省；下面是按天的用量柱状图、近 13 周的活跃度方格，以及耗时区块" src="docs/images/screenshot-usage-zh.png" width="100%">

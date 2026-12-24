@@ -167,6 +167,11 @@ export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-so
     if (req.method === 'GET' && endpoints) {
       return json(res, 200, { object: 'list', model: endpoints[1], data: protocolsOf(endpoints[1]).map((code) => ({ code })) });
     }
+    if (req.method === 'POST' && route === '/v1beta/models/gemini-3-pro-image:generateContent') {
+      const inlineData = { mimeType: 'image/png', data: samplePng().toString('base64') };
+      const parts = [{ text: 'interleaved text' }, { thought: true, inlineData }, { inlineData }];
+      return json(res, 200, { candidates: [{ content: { parts }, finishReason: 'STOP' }] });
+    }
     if (req.method === 'POST' && route === '/v1/images/generations') {
       await new Promise((done) => setTimeout(done, imageDelayMs));
       if (!IMAGE_PROTOCOL[payload.model]?.includes('openai_images')) return json(res, 400, { error: { code: 'model_protocol_not_offered', message: 'model protocol not offered' } });

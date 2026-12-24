@@ -293,7 +293,7 @@ test('setting the key names both ways to the page, and the upgrade tip comes aft
 test('the privacy page lists every gateway call the plugin makes', () => {
   const chat = { 'openai-completions': '/v1/chat/completions', 'anthropic-messages': '/v1/messages', 'openai-responses': '/v1/responses' };
   assert.deepEqual(Object.keys(chat).sort(), [...APIS].sort(), 'a chat protocol whose address is not known here');
-  const calls = ['GET /v1/models', 'GET /v1/models/{model}/endpoints', 'GET /v1/key', ...[...Object.values(chat), ...Object.values(IMAGE_ROUTES)].map((path) => `POST ${path}`)];
+  const calls = ['GET /v1/models', 'GET /v1/models/{model}/endpoints', 'GET /v1/key', ...[...Object.values(chat), ...Object.values(IMAGE_ROUTES)].map((path) => `POST ${typeof path === 'function' ? decodeURIComponent(path('{model}')) : path}`)];
   for (const { file, text } of PAGES.privacy) for (const call of calls) assert.ok(text.includes(`\`${call}\``), `${file}: ${call}`);
 });
 

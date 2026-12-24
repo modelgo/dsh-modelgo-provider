@@ -7,7 +7,7 @@
   - `GET /v1/models/{model}/endpoints`（模型 ID 带 `/` 时是 `GET /v1/models/endpoints?model=…`）：查询某个模型开放的协议；
   - `GET /v1/key`：读取这把 Key 的名字、限额、预算和账户余额，只在打开 ModelGo 页面时读，最多约每分钟一次（网关说稍后再试时也一样，换了密钥、地址或请求头时立即读；网关没有这个接口（404）时，一小时内不再问，除非这期间读过另一套密钥、地址或请求头，或重启了 DSH）；结果只放在内存里，不写入文件。浏览器里只记一个“上次有没有余额区”，用来预留位置，不含金额和密钥；
   - `POST /v1/messages`、`POST /v1/chat/completions` 或 `POST /v1/responses`：你的对话请求；
-  - `POST /v1/images/generations` 或 `POST /v1/modelgo/images`：生成图片，只在打开生图工具、并且模型调用它时才会发出。
+  - `POST /v1beta/models/{model}:generateContent`、`POST /v1/images/generations` 或 `POST /v1/modelgo/images`：生成图片，只在打开生图工具、并且模型调用它时才会发出。
 
   一键自检只用前两个。
 - **会打开哪些链接。** 插件页上的**控制台**打开 ModelGo 控制台的总览页 `https://console.modelgo.ai/dashboard`；还没有密钥时的**获取密钥**（插件页顶部、开始使用页签、设置 → 模型里的密钥输入框旁）打开 API 密钥页 `https://console.modelgo.ai/api-keys`；“未定价”旁的**查看账单**，打开账单页 `https://console.modelgo.ai/billing`；余额旁和余额不足提示里的**去充值**打开当前网关对应的账单页：`api.modelgo.ai` 对应 `https://console.modelgo.ai/billing`，`api.modelgo.com` 对应 `https://console.modelgo.com/billing`，其他网关地址不显示**去充值**。这几个都在浏览器里打开，带界面语言（`lang=zh` 或 `lang=en`）和推广参数（`utm_source=dsh-market`、`utm_medium=sponsorship`，`utm_content` 标明是哪个位置的链接，如 `plugin_console`、`plugin_get_key`），不带 Key 和任何个人信息。页面一时问不到插件（例如设置页取不到站点信息）时，链接直接指向这几个页面，只带界面语言、不带推广参数。没有登录时，控制台会先让你登录，再回到这一页。**按场景选**下面的**看官网模型排行**打开官网的排行页：写代码打开编程排行 `https://modelgo.ai/zh/models/rankings/text/code-generation`，其余场景打开对话排行 `https://modelgo.ai/zh/models/rankings/text/chat`；英文界面打开的地址里没有 `zh/`。这两个链接不带任何参数。
@@ -20,4 +20,4 @@
   - `plugin-data/dsh-modelgo-provider/usage-modelgo.jsonl` 和它的归档 `usage-modelgo.*.jsonl`，文件权限 `600`：用量记录（时间、会话 ID、模型、token 数、估算费用及币种、可以对照时按官方价的金额、耗时和出错类别、各类输入的估算 token 数；不含对话、报错原文和密钥），超出 90 天或最新 5 万条之外的整份归档会删除，可在看板里清空；
   - `plugin-data/dsh-modelgo-provider/images/`：生图工具生成的图片，文件权限 `600`，由你自己删除；
   - `plugin-data/dsh-modelgo-provider/updates-<profile>.json`：插件更新记录，每个 profile 一份（认不出 profile 时是 `updates-_unknown.json`），内容是上次检查时间、可更新的版本、上次更新的结果和 DSH 给出的失败原因，没有个人信息。旁边会短暂出现 `updates-<profile>.<id>.receipt.json`：被 DSH 停下的那一份留下的某次更新的回答，读过就删；
-  - profile 的 `cordis.patch.yml`：你在插件页做的选择（显示哪些模型、显示名称、生图工具），没有 Key。
+  - profile 的 `cordis.patch.yml`：你在插件页做的选择（显示哪些模型、生图工具、高峰计费提醒），没有 Key。

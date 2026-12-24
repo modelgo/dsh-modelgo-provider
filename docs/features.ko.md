@@ -8,7 +8,7 @@
 
 왼쪽 사이드바 **ModelGo** 페이지 상단에는 어느 탭에서든 사용 중인 키(`mgk_ab…a3f9`처럼 앞뒤 몇 글자만), 연결 상태, **Replace key**, **Console**이 항상 표시됩니다. 키가 없으면 **Get started** 탭이 열립니다.
 
-같은 입력란이 **Settings → Models**의 [ModelGo](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin) 행에도 있습니다.
+같은 입력란이 **Settings → Models**의 [ModelGo](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin) 행에도 있습니다. 저장한 키는 일부만 표시됩니다. **Replace key**를 선택하면 새 키를 입력할 수 있습니다.
 
 키는 저장하기 전에 사이트에서 검증하므로 잘못 입력하면 바로 알 수 있습니다. 키는 DSH 자격 증명 저장소에 보관되며, 설정 파일에 기록되거나 다시 표시되지 않습니다.
 
@@ -18,7 +18,7 @@
 
 ## 표시할 모델 고르기
 
-**Plugins → ModelGo**의 **Models** 탭에서는 모델이 공급사별로 묶여 있습니다. 하나씩 또는 그룹 단위로 켜고 끄고, 검색하고, Recommended / Image input / Discounted / Hidden으로 필터링하고, 할인율순으로 정렬하고, 표시 이름을 바꾸거나, 추천 모델만 남길 수 있습니다. **Restore defaults**를 포함한 모든 변경은 즉시 적용되고 저장됩니다. 사이트에 나중에 추가된 모델은 자동으로 표시하거나, 직접 켤 때까지 숨겨 둘 수 있습니다.
+**Plugins → ModelGo**의 **Models** 탭에서는 모델이 공급사별로 묶여 있습니다. 하나씩 또는 그룹 단위로 켜고 끄고, 검색하고, Recommended / Image input / Discounted / Hidden으로 필터링하고, 할인율순으로 정렬하고, 추천 모델만 남길 수 있습니다. **Restore defaults**를 포함한 모든 변경은 즉시 적용되고 저장됩니다. 사이트에 나중에 추가된 모델은 자동으로 표시하거나, 직접 켤 때까지 숨겨 둘 수 있습니다.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-models-en-dark.png">
@@ -42,8 +42,8 @@
 
 ## 이미지 생성
 
-1. **Plugins → ModelGo**의 **Images** 탭에서 **Generate images in a conversation**을 켜고 **Image model**을 고릅니다. 페이지 상단의 이미지 스위치로도 켤 수 있습니다.
-2. 아무 대화에서나 원하는 이미지를 요청합니다. 다음 메시지부터 적용됩니다.
+1. **ModelGo → Images**에서 **Images in chat**을 켜고 모델명이나 공급사로 검색해 모델을 선택합니다.
+2. 도구를 지원하는 대화에서 이미지를 설명하거나 예시를 고른 뒤 **New chat**에서 편집해 전송합니다. **History**에서 로컬 이미지를 확인하고 다운로드할 수 있습니다.
 
 > [!WARNING]
 > 💳 이미지마다 ModelGo 가격으로 계정에 요금이 부과됩니다. 도구가 켜져 있는 동안 모델은 매번 묻지 않고 도구를 호출합니다.

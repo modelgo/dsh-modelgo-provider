@@ -7,7 +7,7 @@
   - `GET /v1/models/{model}/endpoints`(모델 ID에 `/`가 있으면 `GET /v1/models/endpoints?model=…`): 모델이 어떤 프로토콜로 제공되는지 묻습니다.
   - `GET /v1/key`: 이 키의 이름, 한도, 예산, 계정 잔액을 읽습니다. ModelGo 페이지가 열려 있는 동안에만 최대 약 1분에 한 번 읽습니다(게이트웨이가 나중에 다시 시도하라고 할 때도 같으며, 키, 주소, 헤더가 바뀌면 즉시. 이 API가 없어 404를 돌려주는 게이트웨이에는 그사이 다른 키, 주소, 헤더로 읽었거나 DSH를 다시 시작한 경우가 아니면 1시간 동안 다시 묻지 않음). 응답은 메모리에만 두고 파일에 쓰지 않습니다. 브라우저에는 자리를 미리 잡기 위해 지난번에 수치가 있었는지만 남기며, 금액이나 키는 없습니다.
   - `POST /v1/messages`, `POST /v1/chat/completions` 또는 `POST /v1/responses`: 대화를 전달합니다.
-  - `POST /v1/images/generations` 또는 `POST /v1/modelgo/images`: 이미지를 요청합니다. 이미지 도구가 켜져 있고 모델이 호출할 때만 보냅니다.
+  - `POST /v1beta/models/{model}:generateContent`, `POST /v1/images/generations` 또는 `POST /v1/modelgo/images`: 이미지를 요청합니다. 이미지 도구가 켜져 있고 모델이 호출할 때만 보냅니다.
 
   자가 점검은 처음 두 가지만 사용합니다.
 - **여는 링크.** 플러그인 페이지의 **Console**은 ModelGo 콘솔의 개요 페이지 `https://console.modelgo.ai/dashboard`를 엽니다. 키가 없을 때의 **Get a key**(플러그인 페이지 상단, Get started 탭, Settings → Models의 키 입력란 옆)는 API 키 페이지 `https://console.modelgo.ai/api-keys`를, "Not priced" 옆의 **View bill**은 결제 페이지 `https://console.modelgo.ai/billing`을 엽니다. 잔액 옆과 잔액 부족 알림의 **Top up**은 게이트웨이에 맞는 결제 페이지를 엽니다. `api.modelgo.ai`는 `https://console.modelgo.ai/billing`, `api.modelgo.com`은 `https://console.modelgo.com/billing`이며, 그 밖의 게이트웨이 주소에서는 표시하지 않습니다. 이 링크들은 브라우저에서 열리며 페이지 언어(`lang=zh` 또는 `lang=en`)와 캠페인 태그(`utm_source=dsh-market`, `utm_medium=sponsorship`, 그리고 `plugin_console`이나 `plugin_get_key`처럼 링크 위치를 나타내는 `utm_content`)가 붙습니다. 사용자에 관한 정보나 키는 없습니다. 페이지가 플러그인에 물어볼 수 없을 때(예: Settings에서 사이트 정보를 얻지 못할 때)는 캠페인 태그 없이 언어만 붙여 해당 페이지로 바로 연결합니다. 로그인하지 않았으면 콘솔이 먼저 로그인을 요청한 뒤 그 페이지로 돌아갑니다. **Pick by use** 아래의 **See the model rankings**는 사이트의 순위 페이지를 엽니다. Coding은 코딩 순위 `https://modelgo.ai/models/rankings/text/code-generation`, 다른 용도는 채팅 순위 `https://modelgo.ai/models/rankings/text/chat`입니다. 중국어 화면에서 열면 주소의 `models/` 앞에 `zh/`가 붙습니다. 이 두 링크에는 매개변수가 없습니다.
@@ -20,4 +20,4 @@
   - `plugin-data/dsh-modelgo-provider/usage-modelgo.jsonl`과 보관 파일 `usage-modelgo.*.jsonl`, 모드 `600`: 사용량 기록(시각, 세션 ID, 모델, 토큰 수, 예상 비용과 통화, 비교할 수 있으면 공식 가격 기준 비용, 소요 시간과 실패 분류, 입력 분류별 추정 토큰 수. 대화, 오류 원문, 키는 없음). 전체가 90일을 넘기거나 최신 50,000건에서 벗어난 보관 파일은 삭제하며, 대시보드에서 지울 수 있습니다.
   - `plugin-data/dsh-modelgo-provider/images/`: 이미지 도구로 만든 이미지. 각 파일의 모드는 `600`이며 직접 삭제할 때까지 보관합니다.
   - `plugin-data/dsh-modelgo-provider/updates-<profile>.json`: 프로필마다 하나씩 있는 업데이트 기록(프로필을 알 수 없으면 `updates-_unknown.json`). 마지막 확인 시각, 업데이트할 수 있는 버전, 지난 업데이트의 결과, 실패 시 DSH가 알려 준 이유를 담으며 사용자에 관한 정보는 없습니다. 그 옆에 잠시 `updates-<profile>.<id>.receipt.json`이 생길 수 있습니다. DSH가 중지한 이전 버전의 ModelGo가 남긴, 업데이트 한 건에 대한 DSH의 응답이며 읽고 나면 삭제합니다.
-  - 프로필의 `cordis.patch.yml`: 플러그인 페이지에서 고른 내용(표시할 모델, 이름, 이미지 도구). 키는 들어가지 않습니다.
+  - 프로필의 `cordis.patch.yml`: 플러그인 페이지에서 고른 내용(표시할 모델, 이미지 도구, 피크 요금 알림). 키는 들어가지 않습니다.
