@@ -210,6 +210,8 @@ test('the Insight tab in a real Chrome: its lists, a session with a step opened,
       if (view === 'off') { assert.ok(shows(/^(开启洞察|Turn Insight on)$/), at); continue; }
       assert.deepEqual([shows(/^≈ \$\d/), shows(/^≈ [\d.]+ CNY/)], [true, view !== 'session'], `${at}: the saving, by currency`);
       assert.ok(shows(view === 'session' ? /^(子智能体|Subagents)$/ : /^(工具排行|Top tools)$/), at);
+      assert.ok(shows(/^(没有计入用量：|Usage not counted: )/), `${at}: calls without usage`);
+      if (view === 'list') assert.ok(shows(/^(多花 ≈ \$1\.25|≈ \$1\.25 more)$/), `${at}: a session that cost more`);
       assert.equal(shows(/正在后台读取|Reading session logs/), view === 'reading', at);
     }
   }

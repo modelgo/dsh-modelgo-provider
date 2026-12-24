@@ -1,12 +1,13 @@
 /** What a session's log is counted as (lib/insight-fold.js). */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Fold, TIME_PARTS, brief, programOf, spread } from '../lib/insight-fold.js';
+import { looksLikeProgram, programOf } from '../lib/insight-program.js';
+import { Fold, TIME_PARTS, brief, spread } from '../lib/insight-fold.js';
 import { dayOf } from '../lib/usage.js';
 import { Log, random, randomLog } from './support/session-log.js';
 
 const T0 = new Date(2026, 11, 20, 10, 15).getTime();
-const fold = (log, options) => { const f = new Fold(options); f.take(log.head); for (const event of log.events) f.take(event); return f; };
+const fold = (log, options) => { const f = new Fold({ now: T0 + 30 * 86_400_000, ...options }); f.take(log.head); for (const event of log.events) f.take(event); return f; };
 const dayIn = (f) => f.s.days[dayOf(T0)];
 const total = (parts) => Object.values(parts).reduce((a, b) => a + b, 0);
 const hours = (f) => Object.values(f.s.hours);
@@ -23,14 +24,60 @@ test('spread: whole numbers that add up to the total, whatever the weights', () 
   assert.deepEqual(spread(3, { a: 1, b: 1 }, 'x'), { a: 2, b: 1 });
 });
 
-test('programs: the name alone, past assignments, wrappers and cd; nothing of a value or a path', () => {
+test('programs: the name alone, past assignments, wrappers, shell words and cd; nothing of a value or a path', () => {
   const cases = {
     'git status': 'git', 'cd /a/b && npm test': 'npm', 'FOO=1 BAR=two node x.js': 'node', '/usr/local/bin/python3 -c "x"': 'python3', 'sudo -E apt-get install x': 'apt-get',
     'timeout 30 curl https://x': 'curl', 'export A=1; make': 'make', '# note\nls -la': 'ls', '(cd x && cargo build)': 'cargo', "'rg' foo | head": 'rg',
-    'TOKEN="s3cret value" curl x': 'other', 'KEY=$(cat ~/key) run': 'other', '$CMD x': 'other', '': 'other', 'cd /x': 'other', '"my secret tool" x': 'other', './脚本.sh': 'other', 'cd "/my; secret place" && ls': 'other', '# it; secret\nls': 'ls',
+    'TOKEN="s3cret value" curl x': 'other', 'KEY=$(cat ~/key) run': 'other', '$CMD x': 'other', '': 'other', 'cd /x': 'other', '"my secret tool" x': 'other', './脚本.sh': 'other', 'cd "/my; secret place" && ls': 'ls', '# it; secret\nls': 'ls',
+    'sudo -u postgres psql': 'psql', 'sudo -nu postgres psql': 'psql', 'sudo --user=me -- psql': 'psql', 'sudo --user me psql': 'psql', 'sudo -l': 'other', 'sudo --new-option x psql': 'other', 'env -u FOO node': 'node', 'env -i A=b npx x': 'npx', 'timeout -s KILL 5s node x': 'node', 'timeout node x': 'other',
+    'nice -n 5 make': 'make', 'xargs -I {} git add {}': 'git', 'command -v git': 'command', 'time -p make': 'make',
+    'for f in a b; do git add $f; done': 'git', 'if [ -f x ]; then make; fi': 'make', 'if git diff --quiet; then echo x; fi': 'git', 'while true; do curl x; done': 'curl', 'if [ -f x ]\nthen\n  pnpm i\nfi': 'pnpm', '[[ -n $a ]] && ls': 'ls', 'case $x in a) ls;; esac': 'other', 'f() { ls; }': 'other',
+    'cd x 2>&1 && npm i': 'npm', 'cd ${DIR} && make': 'make', 'C:\\tools\\git.exe x': 'git.exe', 'cd C:\\dev && npm test': 'npm', 'cat <<EOF\nsecret\nEOF': 'cat', 'set -euo pipefail\npnpm t': 'pnpm',
   };
   for (const [command, name] of Object.entries(cases)) assert.equal(programOf(command), name, command);
   for (const value of [undefined, null, 5, {}]) assert.equal(programOf(value), 'other');
+  assert.equal(programOf(`export A=${'x'.repeat(3985)}; gitsecret`), 'other', 'a word cut where reading stops');
+});
+
+test('programs: a key in a command is never taken for one, wherever the shell lets it stand', () => {
+  // One that looks like a program's name, so that only its place gives it away; and ones whose looks do.
+  const plain = 'hunter';
+  const shaped = ['sk-live-51Habcdef', 'ghp_abcdefghijkl', 'AKIAIOSFODNN7EXAMPLE', 'a8f5f167f44f4964e6c998dee827110c', 'eyJhbGciOiJIUzI1', 'xoxb-12345-abc', 'HEREDOCSECRET', 's3cr3tPassw0rd', 'aBcDeFgHiJkL', 'glpat-abcdef', 'mgk_abcdef'];
+  const places = [
+    (k) => `export KEY=$(cat <<EOF\n${k}\nEOF\n)`, (k) => `export TOKEN=abc \\\n ${k}`, (k) => `export TOKEN=abc \\\r\n ${k}`, (k) => `KEY=$(cat <<'EOF'\n${k}\nEOF\n) curl x`, (k) => `export KEY=\`cat <<EOF\n${k}\nEOF\n\``, (k) => `cd /x <<EOF\n${k}\nEOF`, (k) => `cd /x <<<"a\n${k}"`,
+    (k) => `export KEY="a\n${k}\nb"; `, (k) => `export KEY="a;${k};b"`, (k) => `export KEY='a\n${k}`, (k) => `export KEY="it's; ${k} ; that's"`, (k) => `export KEY="a\\"; ${k} ;"`, (k) => `export KEY=$'a\\'; ${k} ;'`, (k) => `export KEYS=(a\n${k})`, (k) => `export KEY=\${X:-a; ${k} }`,
+    (k) => `export A=1 # old; ${k}\n`, (k) => `cd /x # ${k}`, (k) => `[[ $A == x && ${k} == $B ]]`, (k) => `[ "$A" = x ] || [[ $B == y || ${k} == $C ]]`, (k) => `case $A in\n${k}) ls;; esac`, (k) => `for k in ${k}; do\n:\ndone`, (k) => `for k in a \\\n ${k}; do :; done`, (k) => `source <(echo; echo a; ${k})`,
+    (k) => `sudo -p ${k}`, (k) => `sudo -p a \\\n${k}`, (k) => `env -S "A=${k}" `, (k) => `env KEY=${k}`, (k) => `KEY=${k}`, (k) => `KEY=a\\ ${k} `, (k) => `$env:KEY = "${k}"`, (k) => `$k = @"\n${k}\n"@`, (k) => `export KEY=a \`\n${k}`, (k) => `export K=((1+\n${k}))`,
+  ];
+  for (const key of [plain, ...shaped]) for (const place of places) assert.notEqual(programOf(place(key)), key, place(key));
+  // Where a program does stand: a pasted key is told by its looks.
+  for (const key of shaped) for (const command of [key, `cd x && ${key}`, `/tmp/${key} run`, `sudo ${key}`]) assert.equal(programOf(command), 'other', command);
+  for (const name of ['python3.11', 'x86_64-linux-gnu-gcc-12', 'docker-credential-osxkeychain', 'Get-ChildItem', 'sha256sum', 'google-chrome-stable', '7z', 'MSBuild.exe', 'clang++', 'g++-13', 'npm-run-all', 'pre_commit', 'k3s', 'e2fsck']) assert.equal(programOf(`${name} x`), name);
+  assert.equal(looksLikeProgram('a'.repeat(33)), false);
+});
+
+test('a time that cannot be is not used: the tokens stay, at the time of the event before', () => {
+  for (const odd of [0, -1e14, T0 + 400 * 86_400_000, Number.NaN, 1e300, '2026']) {
+    const log = new Log('odd-time', { at: T0 });
+    log.begin('x').reply({ usage: { inputTokens: 70, outputTokens: 5 } });
+    const at = log.time;
+    log.add('step/start', { turn: 1, step: 2 }).time = odd;
+    log.add('assistant/message', { turn: 1, step: 2, message: { role: 'assistant', source: { kind: 'model', provider: 'p', model: 'm' }, content: [] }, stream: [{ type: 'text-chunks', time0: odd, index: 0, dt: [], texts: [''] }], usage: { inputTokens: 30, outputTokens: 0 } }, { surfaceOp: 'append' }).time = odd;
+    log.end();
+    const f = fold(log, { detail: true });
+    assert.deepEqual(Object.keys(f.s.days), [dayOf(T0)], String(odd));
+    assert.equal(hours(f).reduce((n, b) => n + b.i, 0), 100);
+    assert.equal(f.lists().steps[1].t, at);
+    assert.ok(Math.abs(f.lists().steps[1].firstMs ?? 0) < 1000);
+    assert.equal(brief(f).undated, undefined);
+  }
+  // None before it to go by: left out, and counted.
+  const log = new Log('no-time', { at: 0 });
+  log.begin('x').reply().end();
+  const f = fold(log);
+  assert.equal(Object.keys(f.s.hours).length + Object.keys(f.s.days).length, 0);
+  assert.equal(brief(f).undated, log.events.length);
+  assert.equal(f.s.head.at, undefined);
 });
 
 test('a turn: tokens by class, tools, skills, programs, failures and time', () => {

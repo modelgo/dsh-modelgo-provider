@@ -43,7 +43,7 @@ export function insightData({ now = Date.now(), count = 30, seed = 4, reading = 
       log.end(rnd.next() < 0.1 ? 'aborted' : 'completed');
       log.time += rnd.int(400_000);
     }
-    if (k === 0) { log.add('subagent/catalog', { name: 'reviewer' }); log.add('team/task', { task: { id: 't1', status: 'completed' } }); log.add('team/task', { task: { id: 't2', status: 'in_progress' } }); log.add('plan/mode', { active: true }); }
+    if (k === 0) { log.add('subagent/catalog', { name: 'reviewer' }); log.add('team/task', { task: { id: 't1', status: 'completed' } }); log.add('team/task', { task: { id: 't2', status: 'in_progress' } }); log.add('plan/mode', { active: true }); log.add('assistant/attempt', { turn: 1, step: 1, stream: [] }); }
     const fold = new Fold({ compare, detail: true });
     fold.take(log.head);
     for (const event of log.events) fold.take(event);
@@ -67,6 +67,8 @@ export async function insightPage(lang, view, { now = Date.now(), range = 'all' 
   const { loadClient } = await import('./browser.js');
   const { toHtml } = await import('./render.js');
   const data = insightData({ now, lang, reading: view === 'reading' });
+  // One session in the list was dearer on ModelGo (peak hours), so the card's words for it are laid out too.
+  const insight = (name, payload) => { const value = data.answer(name, payload); if (value.sessions?.[1]) value.sessions[1].money = [{ currency: 'USD', calls: 9, official: 12.4, modelgo: 13.65, saved: -1.25 }]; return value; };
   const answers = {
     models: { models: ['claude-opus-5.5', 'gpt-6.2-sol'].map((id) => ({ id, defaultName: id, name: '', shown: true })), showNew: true, untouched: true, pinned: 0, writable: true },
     image: { available: true, enabled: false, model: '', dir: '/images', models: [], unread: 0 },
@@ -76,7 +78,7 @@ export async function insightPage(lang, view, { now = Date.now(), range = 'all' 
   const make = () => { const element = { style: {}, classList: { add() {}, remove() {} }, setAttribute() {}, append() {}, appendChild() {}, remove() {}, addEventListener() {} }; styles.push(element); return element; };
   const client = loadClient({
     lang, titles: data.titles, services: ['connection', 'uiConversation', 'sessions', 'uiWorkspace'], workspace: { startSession() {}, openSession() {} }, dom: { body: make(), make },
-    answer: async (name, payload) => ({ ok: true, value: view === 'off' && name === 'insight' ? { available: true, enabled: false, writable: true } : /^insight/.test(name) ? data.answer(name, payload) : answers[name] ?? {} }),
+    answer: async (name, payload) => ({ ok: true, value: view === 'off' && name === 'insight' ? { available: true, enabled: false, writable: true } : /^insight/.test(name) ? insight(name, payload) : answers[name] ?? {} }),
   });
   const page = client.mount('plugins.bundle.config#@model-go/dsh-modelgo-provider', { view: 'page' });
   await page.settle();

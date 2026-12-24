@@ -3,7 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Fold, brief } from '../lib/insight-fold.js';
 import { comparer } from '../lib/insight-price.js';
-import { RANK_MAX, sessionInsight, shares, summarizeInsight } from '../lib/insight-summary.js';
+import { providerKinds } from '../lib/insight-provider.js';
+import { POINTS_MAX, RANK_MAX, sessionInsight, shares, summarizeInsight } from '../lib/insight-summary.js';
 import { compareUnits } from '../lib/usage.js';
 import { Log, random, randomLog } from './support/session-log.js';
 
@@ -11,7 +12,7 @@ const NOW = new Date(2026, 11, 24, 15, 30).getTime();
 const HALF = 'anthropic/claude-opus-5.5';
 const model = (currency, input, output) => ({ p: { currency, input, output, cacheRead: input / 10, cacheWrite: input }, o: { currency, input: input * 2.5, output: output * 1.7, cacheRead: input / 4, official: true, from: 'catalog' } });
 const readings = [{ from: 0, to: NOW, models: { 'claude-opus-5.5': model('USD', 2.03, 10.7), 'deepseek-v4.1-pro': model('CNY', 1.37, 4.11) } }];
-const session = (log, detail) => { const f = new Fold({ compare: comparer(readings), detail }); f.take(log.head); for (const event of log.events) f.take(event); return { id: log.id, sum: JSON.parse(JSON.stringify(brief(f))), lists: detail && f.lists() }; };
+const session = (log, detail) => { const f = new Fold({ compare: comparer(readings), detail, now: NOW }); f.take(log.head); for (const event of log.events) f.take(event); return { id: log.id, sum: JSON.parse(JSON.stringify(brief(f))), lists: detail && f.lists() }; };
 const add = (list, by) => list.reduce((n, row) => n + by(row), 0);
 const units = (n) => Math.round(n * 1e8);
 
@@ -74,7 +75,7 @@ test('money: what ModelGo\'s own calls cost comes from the usage record, by curr
   const usage = [{ t: NOW - 60_000, c: 0.1, cur: 'USD' }, { t: NOW - 60_000, c: 0.2, cur: 'USD' }, { t: NOW - 60_000, c: 3, cur: 'CNY' }, { t: NOW - 60_000 }, { t: NOW - 40 * 86_400_000, c: 9, cur: 'USD' }];
   const s = summarizeInsight([session(log)], { now: NOW, range: 'today', usage });
   assert.deepEqual(s.modelgo, { calls: 4, unpriced: 1, money: [{ currency: 'CNY', cost: 3 }, { currency: 'USD', cost: compareUnits(0.3) / 1e8 }] });
-  assert.deepEqual(s.elsewhere.none, { model: 1, time: 0, rule: 0, empty: 1 });
+  assert.deepEqual(s.elsewhere.none, { model: 1, time: 0, rule: 0, empty: 1, local: 0 });
   assert.deepEqual(s.elsewhere.models.map((m) => [m.id, m.currency, m.calls]).sort(), [['claude-opus-5.5', 'USD', 1], ['deepseek-v4.1-pro', 'CNY', 1]]);
   const usd = s.elsewhere.money.find((m) => m.currency === 'USD');
   assert.deepEqual([usd.official, usd.modelgo, usd.saved], [5.075, 2.03, 3.045]);
@@ -118,4 +119,70 @@ test('nothing yet: zeros, whole charts, no money', () => {
     assert.deepEqual([s.elsewhere.money, s.parts, s.sessions], [[], [], []]);
     assert.equal(s.activity.length, 91);
   }
+});
+
+test('dearer on ModelGo is a loss everywhere it is shown: the total, the model and the session', () => {
+  const dear = [{ from: 0, to: NOW, models: { 'claude-opus-5.5': { p: { ...model('USD', 3, 3).p }, o: { ...model('USD', 1, 1).o, input: 2 } } } }];
+  const log = new Log('dear', { at: NOW - 3_600_000 });
+  log.use('openrouter', HALF).begin().reply({ usage: { inputTokens: 1e6, outputTokens: 0 } }).end();
+  const f = new Fold({ compare: comparer(dear), now: NOW });
+  f.take(log.head); for (const event of log.events) f.take(event);
+  const s = summarizeInsight([{ id: 'dear', sum: brief(f) }], { now: NOW });
+  for (const list of [s.elsewhere.money, s.elsewhere.models, s.sessions[0].money]) assert.deepEqual([list[0].official, list[0].modelgo, list[0].saved], [2, 3, -1]);
+});
+
+test('calls through ModelGo\'s gateway under another name are its own; calls to a local model have no amount', () => {
+  const log = new Log('k', { at: NOW - 3_600_000 });
+  const usage = { inputTokens: 1e6, outputTokens: 0 };
+  for (const provider of ['my-gateway', 'ollama', 'office-server', 'openrouter']) log.use(provider, HALF).begin().reply({ usage }).end();
+  const list = [session(log)];
+  const kindOf = providerKinds({ addresses: { 'my-gateway': 'https://api.modelgo.ai/v1', 'office-server': 'http://192.168.1.9:8000/v1', openrouter: 'https://openrouter.ai/api/v1' } });
+  for (const s of [summarizeInsight(list, { now: NOW, kindOf }), sessionInsight('k', list, { sum: list[0].sum }, { now: NOW, kindOf })]) {
+    assert.equal(s.elsewhere.calls, 3);
+    assert.equal(s.elsewhere.compared, 1);
+    assert.deepEqual(s.elsewhere.none, { model: 0, time: 0, rule: 0, empty: 0, local: 2 });
+    assert.deepEqual(s.elsewhere.money.map((m) => [m.calls, m.official]), [[1, 5.075]]);
+    assert.equal(s.total.own, 1e6);
+    assert.deepEqual(s.models.filter((m) => m.modelgo).map((m) => m.provider), ['my-gateway']);
+  }
+  assert.equal(summarizeInsight(list, { now: NOW, kindOf }).sessions[0].money[0].calls, 1);
+});
+
+test('a project lists the sessions whose subagents worked there', () => {
+  const main = new Log('main', { at: NOW - 60_000, cwd: '/a' }); main.begin().reply().end();
+  const sub = new Log('sub', { at: NOW - 50_000, cwd: '/worktree', origin: 'subagent', parentSession: 'main' }); sub.begin().reply().end();
+  const list = [session(main), session(sub)];
+  const s = summarizeInsight(list, { now: NOW });
+  assert.deepEqual(s.projects.map((p) => p.cwd).sort(), ['/a', '/worktree']);
+  for (const { cwd } of s.projects) assert.deepEqual(summarizeInsight(list, { now: NOW, filter: { kind: 'project', name: cwd } }).sessions.map((r) => r.id), ['main'], cwd);
+  assert.equal(summarizeInsight(list, { now: NOW, filter: { kind: 'project', name: '/b' } }).sessionCount, 0);
+});
+
+test('calls that reported no usage, and failed attempts, are counted by how many', () => {
+  const log = new Log('u', { at: NOW - 60_000 });
+  log.begin().reply({ usage: null }).reply();
+  log.add('assistant/attempt', { turn: 1, step: 3, stream: [] }); log.add('assistant/attempt', { turn: 1, step: 3, stream: [] });
+  log.end();
+  const { total } = summarizeInsight([session(log)], { now: NOW });
+  assert.deepEqual([total.calls, total.unmetered, total.retries], [1, 1, 2]);
+});
+
+test('years of sessions: the chart stays a few hundred points and still adds up', () => {
+  for (const years of [1, 2, 4, 40]) {
+    const list = Array.from({ length: 30 }, (_, k) => {
+      const at = NOW - Math.floor((k / 29) * years * 365 * 86_400_000);
+      const log = new Log(`y${k}`, { at }); log.begin().reply().end();
+      const f = new Fold({ now: NOW }); f.take(log.head); for (const event of log.events) f.take(event);
+      return { id: log.id, sum: brief(f) };
+    });
+    const s = summarizeInsight(list, { now: NOW, range: 'all' });
+    assert.ok(s.series.points.length <= POINTS_MAX, `${years}: ${s.series.points.length}`);
+    assert.equal(add(s.series.points, (p) => p.tokens), s.total.tokens);
+    assert.ok(s.series.points.every((p, k, all) => !k || p.start > all[k - 1].start));
+    if (years > 1) assert.ok(s.series.points[0].to > s.series.points[0].day);
+  }
+  // A kept summary with an hour from long ago, as an earlier build could have stored.
+  const odd = session((() => { const log = new Log('o', { at: NOW - 60_000 }); log.begin().reply().end(); return log; })());
+  odd.sum.hours[JSON.stringify([-1e14, 'p', 'm'])] = structuredClone(Object.values(odd.sum.hours)[0]);
+  assert.ok(summarizeInsight([odd], { now: NOW, range: 'all' }).series.points.length <= POINTS_MAX);
 });

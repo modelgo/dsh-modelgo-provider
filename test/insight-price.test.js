@@ -76,6 +76,25 @@ test('a price the two sides do not both have gives no figure: a long-context ban
   assert.deepEqual(compare(row('claude-opus-5.5', T, { i: 1000, cw: 10 })), { why: 'rule' });
 });
 
+test('peak hours: the call\'s own time decides ModelGo\'s price, at both ends of a window and on weekends', () => {
+  const multiplier = { dimension: 'peak_time', mode: 'multiplier', rate: '2', timezone: 'Asia/Shanghai', weekdays: ['mon', 'tue', 'wed', 'thu', 'fri'] };
+  const item = { model_id: 'peaky', pricing: { currency: 'USD', input_per_1m: '0.6', output_per_1m: '1.2', cache_read_per_1m: '0.06' }, promotion: { original_input_per_1m: '1', original_output_per_1m: '2', original_cache_read_per_1m: '0.1' },
+    pricing_rules: [{ ...multiplier, start_time: '09:00', end_time: '12:00' }, { ...multiplier, start_time: '14:00', end_time: '18:00' }] };
+  const checked = parseOfficial({ updated: '2026-12-20', currency: 'USD', models: {}, catalog_verified: { peaky: { currency: 'USD', input: 1, output: 2, cache_read: 0.1 } } });
+  const at = (time) => Date.parse(`${time}+08:00`);
+  const h = history(() => at('2026-12-27T00:00:00'));
+  h.note({ fetchedAt: at('2026-12-21T00:00:00'), hidden: [], prices: { peaky: parsePrice(item).price } }, checked);
+  h.note({ fetchedAt: at('2026-12-21T20:00:00'), hidden: [], prices: { peaky: parsePrice(item).price } }, checked);
+  const [reading] = h.load();
+  const compare = comparer([{ ...reading, to: at('2026-12-27T00:00:00') }]);
+  // Worked out by hand: a million in and a million out, 1 + 2 official; 0.6 + 1.2 on ModelGo, twice that at peak. 2026-12-23 is a Wednesday, 12-26 a Saturday.
+  for (const [time, cost] of [['2026-12-23T08:59:59', 1.8], ['2026-12-23T09:00:00', 3.6], ['2026-12-23T10:30:00', 3.6], ['2026-12-23T11:59:59', 3.6], ['2026-12-23T12:00:00', 1.8], ['2026-12-23T13:59:59', 1.8], ['2026-12-23T14:00:00', 3.6], ['2026-12-23T17:59:59', 3.6], ['2026-12-23T18:00:00', 1.8], ['2026-12-26T10:00:00', 1.8]]) {
+    assert.deepEqual(compare(row('peaky', at(time))), { id: 'peaky', cur: 'USD', oc: 3e8, mg: Math.round(cost * 1e8) }, time);
+  }
+  // With cache reads: 2 + 0.1 official, (1.2 + 0.06) x 2 on ModelGo.
+  assert.deepEqual(compare(row('peaky', at('2026-12-23T14:00:00'), { i: 0, cr: 1e6 })), { id: 'peaky', cur: 'USD', oc: 2.1e8, mg: 2.52e8 });
+});
+
 test('the history is kept on disk, shared by processes, trimmed, and survives a damaged file', () => {
   let now = T;
   const a = history(() => now);
@@ -98,4 +117,8 @@ test('the history is kept on disk, shared by processes, trimmed, and survives a 
     again.note(table(now), list);
     assert.equal(again.load().length, 1);
   }
+  a.clear();
+  assert.equal(fs.existsSync(a.file), false);
+  assert.deepEqual(a.load(), []);
+  a.clear();
 });

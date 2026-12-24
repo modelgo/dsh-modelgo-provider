@@ -27,6 +27,8 @@ function setUp({ version, reader = inline(), ...options } = {}) {
   const store = new InsightStore({ dir: path.join(root, 'insight'), persistence: () => host, listMs: 0, onError: (e) => errors.push(e), reader, ...options });
   return { root, host, store, errors, dir: path.join(root, 'insight') };
 }
+const poll = async (done, what) => { for (let k = 0; k < 1000; k += 1) { const value = await done(); if (value) return value; await new Promise((r) => setTimeout(r, 5)); } throw new Error(`waited too long: ${what}`); };
+const filesIn = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir) : []);
 const read = async (store) => { await store.refresh({ force: true }); await store.settled(); return summarizeInsight(store.sessions(), { range: 'all', now: NOW }); };
 const logs = (count, seed = 7) => { const rnd = random(seed); return Array.from({ length: count }, (_, k) => randomLog(rnd, `s-${k}`)); };
 const spyRuns = (store) => { const ran = []; const run = store.reader.run.bind(store.reader); store.reader.run = (job, how) => { ran.push(job.id); return run(job, how); }; return ran; };
@@ -155,6 +157,123 @@ test('clear deletes every kept file, also while logs are being read; the next lo
   store.close();
 });
 
+test('cleared from another process while logs are read: the reading stops and leaves nothing; it starts again when the user looks, not by itself', async () => {
+  const root = path.join(top, 'two');
+  const host = storage(path.join(root, 'sessions'));
+  for (const { log } of logs(60)) host.put(log);
+  const make = () => new InsightStore({ dir: path.join(root, 'insight'), persistence: () => host, listMs: 0 });
+  for (const off of [false, true]) {
+    const [a, b] = [make(), make()];
+    try {
+      await b.refresh();
+      await poll(() => b.sessions().length > 2, 'a few logs');
+      await a.refresh();
+      await a.clear({ off });
+      await b.settled();
+      assert.ok(b.scan.done < 60);
+      assert.deepEqual(filesIn(b.dir), [], `off: ${off}`);
+      assert.deepEqual(b.sessions(), []);
+      assert.equal(b.halted, true);
+      assert.equal(b.opened(), !off);
+      await b.refresh({ poll: true });
+      await b.settled();
+      assert.deepEqual([b.sessions().length, filesIn(b.dir)], [0, []]);
+      await read(b);
+      assert.deepEqual([b.sessions().length, filesIn(b.dir).length, b.halted], [60, 60, false]);
+      // Cleared once more while nobody reads: what b holds in memory is not shown when it is opened next.
+      await a.clear({ off });
+      host.asked.list = 0;
+      await b.refresh({ force: true });
+      assert.ok(b.sessions().length < 60);
+      await b.settled();
+      assert.equal(b.sessions().length, 60);
+      await b.clear({ off: true });
+    } finally { a.close(); b.close(); }
+  }
+});
+
+test('cleared from another process at the very end of a log: its summary is taken back', async () => {
+  const { host, store, dir } = setUp();
+  host.put(logs(1)[0].log);
+  const other = new InsightStore({ dir, persistence: () => host, reader: inline() });
+  const run = store.reader.run.bind(store.reader);
+  let written;
+  store.reader.run = async (job) => { await other.clear({ off: true }); const done = await run(job); written = filesIn(dir).length; return done; };
+  await read(store);
+  assert.deepEqual([written, filesIn(dir), store.sessions(), store.halted, store.opened()], [1, [], [], true, false]);
+});
+
+test('files left by a process that was stopped while Insight was turned off are not taken up', async () => {
+  const { host, store, dir } = setUp();
+  host.put(logs(1)[0].log);
+  await read(store);
+  const [name] = filesIn(dir);
+  const text = fs.readFileSync(path.join(dir, name));
+  await store.clear({ off: true });
+  assert.equal(store.opened(), false);
+  fs.mkdirSync(dir);
+  fs.writeFileSync(path.join(dir, `${'0'.repeat(32)}.json`), text);
+  await read(store);
+  assert.deepEqual(filesIn(dir), [name]);
+});
+
+test('a log replaced by another file at the same place is read from its start', async () => {
+  const { host, store } = setUp();
+  const [first, second] = [new Log('same'), new Log('same')];
+  first.begin().reply({ usage: { inputTokens: 11, outputTokens: 0 } }).end();
+  for (let k = 0; k < 40; k += 1) second.begin(`${k}`).reply({ usage: { inputTokens: 100, outputTokens: 0 } }).end();
+  const file = host.put(first, { raw: true });
+  assert.equal((await read(store)).total.tokens, 11);
+  // Longer than the first, and a different file under the same name.
+  const bytes = second.bytes({ raw: true });
+  fs.writeFileSync(`${file}.new`, bytes);
+  fs.renameSync(`${file}.new`, file);
+  assert.equal((await read(store)).total.tokens, 4000);
+});
+
+test('a kept file that is whole but holds nonsense is read again from the log, and never fails the page', async () => {
+  const { host, store, dir, errors } = setUp();
+  const [{ log, truth }] = logs(1);
+  host.put(log);
+  await read(store);
+  store.close();
+  const file = path.join(dir, filesIn(dir)[0]);
+  const [head, rest] = fs.readFileSync(file, 'utf8').split('\n');
+  const hour = (sum) => Object.keys(sum.hours)[0];
+  const day = (sum) => Object.values(sum.days)[0];
+  const spoil = {
+    'a key that is no JSON': (sum) => { sum.hours.x = sum.hours[hour(sum)]; }, 'a key of another shape': (sum) => { sum.hours['[1]'] = sum.hours[hour(sum)]; }, 'an hour from long ago': (sum) => { sum.hours['[-1e14,"p","m"]'] = sum.hours[hour(sum)]; }, 'an hour that is null': (sum) => { sum.hours[hour(sum)] = null; },
+    'tokens as text': (sum) => { sum.hours[hour(sum)].i = 'many'; }, 'an unknown class': (sum) => { sum.hours[hour(sum)].parts.zz = 5; }, 'an unknown reason': (sum) => { sum.hours[hour(sum)].none = { zz: 1 }; }, 'money without numbers': (sum) => { sum.hours[hour(sum)].money = { USD: {} }; },
+    'a day of nothing': (sum) => { sum.days['2026-12-01'] = {}; }, 'a day without its time': (sum) => { delete day(sum).time; }, 'a tool without counts': (sum) => { day(sum).tools.x = null; }, 'no context': (sum) => { delete sum.context; }, 'a list for a head': (sum) => { sum.head = []; },
+  };
+  for (const [what, change] of Object.entries(spoil)) {
+    const kept = JSON.parse(head);
+    change(kept.sum);
+    fs.writeFileSync(file, `${JSON.stringify(kept)}\n${rest}\n`);
+    const again = new InsightStore({ dir, persistence: () => host, reader: inline(), onError: (e) => errors.push(e) });
+    assert.equal((await read(again)).total.tokens, truth.tokens, what);
+    assert.equal(fs.readFileSync(file, 'utf8').split('\n')[0].includes('"zz"'), false);
+  }
+  // The second line, only needed to go on reading: spoilt, a log that grew is read from its start.
+  fs.writeFileSync(file, `${head}\n${JSON.stringify({ ...JSON.parse(rest), nodes: 5, open: 'x' })}\n`);
+  log.begin().reply({ usage: { inputTokens: 5, outputTokens: 0 } }).end();
+  host.put(log, { raw: false });
+  const again = new InsightStore({ dir, persistence: () => host, reader: inline(), onError: (e) => errors.push(e) });
+  assert.equal((await read(again)).total.tokens, truth.tokens + 5);
+  assert.deepEqual(errors, []);
+});
+
+test('a key in a command is neither in the kept file nor in what the page is given', async () => {
+  const { host, store, dir } = setUp();
+  const log = new Log('keys');
+  const commands = ['export KEY=$(cat <<EOF\nHEREDOCSECRET\nEOF\n)', 'export TOKEN=abc \\\n sk-live-51Habcdef', "export KEY=\"it's; hunterkey ; that's\"", 'KEY=$(cat <<EOF\nhunterkey\nEOF\n) curl x', 'sudo -p hunterkey', 'sk-live-51Habcdef'];
+  log.use('openai', 'gpt-5').begin().reply({ tools: commands.map((command) => ['bash', { command }]) }).end();
+  host.put(log);
+  await read(store);
+  const all = [fs.readFileSync(path.join(dir, filesIn(dir)[0]), 'utf8'), JSON.stringify(await store.session('keys')), JSON.stringify(summarizeInsight(store.sessions(), { range: 'all', now: NOW }))];
+  for (const text of all) for (const word of ['HEREDOCSECRET', 'sk-live', '51Habcdef', 'hunterkey']) assert.ok(!text.includes(word), word);
+});
+
 test('a worker that hangs is stopped and the log left out; no worker at all reads here', async () => {
   let stopped = 0;
   class Hung { on() {} unref() {} postMessage() {} terminate() { stopped += 1; } }
@@ -225,6 +344,47 @@ test('the page: nothing is read before the tab asks; then sessions, one session,
   } finally { await plugin.dispose(); }
 });
 
+test('turned off by the page, or in the configuration while logs are read: the reading stops, and files, marker and prices go', async () => {
+  const data = path.join(process.env.DSH_HOME, 'plugin-data', 'dsh-modelgo-provider');
+  const dir = path.join(data, 'insight');
+  const [state, prices] = ['insight-state.json', 'insight-prices.json'].map((name) => path.join(data, name));
+  for (const how of ['page', 'configuration']) {
+    const host = storage(path.join(top, `off-${how}`));
+    for (const { log } of logs(80)) host.put(log);
+    const plugin = startPlugin({ config: { pricing: { enabled: false } }, extra: { sessionPersistence: host } });
+    try {
+      await plugin.call('insight', { range: 'all' });
+      await poll(() => filesIn(dir).length > 2, 'a few files');
+      assert.ok(filesIn(dir).length < 80);
+      fs.writeFileSync(prices, '{}');
+      assert.ok(fs.existsSync(state));
+      if (how === 'page') assert.deepEqual((await plugin.call('setInsight', { enabled: false })).value, { cleared: true });
+      else { plugin.configure({ insight: { enabled: false }, pricing: { enabled: false } }); await poll(() => !fs.existsSync(dir) && !fs.existsSync(state), 'the files to go'); }
+      assert.deepEqual([filesIn(dir).length, fs.existsSync(state), fs.existsSync(prices)], [0, false, false], how);
+      await new Promise((done) => setTimeout(done, 150));
+      assert.deepEqual([filesIn(dir).length, fs.existsSync(state), fs.existsSync(prices)], [0, false, false], how);
+      assert.deepEqual(plugin.warnings, []);
+    } finally { await plugin.dispose(); }
+  }
+});
+
+test('a call through ModelGo\'s gateway under a name of the user\'s own, and one to a local server, are told by the address DSH has for them', async () => {
+  const host = storage(path.join(top, 'routes'));
+  const log = new Log('routes');
+  for (const provider of ['my-gateway', 'my-server', 'someone']) log.use(provider, 'gpt-5').begin().reply().end();
+  host.put(log);
+  const settings = { writable: true, mutate: async () => {}, describe: () => [{ ns: 'pi', value: { providers: { 'my-gateway': { baseURL: 'https://api.modelgo.ai/v1' }, 'my-server': { baseURL: 'http://localhost:8080/v1' } } } }] };
+  const listConfigurableProviders = () => ['my-gateway', 'my-server', 'someone'].map((provider) => ({ provider, settingsNs: 'pi', settingsPath: ['providers', provider] }));
+  const plugin = startPlugin({ config: { pricing: { enabled: false } }, extra: { sessionPersistence: host, settings }, llm: { listConfigurableProviders } });
+  try {
+    const answer = await poll(async () => { const { value } = await plugin.call('insight', { range: 'all', force: true }); return !value.progress.running && value.sessions.length ? value : undefined; }, 'the sessions');
+    assert.deepEqual([answer.total.calls, answer.elsewhere.calls, answer.elsewhere.none.local], [3, 2, 1]);
+    assert.deepEqual(answer.providers.filter((p) => p.modelgo).map((p) => p.provider), ['my-gateway']);
+    const one = (await plugin.call('insightSession', { sessionId: 'routes' })).value;
+    assert.deepEqual([one.elsewhere.calls, one.elsewhere.none.local], [2, 1]);
+  } finally { await plugin.dispose(); }
+});
+
 test('an answer that says the reading is done has every session, also when the last one is read while the answer is put together', async (t) => {
   const host = storage(path.join(top, 'meanwhile'));
   const made = logs(4, 12);
@@ -261,7 +421,7 @@ test('from the price catalog to the page: what a call elsewhere would have cost 
     host.put(log);
     const answer = await until(async () => { const value = await ask(); return !value.progress.running && value.sessions.length ? value : undefined; });
     assert.deepEqual(answer.elsewhere.money, [{ currency: 'USD', calls: 1, official: 6, modelgo: 3, saved: 3 }]);
-    assert.deepEqual(answer.elsewhere.none, { model: 1, time: 0, rule: 0, empty: 0 });
+    assert.deepEqual(answer.elsewhere.none, { model: 1, time: 0, rule: 0, empty: 0, local: 0 });
     assert.ok(answer.pricesSince <= Date.now());
     // No key is set here, and nothing of the sessions goes out: the only requests are the public catalog's.
     assert.ok(mock.seen.every((s) => s.catalog && !s.authorization), JSON.stringify(mock.seen.map((s) => s.route)));

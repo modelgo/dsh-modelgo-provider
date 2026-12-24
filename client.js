@@ -183,13 +183,14 @@ window.__ModuleLoader__.load({
         toolRuns: '工具调用', toolRunsSub: (bad) => (bad ? `${bad} 次失败` : '没有失败'),
         active: '工作时长', activeSub: (stopped, failed) => (stopped || failed ? `中途停止 ${stopped} 轮 · 出错 ${failed} 轮` : '各轮用时相加'),
         first: '首字等待', firstSub: '平均每次调用',
+        unmetered: (calls, tries) => `没有计入用量：${[calls ? `${calls.toLocaleString()} 次调用没有报告用量` : null, tries ? `${tries.toLocaleString()} 次失败或中断的尝试` : null].filter(Boolean).join('、')}。`,
         save: '换成 ModelGo 大约能省', saveMore: '换成 ModelGo 大约会多花', saveNone: '换成 ModelGo 能省多少',
         saveLine: (a, b) => `厂商官方价 ≈ ${a}，ModelGo ≈ ${b}`, saveCalls: (n) => `${n.toLocaleString()} 次调用`,
         saveAllOwn: '这段时间的模型调用都走了 ModelGo，没有可以比较的。', saveNoCalls: '这段时间没有其他服务商的调用。', saveNothing: '这段时间其他服务商的调用都没有可用的对照价，所以不给金额。',
         saveGo: '用 ModelGo 试试', saveBasis: '怎么算的',
-        saveBasisText: '用每次调用的 Token 数，分别按调用当时的厂商官方价和 ModelGo 价估算，两者相减。只比较官方价核对过的模型；不同币种分开列，不相加。你在其他服务商实际付的钱可能不同。',
+        saveBasisText: '用每次调用的 Token 数，分别按调用当时的厂商官方价和 ModelGo 价估算，两者相减。只比较官方价核对过的模型；不同币种分开列，不相加。你在其他服务商实际付的钱可能不同。是不是走 ModelGo、是不是本地运行，按服务商的名字和 DSH 现在配置的地址判断；已经删掉或改过地址的服务商可能判断不准。',
         saveSince: (time) => `对照价从 ${time} 开始记录，更早的调用没有当时的价格，不估算。`, saveNoPrices: '还没有记录到对照价，读到官网价格后，新的调用就能比较。', savePricingOff: '价格估算已关闭，没有对照价，所以不给金额。',
-        noFigure: { model: (n) => `${n.toLocaleString()} 次的模型没有核对过的官方价`, time: (n) => `${n.toLocaleString()} 次没有调用当时的价格`, rule: (n) => `${n.toLocaleString()} 次的计价方式无法对照`, empty: (n) => `${n.toLocaleString()} 次没有报告 Token` },
+        noFigure: { model: (n) => `${n.toLocaleString()} 次的模型没有核对过的官方价`, time: (n) => `${n.toLocaleString()} 次没有调用当时的价格`, rule: (n) => `${n.toLocaleString()} 次的计价方式无法对照`, empty: (n) => `${n.toLocaleString()} 次没有报告 Token`, local: (n) => `${n.toLocaleString()} 次是本地运行` },
         noFigureLead: '没有计入：',
         ownCost: (amount, calls) => `同一时段 ModelGo 的 ${calls.toLocaleString()} 次调用，估算费用 ${amount}`,
         colModel: '模型', colOfficial: '厂商官方价', colModelgo: 'ModelGo', colSaved: '省', colSavedMore: (x) => `多花 ≈ ${x}`,
@@ -822,13 +823,14 @@ window.__ModuleLoader__.load({
         toolRuns: 'Tool calls', toolRunsSub: (bad) => (bad ? `${bad} failed` : 'none failed'),
         active: 'Working time', activeSub: (stopped, failed) => (stopped || failed ? `${stopped} stopped · ${failed} failed` : 'all turns added up'),
         first: 'First output', firstSub: 'average per call',
+        unmetered: (calls, tries) => `Usage not counted: ${[calls ? `${calls.toLocaleString()} ${calls === 1 ? 'call' : 'calls'} that reported no usage` : null, tries ? `${tries.toLocaleString()} failed or interrupted ${tries === 1 ? 'attempt' : 'attempts'}` : null].filter(Boolean).join(', ')}.`,
         save: 'On ModelGo you would save about', saveMore: 'On ModelGo this would cost about', saveNone: 'What ModelGo would save',
         saveLine: (a, b) => `Official price ≈ ${a}, ModelGo ≈ ${b}`, saveCalls: (n) => `${n.toLocaleString()} ${n === 1 ? 'call' : 'calls'}`,
         saveAllOwn: 'Every model call in this period went through ModelGo, so there is nothing to compare.', saveNoCalls: 'No calls to other providers in this period.', saveNothing: 'No call to another provider in this period has prices to compare with, so no amount is given.',
         saveGo: 'Try ModelGo', saveBasis: 'How this is worked out',
-        saveBasisText: 'Each call\'s tokens are priced twice, at the vendor\'s official price and at ModelGo\'s price, both as they were at the time of the call. Only models whose official price has been checked are compared. Currencies are listed apart and never added. What you actually paid the other provider may differ.',
+        saveBasisText: 'Each call\'s tokens are priced twice, at the vendor\'s official price and at ModelGo\'s price, both as they were at the time of the call. Only models whose official price has been checked are compared. Currencies are listed apart and never added. What you actually paid the other provider may differ. Whether a call went through ModelGo or ran locally is told by the provider\'s name and the address DSH has for it now, so a provider since removed or pointed elsewhere may be told wrong.',
         saveSince: (time) => `Prices to compare with are kept from ${time} on. Earlier calls have no price of their time and are left out.`, saveNoPrices: 'No prices to compare with yet. Once the price list has been read, new calls can be compared.', savePricingOff: 'Cost estimates are off, so there are no prices to compare with and no amount is given.',
-        noFigure: { model: (n) => `${n.toLocaleString()} on models without a checked official price`, time: (n) => `${n.toLocaleString()} without a price of their time`, rule: (n) => `${n.toLocaleString()} priced in a way that cannot be compared`, empty: (n) => `${n.toLocaleString()} that reported no tokens` },
+        noFigure: { model: (n) => `${n.toLocaleString()} on models without a checked official price`, time: (n) => `${n.toLocaleString()} without a price of their time`, rule: (n) => `${n.toLocaleString()} priced in a way that cannot be compared`, empty: (n) => `${n.toLocaleString()} that reported no tokens`, local: (n) => `${n.toLocaleString()} run locally` },
         noFigureLead: 'Not counted: ',
         ownCost: (amount, calls) => `${calls.toLocaleString()} ModelGo ${calls === 1 ? 'call' : 'calls'} in the same period, estimated cost ${amount}`,
         colModel: 'Model', colOfficial: 'Official price', colModelgo: 'ModelGo', colSaved: 'Saving', colSavedMore: (x) => `≈ ${x} more`,
@@ -4784,7 +4786,8 @@ window.__ModuleLoader__.load({
       };
       const tooltip = (p) => {
         const left = x(active) / 5 + '%';
-        const date = series.unit === 'hour' ? `${localDay(p.start)} ${name(p)}` : p.day;
+        // `to`: over years, a point stands for a few days.
+        const date = series.unit === 'hour' ? `${localDay(p.start)} ${name(p)}` : p.to && p.to !== p.day ? `${p.day} – ${p.to}` : p.day;
         const row = (label, value, color, part = false) => h('div', { className: part ? 'part' : undefined },
           h('span', null, color ? h('i', { style: { backgroundColor: color } }) : null, label),
           h('strong', null, value.toLocaleString()));
@@ -5453,7 +5456,8 @@ window.__ModuleLoader__.load({
         h('span', { className: 'mgo-in-facts' },
           h('span', null, `${shortTokens(row.tokens)} ${t === ZH ? 'Token' : 'tokens'}`), h('span', null, t.usageCallsN(row.calls)), row.turns ? h('span', null, `${s.colTurns} ${row.turns}`) : null, row.agents ? h('span', null, s.agents(row.agents)) : null,
           row.lastInput ? h('span', null, `${s.colContext} ${row.contextWindow ? fraction(row.lastInput / row.contextWindow) : shortTokens(row.lastInput)}`) : null,
-          row.money.filter((m) => m.saved > 0).map((m) => h('span', { key: m.currency, className: 'mgo-in-less' }, `${s.colSaved} ${about(m.saved, m.currency)}`)))));
+          row.money.filter((m) => m.saved !== 0).map((m) => (m.saved < 0 ? h('span', { key: m.currency, className: 'mgo-in-more' }, s.colSavedMore(money(-m.saved, m.currency)))
+            : h('span', { key: m.currency, className: 'mgo-in-less' }, `${s.colSaved} ${about(m.saved, m.currency)}`))))));
       const groups = new Map();
       if (grouped) for (const row of list) (groups.get(row.cwd ?? '') ?? groups.set(row.cwd ?? '', []).get(row.cwd ?? '')).push(row);
       const named = filter && { project: s.filteredProject, model: s.filteredModel }[filter.kind];
@@ -5596,6 +5600,7 @@ window.__ModuleLoader__.load({
           insightTile(s.turns, sum.turns.toLocaleString(), s.activeSub(sum.stopped, sum.failed)),
           insightTile(s.toolRuns, sum.toolCalls.toLocaleString(), s.toolRunsSub(data.tools.failed)),
           insightTile(s.first, duration(sum.firstAvg), s.firstSub)),
+        insightUnmetered(t, sum),
         data.elsewhere.calls ? h(InsightSaving, { t, data, scoped: true }) : null,
         insightBox('now', s.now, { wide: true, tip: s.nowNote, extra: data.lastInput ? h('span', { className: 'mgo-note' }, data.contextWindow ? s.nowOf(shortTokens(data.lastInput), shortTokens(data.contextWindow), fraction(data.lastInput / data.contextWindow)) : s.nowOnly(shortTokens(data.lastInput))) : null },
           data.contextWindow && data.lastInput ? h('div', { className: 'mgo-in-window', 'aria-hidden': true }, h('span', { style: { width: `${Math.min(100, (100 * data.lastInput) / data.contextWindow)}%` } })) : null,
@@ -5619,6 +5624,8 @@ window.__ModuleLoader__.load({
           }))) : null) : null);
     }
 
+    /** What the figures above leave out, because the provider said nothing of it. */
+    const insightUnmetered = (t, sum) => (sum.unmetered || sum.retries ? h('p', { key: 'unmetered', className: 'mgo-note', 'data-insight': 'unmetered' }, t.insight.unmetered(sum.unmetered, sum.retries)) : null);
     /** Asked again this often while logs are being read behind the page. */
     const INSIGHT_POLL_MS = 1500;
     /** The Insight tab. Nothing is asked of the Host, and so no log read, before the tab is first opened. */
@@ -5635,12 +5642,12 @@ window.__ModuleLoader__.load({
       const [told, setTold] = useState(undefined);
       const turn = useRef(0);
       const force = useRef(false);
-      const load = () => {
+      const load = (poll) => {
         const mine = turn.current += 1;
         const forced = force.current;
         force.current = false;
         setState((was) => ({ ...was, busy: true, error: undefined }));
-        return call('insight', { range, ...(range === 'custom' ? span : {}), ...(filter ? { filter } : {}), ...(forced ? { force: true } : {}) }).then(
+        return call('insight', { range, ...(range === 'custom' ? span : {}), ...(filter ? { filter } : {}), ...(forced ? { force: true } : {}), ...(poll ? { poll: true } : {}) }).then(
           (value) => { if (mine === turn.current) setState({ busy: false, value, n: mine }); },
           (error) => { if (mine === turn.current) setState((was) => ({ busy: false, value: was.value, error, n: mine })); },
         );
@@ -5654,7 +5661,7 @@ window.__ModuleLoader__.load({
       const running = data?.progress?.running === true;
       useEffect(() => {
         if (!running || !active || state.busy) return undefined;
-        const timer = setTimeout(() => void load(), INSIGHT_POLL_MS);
+        const timer = setTimeout(() => void load(true), INSIGHT_POLL_MS);
         return () => clearTimeout(timer);
       }, [running, active, state.busy, state.n]);
       const again = () => { force.current = true; setVersion((n) => n + 1); };
@@ -5669,7 +5676,7 @@ window.__ModuleLoader__.load({
       const turnTo = (enabled) => act('setInsight', { enabled }, () => { setConfirming(false); if (enabled) again(); else setState({ busy: false, value: { available: true, enabled: false, writable: true } }); });
       const message = told ? h('p', { key: 'told', className: `mgo-msg ${told.kind}`, role: told.kind === 'bad' ? 'alert' : 'status' }, told.text) : null;
       if (picked) return h(InsightSession, { key: picked, t, call, id: picked, onBack: () => setPicked(undefined) });
-      if (!data) return h(Pending, { t, state: { ...state, load } });
+      if (!data) return h(Pending, { t, state: { ...state, load: () => load() } });
       if (!data.available) return h('p', { className: 'mgo-notice' }, s.unavailable);
       if (!data.enabled) return h('div', { className: 'mgo-stack' }, insightBox('off', s.offTitle, {}, h('p', { className: 'mgo-note' }, s.offText), h('p', { className: 'mgo-note' }, s.privacy), message,
         data.writable ? h('div', { className: 'mgo-row' }, h('button', { type: 'button', className: 'mgo-btn primary', onClick: () => void turnTo(true) }, s.turnOn)) : h('p', { className: 'mgo-note' }, s.locked)));
@@ -5707,8 +5714,9 @@ window.__ModuleLoader__.load({
             h('button', { key: 'no', type: 'button', className: 'mgo-btn', onClick: () => setConfirming(false) }, s.cancel)]
           : [h('button', { key: 'clear', type: 'button', className: 'mgo-btn', onClick: () => setConfirming(true) }, s.clear),
             data.writable ? h('button', { key: 'off', type: 'button', className: 'mgo-btn', onClick: () => void turnTo(false) }, s.turnOff) : null]));
-      if (data.cleared) return h('div', { className: 'mgo-insight' }, top.slice(0, 1), foot);
-      if (!data.since && !sum.sessions) return h('div', { className: 'mgo-insight' }, top, running || p.problem ? null : h('p', { className: 'mgo-empty', role: 'status' }, s.noSessions), foot);
+      // Cleared here, or by another window while this one was reading: said, and nothing is read until the user looks again.
+      if (data.cleared) return h('div', { className: 'mgo-insight' }, top.slice(0, 1), told ? null : h('p', { className: 'mgo-notice info', role: 'status' }, s.cleared), foot);
+      if (!data.since && !sum.sessions) return h('div', { className: 'mgo-insight' }, top, running || p.problem || p.failed || p.large ? null : h('p', { className: 'mgo-empty', role: 'status' }, s.noSessions), foot);
       return h('div', { className: 'mgo-insight' }, top,
         h('div', { key: 'tiles', className: 'mgo-in-tiles eight' },
           insightTile(s.tokens, shortTokens(sum.tokens), s.tokensSub(shortTokens(sum.input + sum.cacheRead + sum.cacheWrite), shortTokens(sum.output))),
@@ -5719,6 +5727,7 @@ window.__ModuleLoader__.load({
           insightTile(s.toolRuns, sum.toolCalls.toLocaleString(), s.toolRunsSub(data.tools.failed)),
           insightTile(s.active, spanText(t, data.time.total), s.activeSub(sum.stopped, sum.failed)),
           insightTile(s.first, duration(sum.firstAvg), s.firstSub)),
+        insightUnmetered(t, sum),
         h(InsightSaving, { key: 'saving', t, data }),
         h('div', { key: 'trend', className: 'mgo-in-grid' },
           insightBox('trend', s.trend, { extra: h('div', { className: 'mgo-row', role: 'group', 'aria-label': s.trend }, pill(side, () => setSide(true), s.bySide), pill(!side, () => setSide(false), s.byFlow)) },
