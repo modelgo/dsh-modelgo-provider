@@ -18,7 +18,7 @@ The dashboard shows the account balance and available key quota. Open **Quota de
 
 ## Choose which models to show
 
-On the **Models** tab of **Plugins → ModelGo**, models are grouped by vendor. Switch them on or off one by one or a whole group at once, search, filter by Recommended, Image input, Discounted or Hidden, sort by discount, or keep only the recommended ones. Every change takes effect and is stored as soon as you make it, **Restore defaults** included. Models the site adds later appear by themselves, or wait until you switch them on.
+On the **Models** tab of **Plugins → ModelGo**, models are grouped by vendor. Switch them on or off one by one or a whole group at once, search, filter by Recommended, Image input or Discounted (hidden models are under **More filters**), sort by discount, rename them, or keep only the recommended ones. Every change takes effect and is stored as soon as you make it, **Restore defaults** included. Models the site adds later appear by themselves, or wait until you switch them on.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-models-en-dark.png">
@@ -31,9 +31,9 @@ On the **Models** tab of **Plugins → ModelGo**, models are grouped by vendor. 
 
 ## Self-check
 
-On the **Self-check** tab, **Run self-check** goes through the DSH version, network, key, model list, protocols and image tool, and says what to do next. It calls no model and costs nothing.
+On the **Usage** tab, open **Self-check and updates** at its foot. It checks by itself the first time you open it, and **Run again** repeats it: it goes through the DSH version, network, key, model list, protocols and image tool, and says what to do next. It calls no model and costs nothing.
 
-**Copy diagnostics** gives you versions, counts and error codes to paste into an issue, without your key.
+**Plugin updates** is in the same place: the version you have, a check for a newer one, and the **Update automatically** switch, off by default. **Copy diagnostics** gives you versions, counts and error codes to paste into an issue, without your key.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-self-check-en-dark.png">
@@ -66,4 +66,4 @@ When ModelGo launches models, the plugin puts no notice on the page; the top of 
 
 What counts as new: only models your key can use and the website's price catalog lists. The "New" tag follows the catalog: a model it flags as new (`is_new`), or one not yet in the list kept on this computer. The sidebar counts only the latter. The first time (a new install, or the first start after upgrading to a version with this feature) there is no list yet. Rather than calling every model new, the plugin goes by the catalog's `is_new` flag, and for a model the catalog gives no flag, by a `released_at` within the last 30 days. Every other model goes straight onto the list. While the model list or the price catalog cannot be read, or the catalog lists none of the models your key can use, nothing is counted and the list is left as it is. A list file that is damaged or in a format the plugin does not know is kept as it is: nothing is counted, and nothing is written over it.
 
-The **New-model count in the sidebar** switch at the bottom of the Models tab, or `newModelNotice.enabled: false`, turns the sidebar count off; the "New" tags and the **New** filter stay. The feature reads the price catalog, so it is also off while `pricing.enabled` is off. Whether a new model appears in the model picker by itself is still up to **Models the site adds later** on the Models tab (shown automatically by default).
+The **New model notifications** switch at the bottom of the Models tab, or `newModelNotice.enabled: false`, turns the sidebar count off; the "New" tags and the **New** filter stay. The feature reads the price catalog, so it is also off while `pricing.enabled` is off. Whether a new model appears in the model picker by itself is still up to **Default visibility for new models** on the Models tab (shown automatically by default).

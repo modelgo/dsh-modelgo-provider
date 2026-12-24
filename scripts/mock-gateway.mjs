@@ -115,10 +115,11 @@ const IMAGE_PROTOCOL = { 'gpt-image-2': ['openai_images', 'openai_images_edits']
  * @param options.usage - tokens each chat reports: `{ input, cached, output }` (input excludes cached).
  * @param options.thinkMs - pause inside the Messages reply's thinking and its text, so their times can be told apart.
  * @param options.keyInfo - () => `[status, body, headers]` for `GET /v1/key`.
+ * @param options.gemini - the whole answer to a Gemini image request, instead of one with a picture.
  * @param options.refuse - () => an `error_class` to refuse chats with (402), or undefined.
  * @returns the origin, every request seen so far, and a close function.
  */
-export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-sonnet-5'], imageDelayMs = 0, catalog = CATALOG, catalogDelayMs = 0, hidden = [], hiddenDelayMs = 0, usage = { input: 5, cached: 0, output: 3 }, thinkMs = 0, listing = {}, keyInfo, refuse } = {}) {
+export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-sonnet-5'], imageDelayMs = 0, catalog = CATALOG, catalogDelayMs = 0, hidden = [], hiddenDelayMs = 0, usage = { input: 5, cached: 0, output: 3 }, thinkMs = 0, listing = {}, keyInfo, refuse, gemini } = {}) {
   const seen = [];
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://mock');
@@ -168,6 +169,7 @@ export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-so
       return json(res, 200, { object: 'list', model: endpoints[1], data: protocolsOf(endpoints[1]).map((code) => ({ code })) });
     }
     if (req.method === 'POST' && route === '/v1beta/models/gemini-3-pro-image:generateContent') {
+      if (gemini) return json(res, 200, gemini);
       const inlineData = { mimeType: 'image/png', data: samplePng().toString('base64') };
       const parts = [{ text: 'interleaved text' }, { thought: true, inlineData }, { inlineData }];
       return json(res, 200, { candidates: [{ content: { parts }, finishReason: 'STOP' }] });

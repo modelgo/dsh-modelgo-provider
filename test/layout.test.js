@@ -8,8 +8,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { discountFor } from '../lib/official.js';
 import { parsePrice, ratesFor } from '../lib/pricing.js';
+import { summarize } from '../lib/usage.js';
 import { loadClient } from './support/browser.js';
-import { chromePath, measureRows, toHtml } from './support/render.js';
+import { chromePath, measurePages, measureRows, toHtml } from './support/render.js';
 
 const WIDTHS = [420, 560, 660, 661, 700, 760, 761, 800, 860, 900, 901, 920, 940, 980, 1040, 1100];
 /** Up to here the facts go under the name; a desktop settings page (from about 908 px) keeps the columns. */
@@ -74,6 +75,49 @@ for (const situation of ['rest', 'hover', 'touch']) {
     assert.deepEqual(rows.filter((row) => RECOMMENDED.includes(row.id) && full(row.width) && row.name[0] < row.name[1]).map((row) => `${at(row)}: ${row.name.join('/')}`), []);
     // What a discount is off from: shown wherever it fits on the price's line.
     assert.deepEqual(rows.filter((row) => row.struck !== (DISCOUNTED.includes(row.id) && row.width > 660)).map((row) => `${at(row)}: struck-out price ${row.struck ? 'shown' : 'missing'}`), []);
+    assert.deepEqual(rows.filter((row) => !row.reachable).map((row) => `${at(row)}: no way to start a chat`), []);
     assert.deepEqual(rows.filter((row) => row.stacked !== (row.width <= STACKED)).map(at), []);
   });
 }
+
+/** The page as it opens, on usage, with the self-check folded (`folded`) or opened, and a saving or a loss against official prices. */
+const usagePage = async (lang, { folded = false, dearer = false } = {}) => {
+  const NOW = Date.now();
+  const rows = Array.from({ length: 60 }, (_, i) => ({ t: NOW - i * 36 * 3_600_000, m: ['claude-opus-5.5', 'gpt-6.2-sol', MODELS.at(-1)[0]][i % 3], s: `s-${i % 7}`, i: 182_400 + i, o: 9_350, cr: 1_218_400, cw: 1_200, c: 12.3456, cur: 'USD', oc: dearer ? 11.1 : 41.2345, ft: 1850, d: 21850 }));
+  const answers = {
+    models: { models: MODELS.map(([id]) => ({ id, defaultName: id, name: '', shown: true })), showNew: true, untouched: true, pinned: 0, writable: true },
+    image: { available: true, enabled: false, model: '', dir: '/images', models: [], unread: 0 },
+    usage: { enabled: true, currency: 'USD', file: '/home/me/.dsh/plugin-data/dsh-modelgo-provider/usage-modelgo.jsonl', ...summarize(rows, { now: NOW, range: '30d', currency: 'USD' }) },
+    updates: { mode: 'host', via: 'host', installed: '0.12.0', checkedAt: NOW, auto: false, hmr: true, writable: true },
+    diagnose: { text: 'report', checks: [{ id: 'site', status: 'ok', code: 'OK', data: { origin: 'https://api.modelgo.ai', ms: 82 } }, { id: 'key', status: 'fail', code: 'REJECTED', data: { status: 401 } }] },
+  };
+  const styles = [];
+  const make = () => { const element = { style: {}, classList: { add() {}, remove() {} }, setAttribute() {}, append() {}, appendChild() {}, remove() {}, addEventListener() {} }; styles.push(element); return element; };
+  const client = loadClient({ lang, dom: { body: make(), make }, answer: async (name) => ({ ok: true, value: answers[name] ?? {} }) });
+  const page = client.mount('plugins.bundle.config#@model-go/dsh-modelgo-provider', { view: 'page' });
+  await page.settle();
+  if (!folded) { page.find((n) => n.props.id === 'mgo-check-toggle')[0].props.onClick(); await page.settle(); }
+  return { css: styles.map((element) => element.textContent ?? '').join('\n'), html: toHtml(page.find((n) => n.props['data-mgo-panel'])[0].children) };
+};
+
+test('the banner, the usage page and the self-check under it in a real Chrome: nothing covers anything, and savings stand out', { skip }, async () => {
+  assert.ok(chrome, 'CI has a Chrome; without one the layout goes unchecked');
+  const pages = {};
+  for (const lang of ['zh', 'en']) for (const [name, options] of [['open', {}], ['folded', { folded: true }], ['dearer', { dearer: true }]]) pages[`${lang} ${name}`] = await usagePage(lang, options);
+  const widths = [420, 700, 1040];
+  const cases = Object.fromEntries(Object.entries(pages).map(([name, { html }]) => [name, html]));
+  for (const situation of ['rest', 'touch']) {
+    const areas = await measurePages(chrome, { css: pages['zh open'].css, cases, widths, situation });
+    assert.equal(areas.length, Object.keys(pages).length * widths.length);
+    for (const area of areas) {
+      const at = `${situation} ${area.case} ${area.width}px`;
+      const shows = (text) => area.texts.some((t) => text.test(t));
+      assert.deepEqual(area.covered, [], at);
+      assert.ok(shows(/^(连接自检与更新|Self-check and updates)$/), `${at}: the way to the self-check is there`);
+      for (const text of [/^(重新自检|Run again)$/, /^(自动更新|Update automatically)$/, /^(立即检查|Check now)$/, /HTTP 401/]) assert.equal(shows(text), !area.case.endsWith('folded'), `${at}: ${text}`);
+      // The two places that say what is saved: the banner's first point, and the first figure of the usage page.
+      assert.ok(area.lead > area.promo * 1.2, `${at}: ${area.lead} against ${area.promo}`);
+      assert.ok(area.figures.length === 6 && area.figures.slice(1).every((size) => size < area.figures[0]), `${at}: ${area.figures}`);
+    }
+  }
+});

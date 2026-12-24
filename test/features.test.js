@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { CATALOG, MOCK_KEY, samplePng, startMockGateway } from '../scripts/mock-gateway.mjs';
 import { compareVersions, inRange, rangeBounds } from '../lib/diagnose.js';
+import { createPanel } from '../lib/panel.js';
 import { explainImageError, parseImageArgs, renderImageResult } from '../lib/image-tool.js';
 import { IMAGE_FILE, imageProtocol, imageRequest, patientFetch, saveImages, sniffImage } from '../lib/images.js';
 import { editPicker, isDefaultPicker, normalizePicker, presentModels } from '../lib/picker.js';
@@ -52,11 +53,9 @@ test('with nothing stored the picker shows every chat model under its id, as bef
   }
 }));
 
-test('the picker honors visibility and ignores legacy aliases', withMock({ models: ['a', 'b', 'c'] }, async (mock) => {
+test('hiding and renaming change the picker only', withMock({ models: ['a', 'b', 'c'] }, async (mock) => {
   const plugin = startPlugin({ key: MOCK_KEY, config: at(mock, { picker: { hidden: ['b'], names: { c: 'My C' } } }) });
-  assert.deepEqual(await pickerOf(plugin), ['a|a', 'c|c']);
-  const models = (await plugin.call('models')).value.models;
-  assert.ok(models.every((m) => m.defaultName === m.id && !Object.hasOwn(m, 'name')));
+  assert.deepEqual(await pickerOf(plugin), ['a|a', 'c|My C']);
   const { resolved } = await plugin.adapter.bind('modelgo');
   assert.deepEqual(resolved.items.map((r) => `${r.model.id}|${r.model.name}`), ['a|a', 'b|b', 'c|c'], 'a hidden model is still served where it is in use');
 }));
@@ -70,10 +69,9 @@ test('a model the site adds later is shown, or waits, as the user chose', () => 
 
 test('choices for a model that is not listed right now are kept', () => {
   const before = normalizePicker({ hidden: ['gone', 'b'], names: { gone: 'Old', a: 'A' } });
-  assert.deepEqual(editPicker(before, { changes: { b: true, gone: true } }, ['a', 'b']), { showNew: true, hidden: ['gone'], shown: [], names: { gone: 'Old', a: 'A' }, turnedOn: ['b'] }, 'which models are unlisted is not known here, so a model turned on is remembered');
+  assert.deepEqual(editPicker(before, { changes: { b: true, gone: true }, names: { a: '' } }, ['a', 'b']), { showNew: true, hidden: ['gone'], shown: [], names: { gone: 'Old' }, turnedOn: ['b'] }, 'which models are unlisted is not known here, so a model turned on is remembered');
   assert.equal(isDefaultPicker(normalizePicker()), true);
   assert.equal(isDefaultPicker(before), false);
-  assert.equal(isDefaultPicker(normalizePicker({ names: { a: 'Old' }, turnedOn: [] })), true);
 });
 
 test('the models list in the config file still decides what is served; the page only narrows it', withMock({ models: ['a', 'b', 'c'] }, async (mock) => {
@@ -93,19 +91,19 @@ test('model rows describe the inputs resolved for the chat picker, including ove
   const models = [{ id: 'a' }, { id: 'b' }, { id: 'c', input: ['image'] }];
   const plugin = startPlugin({ key: MOCK_KEY, config: at(mock, { models }) });
   const { value } = await plugin.call('models');
-  assert.deepEqual(value.models.map((m) => [m.id, m.text, m.image]), [['a', true, false], ['b', true, true], ['c', false, true]]);
+  assert.deepEqual(value.models.map((m) => [m.id, m.image]), [['a', false], ['b', true], ['c', true]]);
 }));
 
 test('saving stores the choice, reset removes it, and the picker is told', withMock({ models: ['a', 'b'] }, async (mock) => {
   const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
-  assert.equal((await plugin.call('saveModels', { changes: { a: false } })).ok, true);
-  assert.deepEqual(plugin.writes[0], { ns: 'modelgo', ops: [{ op: 'set', path: ['sites', 'modelgo', 'picker'], value: { showNew: true, hidden: ['a'], shown: [], turnedOn: [] } }] });
+  assert.equal((await plugin.call('saveModels', { changes: { a: false }, names: { b: '  Bee ' } })).ok, true);
+  assert.deepEqual(plugin.writes[0], { ns: 'modelgo', ops: [{ op: 'set', path: ['sites', 'modelgo', 'picker'], value: { showNew: true, hidden: ['a'], shown: [], names: { b: 'Bee' }, turnedOn: [] } }] });
   plugin.configure(at(mock, { picker: plugin.writes[0].ops[0].value }));
   assert.ok(plugin.emitted.some(([event]) => event === 'llm/models-updated'));
-  assert.deepEqual(await pickerOf(plugin), ['b|b']);
+  assert.deepEqual(await pickerOf(plugin), ['b|Bee']);
   await plugin.call('saveModels', { reset: true });
   assert.deepEqual(plugin.writes[1].ops, [{ op: 'unset', path: ['sites', 'modelgo', 'picker'] }]);
-  for (const bad of [{}, { shown: ['b'], names: {}, showNew: true }, { changes: { a: 'no' } }, { changes: ['a'] }, { names: { a: 'Alias' } }, { showNew: 'x' }]) assert.equal((await plugin.call('saveModels', bad)).ok, false, JSON.stringify(bad));
+  for (const bad of [{}, { shown: ['b'], names: {}, showNew: true }, { changes: { a: 'no' } }, { changes: ['a'] }, { names: { a: 1 } }, { showNew: 'x' }]) assert.equal((await plugin.call('saveModels', bad)).ok, false, JSON.stringify(bad));
   assert.equal(plugin.writes.length, 2, 'a whole list, as 0.10.0 pages send it, is refused: it cannot say what was changed');
 }));
 
@@ -230,7 +228,20 @@ test('only models on a protocol the plugin speaks are offered for images', withM
   const { value } = await startPlugin({ key: MOCK_KEY, config: at(mock) }).call('image');
   assert.deepEqual(value.models, ['gpt-image-2', 'doubao-seedream-5.0-pro', 'unified-image-demo', 'gemini-3-pro-image']);
   assert.equal(value.enabled, false);
+  assert.equal(value.model, '', 'nothing is chosen for the user');
+  assert.equal(value.defaultModel, 'gpt-image-2');
 }));
+
+test('the default image model stays what it was before Gemini was offered, unless Gemini is all there is', async () => {
+  const defaultOf = async (models) => (await createPanel({
+    site: () => ({ id: 'modelgo' }), requireKey: async () => 'k', toolsAvailable: () => true, imageTool: () => ({ enabled: false }), imagesDir: '/images',
+    catalog: { imageModels: async () => ({ models, unread: 0 }) },
+  }).image()).defaultModel;
+  const gemini = { id: 'gemini-3-pro-image', protocol: 'gemini_generate_content_managed' };
+  assert.equal(await defaultOf([gemini, { id: 'gpt-image-2', protocol: 'openai_images' }]), 'gpt-image-2');
+  assert.equal(await defaultOf([gemini]), 'gemini-3-pro-image');
+  assert.equal(await defaultOf([]), undefined);
+});
 
 test('the image settings can still be read, and so switched off, when the site refuses the key', withMock({}, async (mock) => {
   const { value } = await startPlugin({ key: 'mgk_not_the_right_one', config: at(mock, {}, { imageTool: { enabled: true, model: 'gpt-image-2' } }) }).call('image');
@@ -779,6 +790,22 @@ const peakMock = { models: ['gpt-5', 'peak-demo', 'flash-demo'], catalog: [...CA
 const mondayCst = (h, m = 0) => Date.UTC(2026, 11, 21, h - 8, m);
 const at$ = async (time, run) => { mocks.timers.enable({ apis: ['Date'], now: time }); try { return await run(); } finally { mocks.timers.reset(); } };
 
+test('the peak hint preference persists independently of the picker and new-model notice', withMock(peakMock, async (mock) => {
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  assert.equal((await plugin.call('models')).value.peakHint, true);
+  assert.equal((await plugin.call('savePeakHint', { enabled: 'false' })).error.code, 'modelgo/BAD_REQUEST');
+  assert.equal(plugin.writes.length, 0);
+  for (const enabled of [false, true]) {
+    assert.equal((await plugin.call('savePeakHint', { enabled })).ok, true);
+    assert.deepEqual(plugin.writes.at(-1), { ns: 'modelgo', ops: [{ op: 'set', path: ['peakHint', 'enabled'], value: enabled }] });
+    plugin.configure(at(mock, {}, { peakHint: { enabled } }));
+    assert.equal((await plugin.call('models')).value.peakHint, enabled);
+    assert.equal((await at$(mondayCst(10), () => plugin.call('peakHint', { model: 'peak-demo' }))).value.enabled, enabled);
+  }
+  const readOnly = startPlugin({ config: at(mock), services: ['connection'] });
+  assert.equal((await readOnly.call('savePeakHint', { enabled: false })).error.code, 'modelgo/READ_ONLY');
+}));
+
 test('the mock gateway says each model\'s protocols, so one that is no chat model is not listed as one', withMock({ models: ['gpt-5', 'claude-sonnet-5', 'jev-1'] }, async (mock) => {
   const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
   assert.deepEqual((await plugin.adapter.listModels('modelgo')).map((m) => m.id), ['gpt-5', 'claude-sonnet-5']);
@@ -929,10 +956,10 @@ test('the picker shows "New" beside a model the Models tab calls new, on DSH 0.2
   plugin.emitted.length = 0;
   assert.equal((await plugin.call('dismissNew', { ids: ['claude-sonnet-5'] })).ok, true);
   assert.ok(plugin.emitted.some(([name, site]) => name === 'llm/models-updated' && site === 'modelgo'));
-  // Legacy aliases never replace model names or interfere with badges.
-  const legacy = startPlugin({ key: MOCK_KEY, config: at(mock, { picker: { hidden: ['claude-sonnet-5'], names: { 'gpt-5': 'Five' } } }) });
-  await legacy.call('pricing');
-  assert.deepEqual((await legacy.adapter.listModels('modelgo')).map((m) => [m.id, m.name, m.badge?.text.en]), [['gpt-5', 'gpt-5', 'New · 50% off']]);
+  // A model hidden in the picker is still left out; renamed, it keeps its badge.
+  const renamed = startPlugin({ key: MOCK_KEY, config: at(mock, { picker: { hidden: ['claude-sonnet-5'], names: { 'gpt-5': 'Five' } } }) });
+  await renamed.call('pricing');
+  assert.deepEqual((await renamed.adapter.listModels('modelgo')).map((m) => [m.id, m.name, m.badge?.text.en]), [['gpt-5', 'Five', 'New · 50% off']]);
 }));
 
 // ------------------------------------------------------------ public reads, the banner's way in, unloading
@@ -1150,6 +1177,30 @@ test('Gemini sends one native request, saves only the final inline image and val
     await assert.rejects(draw(mock, model, { prompt: 'x', ...args }), /Nothing was sent/);
   }
   assert.equal(mock.seen.filter((s) => s.method === 'POST').length, 1);
+}));
+
+for (const [name, gemini, expected] of [
+  ['a picture stopped for safety, with the model\'s words', { candidates: [{ content: { parts: [{ text: 'secret thinking', thought: true }, { text: 'I cannot draw\n that person.' }] }, finishReason: 'IMAGE_SAFETY', finishMessage: 'Blocked by the image policy.' }] },
+    /\(stopped: IMAGE_SAFETY; Blocked by the image policy\.; the model said: I cannot draw that person\.\)/],
+  ['a prompt blocked outright', { promptFeedback: { blockReason: 'PROHIBITED_CONTENT', blockReasonMessage: 'Not allowed.' } }, /\(prompt blocked: PROHIBITED_CONTENT; Not allowed\.\)/],
+  ['only text, ended normally', { candidates: [{ content: { parts: [{ text: 'Which cat do you mean?' }] }, finishReason: 'STOP' }] }, /\(the model said: Which cat do you mean\?\)/],
+  ['nothing at all', { candidates: [{ finishReason: 'STOP' }] }, /\(empty result\)/],
+]) test(`Gemini without a picture says why: ${name}`, withMock({ gemini }, async (mock) => {
+  await assert.rejects(draw(mock, 'gemini-3-pro-image', { prompt: 'x' }), (error) => {
+    assert.match(error.message, expected);
+    assert.match(error.message, /Do not call again by yourself/);
+    assert.doesNotMatch(error.message, /secret thinking/);
+    return true;
+  });
+  assert.equal(mock.seen.filter((s) => s.method === 'POST').length, 1, 'never sent twice');
+}));
+
+test('Gemini\'s reason is cut short and never repeats a key', withMock({ gemini: { candidates: [{ content: { parts: [{ text: `${MOCK_KEY} ${'x'.repeat(5000)}` }] }, finishReason: 'SAFETY' }] } }, async (mock) => {
+  await assert.rejects(draw(mock, 'gemini-3-pro-image', { prompt: 'x' }), (error) => {
+    assert.equal(error.message.includes(MOCK_KEY), false);
+    assert.ok(error.message.length < 700, String(error.message.length));
+    return true;
+  });
 }));
 
 test('history paginates local plugin images only, newest first, and does not serve symlinks', withMock({}, async (mock) => {

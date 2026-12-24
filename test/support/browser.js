@@ -44,7 +44,7 @@ const conversationHost = (definitions, viewDefs, events, fold) => {
   return service;
 };
 
-export function loadClient({ lang = 'en', services = ['connection', 'uiConversation'], answer = async () => ({ ok: true, value: {} }), discover = async () => ({ ok: true, value: ['a'] }), undeclared = [], titles, session, localStorage, workspace, events, fold, pluginManager, timers, visibility = 'visible', reducedMotion, dom, clock, credentials } = {}) {
+export function loadClient({ lang = 'en', services = ['connection', 'uiConversation'], answer = async () => ({ ok: true, value: {} }), discover = async () => ({ ok: true, value: ['a'] }), undeclared = [], titles, session, localStorage, workspace, events, fold, pluginManager, timers, visibility = 'visible', reducedMotion, dom, elementFor, clock, MutationObserver, credentials } = {}) {
   let current;
   const hook = (create) => { const i = current.at; current.at += 1; return (current.hooks[i] ??= create()); };
   const React = {
@@ -75,6 +75,8 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
     ...(reducedMotion ? { matchMedia: () => reducedMotion } : {}),
     // Only when a test gives one: browsers in private mode may have none.
     ...(localStorage ? { localStorage } : {}),
+    // Only when a test drives one.
+    ...(MutationObserver ? { MutationObserver } : {}),
   });
 
   const slots = new Map();
