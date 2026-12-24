@@ -805,7 +805,9 @@ export function apply(ctx, config) {
       summary: async ({ range, from, to, filter, force }) => {
         await insight.refresh({ force });
         recordWaiting();
-        return { ...summarizeInsight(insight.sessions(), { range, from, to, filter, own: ownRoutes(), usage: await usageLog.rows() }), progress: insight.progress(), pricesSince: priceHistory.load()[0]?.from, pricing: pricingConfig().enabled };
+        // Before the sessions are taken: they and `progress` must be of the same moment, or the last one read in between is missing from an answer that says it is complete.
+        const usage = await usageLog.rows();
+        return { ...summarizeInsight(insight.sessions(), { range, from, to, filter, own: ownRoutes(), usage }), progress: insight.progress(), pricesSince: priceHistory.load()[0]?.from, pricing: pricingConfig().enabled };
       },
       session: async (id) => {
         await insight.refresh();

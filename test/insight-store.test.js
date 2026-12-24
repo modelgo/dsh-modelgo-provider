@@ -1,6 +1,7 @@
 /** Reading every session's log behind the page (lib/insight-store.js, lib/insight-job.js), and the page's own calls for it. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -8,6 +9,7 @@ import { CATALOG, startMockGateway } from '../scripts/mock-gateway.mjs';
 import { Log, random, randomLog, storage } from './support/session-log.js';
 import { InsightStore, Reader } from '../lib/insight-store.js';
 import { summarizeInsight } from '../lib/insight-summary.js';
+import { UsageLog } from '../lib/usage.js';
 
 const top = fs.mkdtempSync(path.join(os.tmpdir(), 'mgo-insight-store-'));
 process.env.DSH_HOME = path.join(top, 'home');
@@ -27,7 +29,7 @@ function setUp({ version, reader = inline(), ...options } = {}) {
 }
 const read = async (store) => { await store.refresh({ force: true }); await store.settled(); return summarizeInsight(store.sessions(), { range: 'all', now: NOW }); };
 const logs = (count, seed = 7) => { const rnd = random(seed); return Array.from({ length: count }, (_, k) => randomLog(rnd, `s-${k}`)); };
-const spyRuns = (store) => { const ran = []; const run = store.reader.run.bind(store.reader); store.reader.run = (job) => { ran.push(job.id); return run(job); }; return ran; };
+const spyRuns = (store) => { const ran = []; const run = store.reader.run.bind(store.reader); store.reader.run = (job, how) => { ran.push(job.id); return run(job, how); }; return ran; };
 
 test('the same figures from the worker thread, from this thread, and through the host\'s own storage (DSH 0.2.1)', async () => {
   const made = logs(12);
@@ -223,6 +225,26 @@ test('the page: nothing is read before the tab asks; then sessions, one session,
   } finally { await plugin.dispose(); }
 });
 
+test('an answer that says the reading is done has every session, also when the last one is read while the answer is put together', async (t) => {
+  const host = storage(path.join(top, 'meanwhile'));
+  const made = logs(4, 12);
+  for (const { log } of made) host.put(log);
+  const plugin = startPlugin({ config: { pricing: { enabled: false } }, extra: { sessionPersistence: host } });
+  let store;
+  const { refresh } = InsightStore.prototype;
+  t.mock.method(InsightStore.prototype, 'refresh', function look(...args) { store = this; return refresh.apply(this, args); });
+  const { rows } = UsageLog.prototype;
+  // The usage record takes as long as all the logs do.
+  t.mock.method(UsageLog.prototype, 'rows', async function slow() { const list = await rows.call(this); await store?.settled(); return list; });
+  try {
+    const answer = (await plugin.call('insight', { range: 'all' })).value;
+    assert.equal(answer.progress.running, false);
+    assert.equal(answer.progress.read, 4);
+    assert.equal(answer.sessions.length, 4);
+    assert.equal(answer.total.tokens, made.reduce((sum, { truth }) => sum + truth.tokens, 0));
+  } finally { await plugin.dispose(); }
+});
+
 test('from the price catalog to the page: what a call elsewhere would have cost here, with nothing but the catalog asked', async () => {
   const item = { ...structuredClone(CATALOG[0]), id: 'cat-opus', model_id: 'claude-opus-5.5', name: 'claude-opus-5.5', pricing: { ...CATALOG[0].pricing, input_per_1m: '2', output_per_1m: '10', cache_read_per_1m: '0.2' }, promotion: { original_input_per_1m: '4', original_output_per_1m: '20', original_cache_read_per_1m: '0.4' } };
   const mock = await startMockGateway({ catalog: [...CATALOG, item] });
@@ -245,4 +267,24 @@ test('from the price catalog to the page: what a call elsewhere would have cost 
     assert.ok(mock.seen.every((s) => s.catalog && !s.authorization), JSON.stringify(mock.seen.map((s) => s.route)));
     assert.doesNotMatch(JSON.stringify(mock.seen), /unknown-model|anthropic/);
   } finally { await plugin.dispose(); mock.close(); }
+});
+
+test('an answer someone waits for comes even when nothing else keeps the process up; reading ahead does not keep it up', () => {
+  const root = path.join(top, 'alone');
+  const host = storage(root);
+  const file = host.put(logs(1)[0].log);
+  // In a process of its own: here the test runner's handles would hide it.
+  const script = path.join(top, 'alone.mjs');
+  fs.writeFileSync(script, `
+import { Reader } from ${JSON.stringify(new URL('../lib/insight-store.js', import.meta.url).href)};
+const reader = new Reader();
+const job = { id: 's-0', file: ${JSON.stringify(file)}, kept: ${JSON.stringify(path.join(top, 'alone-kept.json'))}, readings: [], own: [], lists: process.argv[2] === 'hold' };
+let said = 'ended first';
+process.on('exit', () => { process.exitCode = 0; console.log(said); });
+await reader.run(job, { hold: job.lists });
+said = 'answered';
+`);
+  const run = (how) => execFileSync(process.execPath, [script, how], { encoding: 'utf8', timeout: 20_000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  assert.equal(run('hold'), 'answered');
+  assert.equal(run('ahead'), 'ended first');
 });
