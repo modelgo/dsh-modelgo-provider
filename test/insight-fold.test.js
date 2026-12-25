@@ -2,7 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { looksLikeProgram, programOf } from '../lib/insight-program.js';
-import { Fold, TIME_PARTS, brief, spread } from '../lib/insight-fold.js';
+import { DETAIL_MAX, Fold, TIME_PARTS, brief, spread } from '../lib/insight-fold.js';
+import { TEXT_MAX, TextReader } from '../lib/insight-text.js';
 import { dayOf } from '../lib/usage.js';
 import { Log, random, randomLog } from './support/session-log.js';
 
@@ -286,4 +287,42 @@ test('a session is at work while a turn is open', () => {
   assert.equal(brief(fold(log)).busy, true);
   log.end();
   assert.equal(brief(fold(log)).busy, false);
+});
+
+test('a clock set back in the middle of a reply: no time is below nothing', () => {
+  const log = new Log('back', { at: T0 });
+  log.begin('go').add('step/start', { turn: 1, step: 1 });
+  log.add('assistant/message', { turn: 1, step: 1, message: { role: 'assistant', id: 'a', source: { kind: 'model', provider: 'x', model: 'y' }, content: [] }, stream: [], usage: { inputTokens: 1, outputTokens: 1 } }, { after: -60_000, surfaceOp: 'append' });
+  log.add('step/end', { turn: 1, step: 1 });
+  log.end();
+  const f = fold(log, { detail: true });
+  assert.deepEqual(f.lists().steps.map((step) => step.ms), [0]);
+  assert.ok(Object.values(f.s.days).every((day) => Object.values(day.time).every((ms) => ms >= 0)), JSON.stringify(f.s.days));
+});
+
+test('a command cut short says how much of it is left out', () => {
+  const log = new Log('long', { at: T0 });
+  log.begin().reply({ tools: [['bash', { command: `${'x'.repeat(DETAIL_MAX.text)}; rm -rf TAIL` }], ['bash', { command: 'ls' }], ['bash', { command: ['ls'] }]] }).end();
+  const [long, short, odd] = fold(log, { detail: true }).lists().commands.sort((a, b) => (b.cmd?.length ?? 0) - (a.cmd?.length ?? 0));
+  assert.deepEqual([long.cmd.length, long.cmdMore, short.cmd, short.cmdMore, odd.cmdMore], [DETAIL_MAX.text, '; rm -rf TAIL'.length, 'ls', undefined, undefined]);
+});
+
+test('text: a message of any made-up kind opens; one answer holds so much, and says what it left out', () => {
+  for (const kind of ['constructor', '__proto__', 'toString', 5, null, {}]) {
+    const log = new Log('odd', { at: T0 });
+    log.begin('WORDS', { kind }).reply().end();
+    assert.doesNotThrow(() => structuredClone(fold(log, { detail: true }).lists()), String(kind));
+  }
+  const want = Array.from({ length: 20 }, (_, seq) => seq);
+  const reader = new TextReader({ seqs: want });
+  for (const seq of want) reader.take({ type: 'user/message', seq, data: { content: Array.from({ length: 60 }, () => ({ type: 'text', text: 'x'.repeat(150_000) })) } });
+  const { texts, over, more } = reader.answer(false);
+  const blocks = Object.values(texts).flatMap((one) => one.blocks);
+  assert.deepEqual([blocks.reduce((n, b) => n + b.text.length, 0), over, more], [TEXT_MAX.answer, true, false]);
+  assert.ok(blocks.every((b) => b.text.length + b.more === 150_000));
+  const one = new TextReader({ seqs: [1, 2] });
+  one.take({ type: 'user/message', seq: 1, data: { content: 'x'.repeat(150_000) } });
+  assert.deepEqual([one.answer(true).more, one.answer(true).over], [true, undefined]);
+  one.take({ type: 'user/message', seq: 2, data: { content: 'y' } });
+  assert.equal(one.answer(true).more, false);
 });

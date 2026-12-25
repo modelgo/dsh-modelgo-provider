@@ -214,19 +214,19 @@ window.__ModuleLoader__.load({
         actual: '实际', output: '输出', cache: '缓存', took: '耗时', firstOut: '首字', input: '输入', reply: '回复', kinds: { user: '用户', text: '正文', reasoning: '思考', call: '调用工具', schema: '参数格式' },
         browser: '上下文浏览器', request: '哪一次请求', current: '当前', nextRequest: '当前 · 下一次请求', compare: '和谁比', vsStep: '比前步', vsTurn: '比前轮', map: '面积图', sized: (n) => `估算合计 ≈ ${n}`, items: (n) => `${n.toLocaleString()} 项`, itemsCut: (n) => `中间有 ${n} 项太早，没有列出。`, others: (n) => `其余 ${n} 项`, noChange: '没有增减。', new1: '新增', gone1: '已移除',
         prefix: '前缀', suffix: '后缀', sections: (n) => `由 ${n} 段拼成，每段占整个系统提示词的比例：`,
-        textNone: '没有文字内容。', textCut: (n) => `后面还有 ${n} 个字没有显示`,
+        textNone: '没有文字内容。', textCut: (n) => `后面还有 ${n} 个字没有显示`, textUnread: '日志太大，没读完，没找到这段内容。', textOver: '内容太多，这次只取了一部分。', lastUnread: '日志太大，没读完',
         events: '上下文事件', noEvents: '没有事件。', eventNames: { inject: '上下文注入', skill: '载入技能', compaction: '压缩上下文', prune: '剪枝', plan: '计划模式', 'goal-create': '创建目标', 'goal-complete': '完成目标', todo: '更新待办', agent: '创建子 Agent', task: '团队任务', message: '团队消息', model: '切换模型', ask: '向你提问' }, eventShort: { inject: '注入', compaction: '压缩', prune: '剪枝', model: '切换模型' },
         compacted: (n) => `摘要替换 ${n} 条消息`, planOn: '进入', planOff: '退出', todoDone: (a, b) => `完成 ${a} / ${b}`, taskNames: { pending: '待处理', in_progress: '进行中', completed: '已完成', deleted: '已删除' },
         files: '文件活动', filesN: (n) => `${n} 个文件`, noFiles: '没有读写文件。', read: '读取', write: '写入', searched: '搜索', image: '图片', findPath: '按路径过滤', fileSorts: { count: '按次数', lines: '按行数', last: '按最新', path: '按路径', name: '按文件名' }, agent: 'Agent', allAgents: '全部 Agent',
         summary: '摘要', runsN: '运行记录', ranFor: '合计耗时', notable: '值得注意', slowest: '最慢', mostFailed: '失败最多', programs: '程序', newest: '最新', findCommand: '过滤命令', slow: '慢', background: '后台', command: '命令', outputOf: '输出', exit: (n) => `退出码 ${n}`, ok: '成功', failed: '失败', commandNote: '命令和输出从会话日志里现读现显示，不保存。10 秒以上算慢。',
         teamNote: '在同一条时间线上看各个 Agent 的通讯、活跃时段和委派。', agentsN: 'Agent', agentN: (n) => `子 Agent ${n}`, running: '运行中', work: '工作项', messages: '消息', lead: '主控', mate: '队友', sub: '子 Agent', outside: '其他会话', currentOne: '当前',
-        agentsCut: (n) => `Agent 太多，还有 ${n} 个没有列出。`, unread: (n) => `${n} 个 Agent 的日志没读到，只有合计数。`, agentsAndSteps: (a, b) => `${a} 个 Agent · ${b} 步`,
-        teamTime: '编队时间线', teamTimeNote: '每段时间里各 Agent 的上下文新增了多少；没有人在工作的时间已去掉。旗标是委派和回报。', worked: (d) => `活跃 ${d}`, mineGrew: '当前 Agent 新增', othersGrew: '其他 Agent 新增', peak: (n) => `峰值 ${n}`, startedOne: (name) => `委派 ${name}`, reported: (name) => `${name} 回报`,
+        agentsCut: (n) => `Agent 太多，还有 ${n} 个没有列出。`, unread: (n) => `${n} 个 Agent 的日志没读到，只有合计数。`, agentsPartial: (n) => `${n} 个 Agent 的日志太大，没读完，内容不完整。`, agentsSkipped: (n) => `内容太多，这次没有全部读取：还有 ${n} 个 Agent 只列出合计数。`, agentsAndSteps: (a, b) => `${a} 个 Agent · ${b} 步`,
+        teamTime: '编队时间线', teamTimeNote: '每段时间里各 Agent 的上下文新增了多少；没有人在工作的时间已去掉。旗标是委派和回报。', worked: (d) => `活跃 ${d}`, mineGrew: '当前 Agent 新增', othersGrew: '其他 Agent 新增', peak: (n) => `峰值 ${n}`, growKeys: '左右方向键选时间段，Esc 取消', startedOne: (name) => `委派 ${name}`, reported: (name) => `${name} 回报`,
         teamTokens: '总 Token 用量', total: '累计', minuteAt: (x) => `${x} 新增`, minuteNote: '这一段时间里各 Agent 的上下文新增。',
-        graph: 'Agent 网络', graphNote: '指向节点看它的上下级，点开看它的上下文', stepsN: (n) => `${n} 步`,
+        graph: 'Agent 网络', graphNote: '指向节点看它的上下级，点开看它的上下文', stoppedOne: '已停', graphAbove: (n) => `变淡的 ${n} 个 Agent 没在运行，留着是为了看清是谁启动了谁。`, stepsN: (n) => `${n} 步`,
         lanes: '跨 Agent 协作', lanesNote: (a, b) => `${a} 条记录 · ${b} 条泳道`, earliest: '最早', findAgent: '搜索 Agent', noTalks: '各 Agent 之间没有消息。', talks: { delegation: '委派', relay: '消息', mailbox: '邮箱', settled: '回报' }, talkKinds: { message: '消息', settled: '回报', delegation: '委派' },
         tasksTitle: '协作任务', workN: (a, b) => `${a} / ${b} 个工作项`, findTask: '搜索工作项', noTasks: '没有协作任务。', sharedTask: '团队任务', idle: '空闲', waitsFor: (n) => `要等另外 ${n} 个任务完成`,
-        inspector: '事件检查', shownOf: (a, b) => `显示 ${a} / ${b}`, findTalk: '搜索事件', openAgent: '看它的上下文', sender: '发送方', receiver: '接收方', inLog: (name, seq) => `记录在 ${name} 的会话日志，序号 ${seq}`, settledNote: '子 Agent 结束时由 DSH 生成的记录，不是它直接发的消息。', teamFiles: '编队文件活动',
+        inspector: '事件检查', shownOf: (a, b) => `显示 ${a} / ${b}`, showMore: (n, left) => `再显示 ${n} 条（还有 ${left} 条）`, findTalk: '搜索事件', openAgent: '看它的上下文', sender: '发送方', receiver: '接收方', inLog: (name, seq) => `记录在 ${name} 的会话日志，序号 ${seq}`, settledNote: '子 Agent 结束时由 DSH 生成的记录，不是它直接发的消息。', teamFiles: '编队文件活动',
         sizeNote: '带 ≈ 的 Token 按内容大小估算（约 4 个字符算 1 个）；其他是服务商报告的用量。对话、命令和提示词的原文都是现读现显示，不保存。', partial: '日志很大，这次只读了一部分，下面的列表不完整。',
         privacy: '只在本机读取 DSH 的会话日志，不上传。保存的只有数量、时间，以及模型、工具、技能、命令程序的名字和项目文件夹路径；对话、命令和提示词的原文在打开时现读现显示，不保存。',
         clear: '清空洞察统计', clearSure: '确认清空', cancel: '取消', cleared: '已清空。会话日志没有动，下次打开这一页会重新统计。', clearFailed: (code) => `没能清空（${code}），稍后再试。`,
@@ -864,19 +864,19 @@ window.__ModuleLoader__.load({
         actual: 'Actual', output: 'Output', cache: 'Cached', took: 'Took', firstOut: 'First output', input: 'Input', reply: 'Reply', kinds: { user: 'User', text: 'Text', reasoning: 'Thinking', call: 'Tool call', schema: 'Parameters' },
         browser: 'Context browser', request: 'Request', current: 'Current', nextRequest: 'Current · next request', compare: 'Compare with', vsStep: 'vs step', vsTurn: 'vs turn', map: 'Block map', sized: (n) => `Estimated ≈ ${n}`, items: (n) => `${n.toLocaleString()} ${n === 1 ? 'item' : 'items'}`, itemsCut: (n) => `${n} older items are not listed.`, others: (n) => `${n} others`, noChange: 'No change.', new1: 'new', gone1: 'removed',
         prefix: 'Prefix', suffix: 'Suffix', sections: (n) => `Put together from ${n} ${n === 1 ? 'section' : 'sections'}. The share of the whole system prompt each takes:`,
-        textNone: 'No text.', textCut: (n) => `${n} more characters not shown`,
+        textNone: 'No text.', textCut: (n) => `${n} more characters not shown`, textUnread: 'The log is too large: the reading stopped before this was found.', textOver: 'Too much text: only part of it was fetched.', lastUnread: 'log too large, not read to its end',
         events: 'Context events', noEvents: 'No events.', eventNames: { inject: 'Context injected', skill: 'Skill loaded', compaction: 'Context compacted', prune: 'Pruned', plan: 'Plan mode', 'goal-create': 'Goal set', 'goal-complete': 'Goal reached', todo: 'To-dos updated', agent: 'Subagent started', task: 'Team task', message: 'Team message', model: 'Model switched', ask: 'Asked you' }, eventShort: { inject: 'Injected', compaction: 'Compacted', prune: 'Pruned', model: 'Model' },
         compacted: (n) => `a summary replaced ${n} messages`, planOn: 'on', planOff: 'off', todoDone: (a, b) => `${a} of ${b} done`, taskNames: { pending: 'Pending', in_progress: 'In progress', completed: 'Done', deleted: 'Deleted' },
         files: 'File activity', filesN: (n) => `${n} ${n === 1 ? 'file' : 'files'}`, noFiles: 'No files read or written.', read: 'Read', write: 'Written', searched: 'Searched', image: 'Images', findPath: 'Filter by path', fileSorts: { count: 'Count', lines: 'Lines', last: 'Latest', path: 'Path', name: 'Name' }, agent: 'Agent', allAgents: 'All agents',
         summary: 'Summary', runsN: 'Runs', ranFor: 'Total time', notable: 'Worth a look', slowest: 'Slowest', mostFailed: 'Most failed', programs: 'Programs', newest: 'Latest', findCommand: 'Filter commands', slow: 'Slow', background: 'Background', command: 'Command', outputOf: 'Output', exit: (n) => `exit code ${n}`, ok: 'Done', failed: 'Failed', commandNote: 'Commands and their output are read from the session log as you look at them and are not kept. Slow is 10 seconds or more.',
         teamNote: 'What the agents told and gave each other, and when each was at work, on one timeline.', agentsN: 'Agents', agentN: (n) => `Subagent ${n}`, running: 'Running', work: 'Work items', messages: 'Messages', lead: 'Lead', mate: 'Teammate', sub: 'Subagent', outside: 'Another session', currentOne: 'current',
-        agentsCut: (n) => `Too many agents: ${n} more are not listed.`, unread: (n) => `The ${n === 1 ? 'log of 1 agent' : `logs of ${n} agents`} could not be read; only totals are shown.`, agentsAndSteps: (a, b) => `${a} ${a === 1 ? 'agent' : 'agents'} · ${b} steps`,
-        teamTime: 'Fleet timeline', teamTimeNote: 'How much each agent\'s context grew in each stretch of time. Time when no agent worked is left out. The flags are hand-overs and reports.', worked: (d) => `Active ${d}`, mineGrew: 'This agent grew', othersGrew: 'Other agents grew', peak: (n) => `peak ${n}`, startedOne: (name) => `Started ${name}`, reported: (name) => `${name} reported`,
+        agentsCut: (n) => `Too many agents: ${n} more are not listed.`, unread: (n) => `The ${n === 1 ? 'log of 1 agent' : `logs of ${n} agents`} could not be read; only totals are shown.`, agentsPartial: (n) => `The ${n === 1 ? 'log of 1 agent is' : `logs of ${n} agents are`} too large and not read to the end, so what is shown of ${n === 1 ? 'it' : 'them'} is incomplete.`, agentsSkipped: (n) => `Too much to read at once: ${n} more ${n === 1 ? 'agent is' : 'agents are'} listed with totals only.`, agentsAndSteps: (a, b) => `${a} ${a === 1 ? 'agent' : 'agents'} · ${b} steps`,
+        teamTime: 'Fleet timeline', teamTimeNote: 'How much each agent\'s context grew in each stretch of time. Time when no agent worked is left out. The flags are hand-overs and reports.', worked: (d) => `Active ${d}`, mineGrew: 'This agent grew', othersGrew: 'Other agents grew', peak: (n) => `peak ${n}`, growKeys: 'Left and right arrows choose a stretch of time, Esc none', startedOne: (name) => `Started ${name}`, reported: (name) => `${name} reported`,
         teamTokens: 'Total tokens', total: 'so far', minuteAt: (x) => `added at ${x}`, minuteNote: 'What each agent\'s context grew by in this stretch.',
-        graph: 'Agent network', graphNote: 'Point at an agent for its neighbours; choose it to see its context', stepsN: (n) => `${n} ${n === 1 ? 'step' : 'steps'}`,
+        graph: 'Agent network', graphNote: 'Point at an agent for its neighbours; choose it to see its context', stoppedOne: 'stopped', graphAbove: (n) => `${n === 1 ? '1 faded agent is' : `${n} faded agents are`} not running, and shown only to tell who started whom.`, stepsN: (n) => `${n} ${n === 1 ? 'step' : 'steps'}`,
         lanes: 'Between agents', lanesNote: (a, b) => `${a} ${a === 1 ? 'record' : 'records'} · ${b} ${b === 1 ? 'lane' : 'lanes'}`, earliest: 'Earliest', findAgent: 'Search agents', noTalks: 'The agents told each other nothing.', talks: { delegation: 'Hand-over', relay: 'Message', mailbox: 'Mailbox', settled: 'Report' }, talkKinds: { message: 'Messages', settled: 'Reports', delegation: 'Hand-overs' },
         tasksTitle: 'Shared tasks', workN: (a, b) => `${a} of ${b} work items`, findTask: 'Search work items', noTasks: 'No shared tasks.', sharedTask: 'Team task', idle: 'Idle', waitsFor: (n) => `Waits for ${n} other ${n === 1 ? 'task' : 'tasks'}`,
-        inspector: 'Event inspector', shownOf: (a, b) => `${a} of ${b} shown`, findTalk: 'Search events', openAgent: 'See its context', sender: 'From', receiver: 'To', inLog: (name, seq) => `in the log of ${name}, no. ${seq}`, settledNote: 'Written by DSH when the subagent finished, not a message it sent itself.', teamFiles: 'Fleet file activity',
+        inspector: 'Event inspector', shownOf: (a, b) => `${a} of ${b} shown`, showMore: (n, left) => `Show ${n} more (${left} left)`, findTalk: 'Search events', openAgent: 'See its context', sender: 'From', receiver: 'To', inLog: (name, seq) => `in the log of ${name}, no. ${seq}`, settledNote: 'Written by DSH when the subagent finished, not a message it sent itself.', teamFiles: 'Fleet file activity',
         sizeNote: 'Token counts with ≈ are estimated from size (about 4 characters each); the others are what the provider reported. Conversation, command and prompt text is read as you look at it and is not kept.', partial: 'This log is very large and only part of it was read, so the lists below are incomplete.',
         privacy: 'DSH\'s session logs are read on this computer only; nothing is uploaded. What is kept: counts, times, the names of models, tools, skills and command programs, and project folder paths. The text of conversations, commands and prompts is read when you open it, shown, and not kept.',
         clear: 'Clear Insight figures', clearSure: 'Clear them', cancel: 'Cancel', cleared: 'Cleared. The session logs were not touched; opening this tab again works the figures out anew.', clearFailed: (code) => `Could not clear them (${code}). Try again later.`,
@@ -2747,7 +2747,8 @@ window.__ModuleLoader__.load({
       .mgo-in-longer>.mgo-btn{align-self:flex-start;margin-left:-8px}
       .mgo-in-seg{display:inline-flex;flex-wrap:wrap;gap:2px;padding:2px;border-radius:9px;background:var(--mgo-soft)}
       .mgo-page .mgo-in-seg button,.mgo-card .mgo-in-seg button{padding:3px 9px;border:0;border-radius:7px;background:none;color:var(--mgo-ink2);font:inherit;font-size:12px;line-height:18px;white-space:nowrap;cursor:pointer}
-      .mgo-in-seg button:hover{color:var(--mgo-ink)}
+      .mgo-in-seg button:hover:not(:disabled){color:var(--mgo-ink)}
+      .mgo-page .mgo-in-seg button:disabled,.mgo-card .mgo-in-seg button:disabled{color:var(--mgo-ink3);cursor:default}
       .mgo-page .mgo-in-seg button[aria-pressed=true],.mgo-card .mgo-in-seg button[aria-pressed=true]{background:var(--mgo-blue);color:#fff;font-weight:600}
       .mgo-in-n{opacity:.75;font-variant-numeric:tabular-nums}
       .mgo-in-controls,.mgo-in-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
@@ -2942,6 +2943,7 @@ window.__ModuleLoader__.load({
       .mgo-in-agent .mgo-tag{padding:0 5px;font-size:10px;line-height:15px}
       .mgo-in-agent .mgo-note{font-size:11px}
       .mgo-in-face{display:grid;flex:none;place-items:center;width:24px;height:24px;border:1px solid var(--c);border-radius:7px;background:color-mix(in srgb,var(--c) 14%,var(--mgo-card));color:var(--c);font-size:9px;font-weight:700;white-space:nowrap}
+      body[data-ds-dark-theme] .mgo-in-face{color:color-mix(in srgb,var(--c) 45%,#fff)}
       .mgo-in-face.small{width:19px;height:19px;border-radius:6px;font-size:8px}
       .mgo-in-lanes{display:flex;max-height:340px;overflow:auto;border-top:1px solid var(--mgo-hair)}
       .mgo-in-lanenames{position:sticky;left:0;z-index:2;flex:none;width:158px;border-right:1px solid var(--mgo-line);background:var(--mgo-card)}
@@ -2949,7 +2951,7 @@ window.__ModuleLoader__.load({
       .mgo-in-lanenames .mgo-grow{display:flex;flex-direction:column;min-width:0;line-height:15px}
       .mgo-in-lanenames small{font-size:10px;color:var(--mgo-ink2)}
       .mgo-in-lanes .lane{stroke:var(--mgo-line);fill:none}.mgo-in-lanes .dim{opacity:.3}
-      .mgo-page .mgo-in-talk,.mgo-card .mgo-in-talk{position:absolute;display:grid;place-items:center;width:18px;height:18px;padding:0;border:2px solid var(--mgo-card);border-radius:5px;background:var(--c);box-shadow:0 0 0 1px var(--c);color:#fff;font:700 12px/1 sans-serif;cursor:pointer}
+      .mgo-page .mgo-in-talk,.mgo-card .mgo-in-talk{position:absolute;display:grid;place-items:center;width:18px;height:18px;padding:0;border:2px solid var(--mgo-card);border-radius:5px;background:color-mix(in srgb,var(--c) 80%,#000);box-shadow:0 0 0 1px var(--c);color:#fff;font:700 12px/1 sans-serif;cursor:pointer}
       .mgo-in-talk[aria-pressed=true]{box-shadow:0 0 0 3px var(--c)!important}
       .mgo-insight .mgo-in-talks{display:flex;flex-direction:column;gap:6px;max-height:440px;overflow-y:auto}
       .mgo-page .mgo-in-talks button,.mgo-card .mgo-in-talks button{box-sizing:border-box;display:flex;flex-direction:column;gap:3px;width:100%;padding:7px 9px;border:1px solid var(--mgo-line);border-radius:9px;background:var(--mgo-card);color:var(--mgo-ink);font:inherit;font-size:12px;text-align:left;cursor:pointer}
@@ -3263,17 +3265,22 @@ window.__ModuleLoader__.load({
     /** @param keep - on a failed read, keep the value last read (with the error beside it) instead of dropping it. */
     // `at`: its place among all finished reads; `of`: the version the last finished read was for; `failed`: it failed, still said while the next one runs.
     let reads = 0;
+    const stopper = () => (typeof globalThis.AbortController === 'function' ? new globalThis.AbortController() : undefined);
     function useLoad(call, name, version, payloadOf, keep = false) {
       const [state, setState] = useState({ busy: true });
       const turn = useRef(0);
       // Reads asked for, and the latest of them that has answered: one asked earlier that answers after it is older news.
       const order = useRef({ asked: 0, answered: 0 }).current;
+      // Reading a session's log takes the Host work: it is told when nobody waits for the answer any more.
+      const stop = useRef(undefined);
       const load = () => {
         const mine = turn.current += 1;
         const nth = order.asked += 1;
+        stop.current?.abort();
+        stop.current = /^insight/.test(name) ? stopper() : undefined;
         setState((was) => ({ ...was, busy: true, error: undefined }));
         // `payloadOf`, when given, says what this one read asks for (the price list's "read again").
-        return call(name, payloadOf?.() ?? {}).then(
+        return call(name, payloadOf?.() ?? {}, stop.current?.signal).then(
           (value) => {
             if (mine !== turn.current) return;
             if (nth < order.answered) { setState((was) => ({ ...was, busy: false })); return; }
@@ -3283,7 +3290,7 @@ window.__ModuleLoader__.load({
           (error) => { if (mine === turn.current) setState((was) => ({ busy: false, error, failed: true, of: version, at: reads += 1, ...(keep && was.value !== undefined ? { value: was.value } : {}) })); },
         );
       };
-      useEffect(() => { if (call) void load(); return () => { turn.current += 1; }; }, [version, Boolean(call)]);
+      useEffect(() => { if (call) void load(); return () => { turn.current += 1; stop.current?.abort(); }; }, [version, Boolean(call)]);
       /** Reads again behind what is on screen; a failed read, or one `keep` objects to, changes nothing. */
       const refresh = (keep) => {
         const mine = turn.current;
@@ -5575,7 +5582,7 @@ window.__ModuleLoader__.load({
         h('div', { className: 'mgo-stat-title mgo-grow' }, h('h3', { className: 'mgo-box-title' }, title), tip ? h(InfoTip, { label: title, id: `mgo-in-tip-${key}` }, tip) : null, note ? h('span', { className: 'mgo-note' }, note) : null), extra), ...body);
     /** A few choices beside each other, one of them on. `options`: `[key, name, count?]`. */
     const segment = (label, options, value, onPick) => h('div', { className: 'mgo-in-seg', role: 'group', 'aria-label': label },
-      options.map(([key, name, count]) => h('button', { key, type: 'button', 'data-pick': key, 'aria-pressed': value === key, onClick: () => onPick(key) }, name, count === undefined ? null : h('span', { className: 'mgo-in-n' }, ` ${count.toLocaleString()}`))));
+      options.map(([key, name, count, disabled]) => h('button', { key, type: 'button', 'data-pick': key, 'aria-pressed': value === key, disabled: disabled === true, onClick: () => onPick(key) }, name, count === undefined ? null : h('span', { className: 'mgo-in-n' }, ` ${count.toLocaleString()}`))));
     const searchBox = (label, value, onChange) => h('input', { type: 'search', className: 'mgo-input mgo-in-search', placeholder: label, 'aria-label': label, value, onChange: (event) => onChange(event.target.value) });
     const dot = (color) => h('i', { className: 'mgo-in-dot', style: { backgroundColor: color }, 'aria-hidden': true });
 
@@ -5596,29 +5603,33 @@ window.__ModuleLoader__.load({
       const [, setTick] = useState(0);
       const key = want?.seqs?.length ? JSON.stringify([id, want.seqs, want.tool]) : undefined;
       useEffect(() => {
-        if (!key || !call || (had.has(key) && !had.get(key).error)) return undefined;
+        if (!key || !call || (had.has(key) && !had.get(key).error && !had.get(key).more && had.get(key).texts)) return undefined;
+        const stop = stopper();
         let gone = false;
         had.set(key, { busy: true });
-        const put = (value) => { had.set(key, value); if (had.size > 60) had.delete(had.keys().next().value); if (!gone) setTick((n) => n + 1); };
-        call('insightText', { sessionId: id, ...want }).then((value) => put({ texts: value?.texts ?? {} }), (error) => put({ error }));
-        return () => { gone = true; if (had.get(key)?.busy) had.delete(key); };
+        const put = (value) => { if (gone) return; had.set(key, value); if (had.size > 60) had.delete(had.keys().next().value); setTick((n) => n + 1); };
+        call('insightText', { sessionId: id, ...want }, stop?.signal).then((value) => put(value?.found === false ? { gone: value } : { texts: value?.texts ?? {}, more: value?.more, over: value?.over }), (error) => put({ error }));
+        return () => { gone = true; stop?.abort(); if (had.get(key)?.busy) had.delete(key); };
       }, [key, Boolean(call)]);
       return key ? had.get(key) ?? { busy: true } : {};
     }
+    /** Why a session, its team or its text is not there. */
+    const goneText = (s, value) => (value.cleared ? s.cleared : value.enabled === false ? s.sessionOff : s.gone);
     const blockText = (block) => (block.type === 'call' ? `${block.name ?? ''} ${block.text}`.trim() : block.text);
     /** What one message says, read now. `index`: only this block of it (a section of the system prompt). */
     function MessageText({ t, call, id, seq, tool, index }) {
       const s = t.insight;
       const got = useTexts(call, id, { seqs: [seq], ...(tool === undefined ? {} : { tool }) });
       if (got.error) return h('p', { className: 'mgo-msg bad', role: 'alert' }, t.loadFailed(describe(t, got.error)));
+      if (got.gone) return h('p', { className: 'mgo-note', role: 'status' }, goneText(s, got.gone));
       if (!got.texts) return h('p', { className: 'mgo-note', role: 'status' }, t.loading);
       const entry = got.texts[seq];
       const blocks = (entry?.blocks ?? []).filter((_, i) => index === undefined || i === index);
-      if (!blocks.some((block) => block.text || block.type === 'call')) return h('p', { className: 'mgo-note' }, s.textNone);
+      if (!blocks.some((block) => block.text || block.more || block.type === 'call')) return h('p', { className: 'mgo-note' }, !entry && got.more ? s.textUnread : s.textNone);
       return h('div', { className: 'mgo-in-text' }, blocks.map((block, i) => h('div', { key: i },
         block.type === 'text' ? null : h('span', { className: 'mgo-tag plain' }, block.type === 'call' ? `${s.kinds.call} · ${block.name ?? ''}` : s.kinds[block.type] ?? block.type),
         block.text ? h('pre', { tabIndex: 0 }, block.text) : null, block.more ? h('p', { className: 'mgo-note' }, s.textCut(block.more.toLocaleString())) : null)),
-        entry.left ? h('p', { className: 'mgo-note' }, s.cut(entry.left)) : null);
+        entry.left ? h('p', { className: 'mgo-note' }, s.cut(entry.left)) : null, got.over ? h('p', { className: 'mgo-note' }, s.textOver) : null);
     }
     /** A row that opens to show more. `head`: what is always seen. */
     function Unfold({ head, body, className, open: at, onOpen }) {
@@ -5829,11 +5840,19 @@ window.__ModuleLoader__.load({
       useEffect(() => {
         if (!key || !call) return undefined;
         let gone = false;
-        call('insightText', { last: true, sessionIds: missing.map((row) => row.id) }).then((value) => value?.said ?? {}, () => ({})).then((said) => {
-          for (const row of missing) had.set(row.id, { at: row.last, text: said[row.id]?.last, title: said[row.id]?.title });
-          if (!gone) setTick((n) => n + 1);
-        });
-        return () => { gone = true; };
+        const stop = stopper();
+        call('insightText', { last: true, sessionIds: missing.map((row) => row.id) }, stop?.signal).then((value) => {
+          // Cleared or turned off meanwhile: nothing was learnt about these sessions.
+          if (gone || !value?.said) return;
+          for (const row of missing) {
+            const said = value.said[row.id];
+            // The time ran out before this one: it is asked for again, with the others done.
+            if (!said && value.more) continue;
+            had.set(row.id, { at: row.last, text: said?.last, title: said?.title, more: said?.more });
+          }
+          setTick((n) => n + 1);
+        }, () => {});
+        return () => { gone = true; stop?.abort(); };
       }, [key, Boolean(call)]);
       return (id) => had.get(id);
     }
@@ -5872,7 +5891,7 @@ window.__ModuleLoader__.load({
           h('span', { className: 'mgo-in-tags' }, h('span', { className: 'mgo-tag plain mgo-ellipsis', title: row.cwd }, row.folder), row.agents ? h('span', { className: 'mgo-tag plain' }, s.agents(row.agents)) : null),
           h('span', { className: 'mgo-in-cardbody' }, h(Donut, { size: 72, segments: cats, top: row.lastInput ? shortTokens(row.lastInput) : '—', sub: row.lastInput && row.contextWindow ? fraction(row.lastInput / row.contextWindow) : undefined }),
             h('span', { className: 'mgo-in-factlist' }, fact(s.turns, s.turnsSteps(row.turns, row.steps)), fact(s.tokensAll, shortTokens(row.tokens)), fact(s.costAll, costLines(row.cost)), gain.length ? h('span', { key: 'gain', className: 'mgo-in-fact' }, h('span', null, s.onModelgo), h('b', null, gain)) : null)),
-          h('span', { className: 'mgo-in-said' }, h('span', null, s.lastSaid), h('span', { className: 'mgo-ellipsis', title: said?.text }, said ? said.text ?? '—' : '…'))));
+          h('span', { className: 'mgo-in-said' }, h('span', null, s.lastSaid), h('span', { className: 'mgo-ellipsis', title: said?.text }, said ? said.text ?? (said.more ? s.lastUnread : '—') : '…'))));
       };
       const named = filter && { project: s.filteredProject }[filter.kind];
       return h('section', { key: 'sessions', className: 'mgo-in-sessions', 'data-insight': 'sessions' },
@@ -5931,10 +5950,12 @@ window.__ModuleLoader__.load({
       const row = rows[k];
       const made = rows.map((one) => catSums(NOW_CATS, one.parts));
       const change = rows.map((_, i) => made[i].map((cat, c) => ({ ...cat, value: cat.value - (made[i - 1]?.[c].value ?? 0) })));
-      const bars = mode === 'full' ? made : change;
+      // Shares of a whole are of what there is: a change has no whole, and what went away no share.
+      const dna = view === 'dna';
+      const full = dna || mode === 'full';
+      const bars = full ? made : change;
       const ups = bars.map((bar) => bar.reduce((n, cat) => n + Math.max(0, cat.value), 0));
       const downs = bars.map((bar) => bar.reduce((n, cat) => n + Math.max(0, -cat.value), 0));
-      const dna = view === 'dna';
       const top = niceTop(Math.max(...ups));
       const low = Math.max(...downs);
       const H = 130;
@@ -5946,7 +5967,7 @@ window.__ModuleLoader__.load({
       const values = read ? rows.map(read) : [];
       const high = metric === 'hit' ? 1 : Math.max(0, ...values.filter((v) => v !== undefined)) || 1;
       const runs = [];
-      values.forEach((v, i) => { if (v === undefined) return; const point = `${(i + 0.5) * slot},${H - (H - 4) * (v / high)}`; if (i && values[i - 1] !== undefined) runs.at(-1).push(point); else runs.push([point]); });
+      values.forEach((v, i) => { if (v === undefined) return; const point = `${(i + 0.5) * slot},${H - (H - 4) * Math.min(1, Math.max(0, v / high))}`; if (i && values[i - 1] !== undefined) runs.at(-1).push(point); else runs.push([point]); });
       const stepName = (one) => (per === 'turn' ? s.turnAt(one.turn) : s.stepAt(one.turn, one.step));
       // What happened before each call, and the two calls worth a look.
       const marks = new Map();
@@ -5965,7 +5986,7 @@ window.__ModuleLoader__.load({
         event.preventDefault();
         onPick(rows[Math.max(0, Math.min(rows.length - 1, next))].seq);
       };
-      const say = (i) => `${stepName(rows[i])} · ${mode === 'full' ? shortTokens(inputOf(rows[i])) : signed(ups[i] - downs[i])}${read ? ` · ${s.metrics[metric]} ${metricText(t, metric, values[i])}` : ''}${marks.has(i) ? ` · ${[...new Set(marks.get(i).map((m) => m.text))].join(' · ')}` : ''}`;
+      const say = (i) => `${stepName(rows[i])} · ${full ? shortTokens(inputOf(rows[i])) : signed(ups[i] - downs[i])}${read ? ` · ${s.metrics[metric]} ${metricText(t, metric, values[i])}` : ''}${marks.has(i) ? ` · ${[...new Set(marks.get(i).map((m) => m.text))].join(' · ')}` : ''}`;
       const bar = (one, i) => {
         let up = 0, down = 0;
         const total = ups[i] || 1;
@@ -5981,7 +6002,7 @@ window.__ModuleLoader__.load({
       return insightBox('steps', s.steps, { icon: 'timeline', className: 'mgo-in-timeline', extra: h('div', { className: 'mgo-in-controls' },
         segment(s.view, Object.entries(s.views), view, (key) => setView(view === key ? '' : key)),
         h('select', { className: 'mgo-in-select', 'aria-label': s.metric, value: metric, onChange: (event) => setMetric(event.target.value) }, [['', s.metricNone], ...Object.entries(s.metrics)].map(([key, name]) => h('option', { key, value: key }, name))),
-        segment(s.per, [['step', s.perStep], ['turn', s.perTurn]], per, setPer), segment(s.mode, [['full', s.full], ['delta', s.delta]], mode, setMode)) },
+        segment(s.per, [['step', s.perStep], ['turn', s.perTurn]], per, setPer), segment(s.mode, [['full', s.full], ['delta', s.delta, undefined, dna]], full ? 'full' : mode, setMode)) },
       data.dropped?.steps ? h('p', { className: 'mgo-note' }, s.stepsCut(data.dropped.steps)) : null,
       h('div', { className: 'mgo-in-axes' },
         h('div', { className: 'mgo-in-axis', 'aria-hidden': true }, dna ? [100, 75, 50, 25, 0].map((n) => h('span', { key: n }, `${n}%`)) : levels.map((n) => h('span', { key: n, style: low ? { position: 'absolute', right: 0, top: `${(100 * (top - n)) / (top + low)}%` } : undefined }, n < 0 ? signed(n) : shortTokens(n)))),
@@ -6012,7 +6033,7 @@ window.__ModuleLoader__.load({
       const fact = (label, value) => (value === undefined ? null : h('span', { key: label }, `${label} `, h('b', null, value)));
       const say = (label, ...body) => h('div', { key: label, className: 'mgo-in-sayline' }, h('span', null, label), h('div', { className: 'mgo-grow' }, ...body));
       const names = (list) => { const counts = new Map(); for (const one of list) counts.set(one, (counts.get(one) ?? 0) + 1); return [...counts].map(([one, n]) => h('code', { key: one }, n > 1 ? `${one} ×${n}` : one)); };
-      const text = (seq) => (got.error ? t.loadFailed(describe(t, got.error)) : got.texts ? line(seq) || null : t.loading);
+      const text = (seq) => (got.error ? t.loadFailed(describe(t, got.error)) : got.gone ? goneText(s, got.gone) : got.texts ? line(seq) || (got.more && !got.texts[seq] ? s.textUnread : null) : t.loading);
       return h('div', { className: 'mgo-in-step', 'data-step': true },
         h('div', { className: 'mgo-section-head' }, h('h4', { className: 'mgo-grow' }, name, h('span', { className: 'mgo-note' }, ` ${row.model}`)), h('span', { className: 'mgo-note' }, `${localDay(row.t)} ${secondText(row.t)}`)),
         h('div', { className: 'mgo-in-pills' }, fact(s.actual, shortTokens(inputOf(row))), fact(s.output, shortTokens(row.output)), fact(s.cache, percent(METRICS.hit(row))), fact(s.speed, speedOf(row) === undefined ? undefined : speedText(speedOf(row))), fact(s.took, spanText(t, row.ms)), row.firstMs === undefined ? null : fact(s.firstOut, duration(row.firstMs))),
@@ -6222,7 +6243,7 @@ window.__ModuleLoader__.load({
           h('div', { className: 'mgo-in-main' }, h('div', { className: 'mgo-in-tools' }, searchBox(s.findCommand, query, setQuery), segment(s.sort, [['last', s.newest], ['slow', s.slowest]], sort, setSort)),
             rows.length ? h('div', { className: 'mgo-in-rows', tabIndex: 0, role: 'group', 'aria-label': s.commands }, rows.map((c) => unfold({ key: `${c.seq} ${c.t}`, head: [
               h('span', { key: 'ok', className: c.bad ? 'mgo-in-down' : 'mgo-in-up', role: 'img', 'aria-label': c.bad ? s.failed : s.ok }, c.bad ? '✕' : '✓'), h('code', { key: 'cmd', className: 'mgo-grow mgo-ellipsis', title: line(c) }, line(c)), c.bg ? h('span', { key: 'bg', className: 'mgo-tag plain' }, s.background) : null, h('b', { key: 'ms' }, spanText(t, c.ms)), h('span', { key: 'at', className: 'mgo-note' }, placeText(t, c)), h('span', { key: 't', className: 'mgo-note', title: localDay(c.t) }, secondText(c.t))] },
-            () => h('div', { className: 'mgo-in-text' }, h('span', { className: 'mgo-tag plain' }, s.command), h('pre', { tabIndex: 0 }, c.cmd || c.program), h('span', { className: 'mgo-tag plain' }, c.exit === undefined ? s.outputOf : `${s.outputOf} · ${s.exit(c.exit)}`), h(MessageText, { t, call, id: data.id, seq: c.seq }))))) : h('p', { className: 'mgo-note' }, s.noMatchRow),
+            () => h('div', { className: 'mgo-in-text' }, h('span', { className: 'mgo-tag plain' }, s.command), h('pre', { tabIndex: 0 }, c.cmd || c.program), c.cmdMore ? h('p', { className: 'mgo-note' }, s.textCut(c.cmdMore.toLocaleString())) : null, h('span', { className: 'mgo-tag plain' }, c.exit === undefined ? s.outputOf : `${s.outputOf} · ${s.exit(c.exit)}`), h(MessageText, { t, call, id: data.id, seq: c.seq }))))) : h('p', { className: 'mgo-note' }, s.noMatchRow),
             data.dropped?.commands ? h('p', { className: 'mgo-note' }, s.cut(data.dropped.commands)) : null)) : h('p', { className: 'mgo-note' }, s.noCommands));
     }
 
@@ -6306,7 +6327,7 @@ window.__ModuleLoader__.load({
       const [only, setOnly] = useState('all');
       const data = state.value;
       if (!data) return h(Pending, { t, state });
-      if (!data.found) return h('p', { className: 'mgo-notice' }, s.gone);
+      if (!data.found) return h('p', { className: 'mgo-notice' }, goneText(s, data));
       const labels = new Map();
       for (const one of data.members) for (const row of one.talk?.started ?? []) labels.set(row.to, row);
       const members = [data.members[0], ...data.members.slice(1).sort((a, b) => (a.start ?? 0) - (b.start ?? 0))];
@@ -6323,7 +6344,11 @@ window.__ModuleLoader__.load({
       const messages = talks.filter((one) => one.kind !== 'delegation').length;
       const tile = (label, value) => h('div', { key: label, className: 'mgo-in-stat' }, h('b', null, value.toLocaleString()), h('span', null, label));
       const graph = () => {
-        const shown = only === 'busy' ? [agents[0], ...agents.slice(1).filter((one) => one.busy)] : agents;
+        // Those above a running agent stay, faded: without them it would hang from an agent that did not start it.
+        const above = new Set();
+        if (only === 'busy') for (const one of agents) if (one.busy) for (let up = byId.get(one.parent); up && !above.has(up.id); up = byId.get(up.parent)) above.add(up.id);
+        const shown = only === 'busy' ? agents.filter((one) => one === agents[0] || one.busy || above.has(one.id)) : agents;
+        const idle = (one) => only === 'busy' && !one.busy;
         const { at, width, height, links } = layoutTeam(shown);
         const near = lit && new Set([lit, byId.get(lit)?.parent, ...shown.filter((one) => one.parent === lit).map((one) => one.id)]);
         return insightBox('graph', s.graph, { icon: 'fleet', note: s.graphNote, extra: segment(s.graph, [['all', t.rangeAll, agents.length], ['busy', s.running, running]], only, setOnly) },
@@ -6331,15 +6356,18 @@ window.__ModuleLoader__.load({
           h('div', { className: 'mgo-in-stage', tabIndex: 0, role: 'group', 'aria-label': s.graph }, h('div', { style: { width, height } },
             h('svg', { width, height, viewBox: `0 0 ${width} ${height}`, 'aria-hidden': true }, links.map((link) => h('g', { key: link.to, className: near && !(near.has(link.to) && near.has(link.from)) ? 'dim' : undefined }, h('path', { d: linkPath(link), stroke: link.color, fill: 'none', className: byId.get(link.to).busy ? 'live' : undefined }), h('circle', { cx: link.x1, cy: link.y1, r: 2, fill: link.color }), h('circle', { cx: link.x2, cy: link.y2, r: 3, fill: link.color })))),
             shown.map((one) => { const spot = at.get(one.id); const cats = catSums(NOW_CATS, one.context); const sized = cats.reduce((n, cat) => n + cat.value, 0); const full = one.contextTokens && one.contextWindow ? one.contextTokens / one.contextWindow : undefined;
-              return h('button', { key: one.id, type: 'button', className: `mgo-in-agent${one === current ? ' me' : ''}${near && !near.has(one.id) ? ' dim' : ''}`, style: { left: spot.x - NODE.w / 2, top: spot.y, width: NODE.w, height: NODE.h, '--c': one.color }, title: one === current ? one.about ?? one.name : s.openHint, onMouseEnter: () => setLit(one.id), onMouseLeave: () => setLit(undefined), onFocus: () => setLit(one.id), onBlur: () => setLit(undefined), onClick: () => (one === current ? undefined : onPick(one.id)) },
-                h('span', { className: 'mgo-in-name' }, face(one), h('b', { className: 'mgo-ellipsis mgo-grow' }, one.name), one === current ? h('span', { className: 'mgo-tag plain' }, s.currentOne) : one.busy ? h('span', { className: 'mgo-tag' }, s.running) : null),
+              return h('button', { key: one.id, type: 'button', className: `mgo-in-agent${one === current ? ' me' : ''}${(near ? !near.has(one.id) : idle(one)) ? ' dim' : ''}`, style: { left: spot.x - NODE.w / 2, top: spot.y, width: NODE.w, height: NODE.h, '--c': one.color }, title: one === current ? one.about ?? one.name : s.openHint, onMouseEnter: () => setLit(one.id), onMouseLeave: () => setLit(undefined), onFocus: () => setLit(one.id), onBlur: () => setLit(undefined), onClick: () => (one === current ? undefined : onPick(one.id)) },
+                h('span', { className: 'mgo-in-name' }, face(one), h('b', { className: 'mgo-ellipsis mgo-grow' }, one.name), one === current ? h('span', { className: 'mgo-tag plain' }, s.currentOne) : one.busy ? h('span', { className: 'mgo-tag' }, s.running) : idle(one) ? h('span', { className: 'mgo-tag plain' }, s.stoppedOne) : null),
                 h('span', { className: 'mgo-in-name' }, h('span', { className: 'mgo-grow' }, `${shortTokens(one.tokens)} Token`), h('span', { className: 'mgo-note' }, s.stepsN(one.steps))),
-                h('span', { className: 'mgo-in-name' }, h('span', { className: 'mgo-in-bar mgo-grow' }, cats.map((cat) => (cat.value ? h('span', { key: cat.key, style: { width: `${(100 * cat.value * Math.min(1, full ?? 1)) / sized}%`, backgroundColor: cat.color } }) : null))), full === undefined ? null : h('small', null, fraction(full)))); }))));
+                h('span', { className: 'mgo-in-name' }, h('span', { className: 'mgo-in-bar mgo-grow' }, cats.map((cat) => (cat.value ? h('span', { key: cat.key, style: { width: `${(100 * cat.value * Math.min(1, full ?? 1)) / sized}%`, backgroundColor: cat.color } }) : null))), full === undefined ? null : h('small', null, fraction(full)))); }))),
+          shown.some(idle) ? h('p', { className: 'mgo-note' }, s.graphAbove(shown.filter(idle).length)) : null);
       };
       return h('div', { className: 'mgo-in-stack' },
         h('section', { key: 'team', className: 'mgo-box mgo-in-team', 'data-insight': 'team' }, h('div', { className: 'mgo-grow' }, h('h3', { className: 'mgo-box-title' }, s.team), h('p', { className: 'mgo-note' }, s.teamNote)), h('div', { className: 'mgo-in-stats' }, tile(s.agentsN, agents.length), tile(s.running, running), tile(s.work, tasks.length), tile(s.messages, messages))),
         data.left ? h('p', { key: 'left', className: 'mgo-notice', role: 'status' }, s.agentsCut(data.left)) : null,
         agents.some((one) => one.unread) ? h('p', { key: 'unread', className: 'mgo-notice warn', role: 'status' }, s.unread(agents.filter((one) => one.unread).length)) : null,
+        agents.some((one) => one.partial) ? h('p', { key: 'partial', className: 'mgo-notice warn', role: 'status' }, s.agentsPartial(agents.filter((one) => one.partial).length)) : null,
+        agents.some((one) => one.skipped) ? h('p', { key: 'skipped', className: 'mgo-notice warn', role: 'status' }, s.agentsSkipped(agents.filter((one) => one.skipped).length)) : null,
         h('div', { key: 'grow', className: 'mgo-in-pair wide-left' }, series ? h(TeamGrowth, { t, agents, current, series, minute, onMinute: setMinute, onPick: setPicked }) : null,
           insightBox('spent', s.teamTokens, { note: minute === undefined ? s.total : s.minuteAt(minuteText(series, minute)), icon: 'tokens', extra: h('strong', null, shortTokens(agents.reduce((n, one) => n + (minute === undefined ? one.tokens : series.values.get(one.id)[minute]), 0))) },
             h('p', { className: 'mgo-note' }, minute === undefined ? `${s.agentsAndSteps(agents.length, agents.reduce((n, one) => n + one.steps, 0))} · ${costText(costsOf(agents.map((one) => one.cost)))}` : s.minuteNote),
@@ -6377,13 +6405,23 @@ window.__ModuleLoader__.load({
       const lane = (key, label, values, drawing) => h('div', { key, className: 'mgo-in-grow' }, h('div', null, h('span', { className: 'mgo-note' }, label), h('b', null, `+${shortTokens(minute === undefined ? values.reduce((a, b) => a + b, 0) : values[minute])}`), h('span', { className: 'mgo-note' }, s.peak(shortTokens(Math.max(...values, 0))))),
         h('svg', { className: 'mgo-in-plot', viewBox: `0 0 1000 ${H}`, preserveAspectRatio: 'none', role: 'img', 'aria-label': `${label} +${shortTokens(values.reduce((a, b) => a + b, 0))}`, onMouseLeave: () => onMinute(undefined) }, drawing, [...flags.keys()].map((k) => h('path', { key: `f${k}`, className: 'mark', d: `M${(k + 0.5) * w} 0V${H}` })),
           values.map((_, k) => h('rect', { key: k, className: `over${k === minute ? ' at' : ''}`, x: k * w, y: 0, width: w, height: H, onMouseEnter: () => onMinute(k) }))));
+      const move = (event) => {
+        if (event.key === 'Escape') { onMinute(undefined); return; }
+        const to = { ArrowLeft: (minute ?? series.count) - 1, ArrowRight: (minute ?? -1) + 1, Home: 0, End: series.count - 1 }[event.key];
+        if (to === undefined) return;
+        event.preventDefault();
+        onMinute(Math.max(0, Math.min(series.count - 1, to)));
+      };
+      const at = minute === undefined ? '' : `${s.minuteAt(minuteText(series, minute))}: ${s.mineGrew} +${shortTokens(mine[minute])}${others.length ? ` · ${s.othersGrew} +${shortTokens(sums[minute])}` : ''}`;
       return insightBox('growth', s.teamTime, { icon: 'timeline', tip: s.teamTimeNote, extra: h('span', { className: 'mgo-note' }, s.worked(spanText(t, series.total))) },
-        h('div', { className: 'mgo-in-grown' }, h('div', { className: 'mgo-in-marks' }, [...flags].map(([k, list]) => { const text = list.map((one) => (one.kind === 'delegation' ? s.startedOne(nameOf(one.to)) : s.reported(nameOf(one.from)))).join(' · '); return h('button', { key: k, type: 'button', title: text, 'aria-label': text, style: { left: `${((k + 0.5) * 100) / series.count}%`, color: agents.find((one) => one.id === (list[0].kind === 'delegation' ? list[0].to : list[0].from))?.color }, onClick: () => onPick(list[0].key) }, inIcon(list[0].kind === 'delegation' ? 'agent' : 'task', 12)); })),
+        h('div', { className: 'mgo-in-grown', tabIndex: 0, role: 'group', 'aria-label': `${s.teamTime} · ${s.growKeys}`, onKeyDown: move, onBlur: (event) => { if (event.target === event.currentTarget) onMinute(undefined); } }, h('span', { className: 'mgo-vh', 'aria-live': 'polite' }, at), h('div', { className: 'mgo-in-marks' }, [...flags].map(([k, list]) => { const text = list.map((one) => (one.kind === 'delegation' ? s.startedOne(nameOf(one.to)) : s.reported(nameOf(one.from)))).join(' · '); return h('button', { key: k, type: 'button', title: text, 'aria-label': text, style: { left: `${((k + 0.5) * 100) / series.count}%`, color: agents.find((one) => one.id === (list[0].kind === 'delegation' ? list[0].to : list[0].from))?.color ?? 'var(--mgo-ink2)' }, onClick: () => onPick(list[0].key) }, inIcon(list[0].kind === 'delegation' ? 'agent' : 'task', 12)); })),
           lane('me', s.mineGrew, mine, area(mine, current.color)),
           others.length ? lane('others', s.othersGrew, sums, sums.map((_, k) => { let up = 0; return h('g', { key: k }, others.map((one) => { const v = ((H - 3) * series.values.get(one.id)[k]) / top; if (!v) return null; up += v; return h('rect', { key: one.id, x: k * w, y: H - up, width: w, height: v, fill: one.color, fillOpacity: 0.75 }); })); })) : null,
           h('div', { className: 'mgo-in-scale', 'aria-hidden': true }, [0, 0.5, 1].map((at) => h('span', { key: at }, minuteText(series, Math.round(series.count * at)))))));
     }
 
+    /** Rows of a team's lists drawn at once. */
+    const LISTED = 200;
     /** A lane for each agent, an arrow for each thing one gave or told another. */
     function TeamLanes({ t, agents, talks, role, picked, onPick, onAgent }) {
       const s = t.insight;
@@ -6393,7 +6431,7 @@ window.__ModuleLoader__.load({
       const lanes = agents.filter((one) => !words || one.name.toLowerCase().includes(words) || talks.some((row) => (row.from === one.id && agents.find((x) => x.id === row.to)?.name.toLowerCase().includes(words)) || (row.to === one.id && agents.find((x) => x.id === row.from)?.name.toLowerCase().includes(words))));
       const at = new Map(lanes.map((one, k) => [one.id, k]));
       const rows = talks.filter((row) => at.has(row.to) && at.has(row.from));
-      const list = (order === 'first' ? rows : rows.slice().reverse()).slice(0, 200);
+      const list = (order === 'first' ? rows : rows.slice().reverse()).slice(0, LISTED);
       const ROW = 54, COL = 34;
       const width = Math.max(300, list.length * COL + 12);
       const height = lanes.length * ROW;
@@ -6415,8 +6453,8 @@ window.__ModuleLoader__.load({
       const rows = tasks.filter((one) => (status === 'all' || one.status === status) && (!words || `${one.title} ${one.text ?? ''} ${one.who ?? ''}`.toLowerCase().includes(words)));
       return insightBox('tasks', s.tasksTitle, { icon: 'tasks', note: s.workN(rows.length, tasks.length), extra: tasks.length > 4 ? searchBox(s.findTask, query, setQuery) : null },
         segment(s.tasksTitle, [['all', t.rangeAll, tasks.length], ...['in_progress', 'pending', 'completed'].map((key) => [key, s.taskNames[key], n(key)])], status, setStatus),
-        rows.length ? h('div', { className: 'mgo-in-rows short', tabIndex: 0, role: 'group', 'aria-label': s.tasksTitle }, rows.map((one) => unfold({ key: one.key, head: [one.owner ? h('span', { key: 'f' }, face(one.owner, 'small')) : null, h('span', { key: 'n', className: 'mgo-grow mgo-ellipsis', title: one.title }, h('b', null, one.title), one.who && one.who !== one.title ? h('span', { className: 'mgo-note' }, ` ${one.who}`) : null), h('span', { key: 'k', className: 'mgo-tag plain' }, one.kind), h('span', { key: 's', className: `mgo-tag${one.status === 'in_progress' ? '' : ' plain'}` }, one.idle && one.status === 'pending' ? s.idle : s.taskNames[one.status])] },
-          () => h('div', { className: 'mgo-in-text' }, one.text ? h('pre', { tabIndex: 0 }, one.text) : h('p', { className: 'mgo-note' }, s.textNone), one.after?.length ? h('p', { className: 'mgo-note' }, s.waitsFor(one.after.length)) : null)))) : h('p', { className: 'mgo-note' }, tasks.length ? s.noMatchRow : s.noTasks));
+        rows.length ? h('div', { className: 'mgo-in-rows short', tabIndex: 0, role: 'group', 'aria-label': s.tasksTitle }, rows.slice(0, LISTED).map((one) => unfold({ key: one.key, head: [one.owner ? h('span', { key: 'f' }, face(one.owner, 'small')) : null, h('span', { key: 'n', className: 'mgo-grow mgo-ellipsis', title: one.title }, h('b', null, one.title), one.who && one.who !== one.title ? h('span', { className: 'mgo-note' }, ` ${one.who}`) : null), h('span', { key: 'k', className: 'mgo-tag plain' }, one.kind), h('span', { key: 's', className: `mgo-tag${one.status === 'in_progress' ? '' : ' plain'}` }, one.idle && one.status === 'pending' ? s.idle : s.taskNames[one.status])] },
+          () => h('div', { className: 'mgo-in-text' }, one.text ? h('pre', { tabIndex: 0 }, one.text) : h('p', { className: 'mgo-note' }, s.textNone), one.after?.length ? h('p', { className: 'mgo-note' }, s.waitsFor(one.after.length)) : null))), rows.length > LISTED ? h('p', { key: 'left', className: 'mgo-note' }, s.cut(rows.length - LISTED)) : null) : h('p', { className: 'mgo-note' }, tasks.length ? s.noMatchRow : s.noTasks));
     }
 
     /** Every hand-over, message and report, latest first; the one picked is shown whole. */
@@ -6424,15 +6462,17 @@ window.__ModuleLoader__.load({
       const s = t.insight;
       const [kind, setKind] = useState('all');
       const [query, setQuery] = useState('');
+      const [size, setSize] = useState(LISTED);
       const words = query.trim().toLowerCase();
       const is = { all: () => true, message: (row) => row.kind === 'relay' || row.kind === 'mailbox', settled: (row) => row.kind === 'settled', delegation: (row) => row.kind === 'delegation' };
       const who = (id, name) => byId.get(id) ?? { name: name ?? s.outside, color: 'var(--mgo-ink3)' };
       const rows = talks.filter((row) => is[kind](row) && (!words || `${row.text ?? ''} ${who(row.from, row.fromName).name} ${who(row.to).name}`.toLowerCase().includes(words))).reverse();
       const one = talks.find((row) => row.key === picked) ?? rows[0];
       const party = (label, agent, id) => h('div', { className: 'mgo-in-party', style: { '--c': agent.color } }, face(agent), h('div', { className: 'mgo-grow' }, h('span', { className: 'mgo-note' }, label), h('b', { className: 'mgo-ellipsis' }, agent.name), h('span', { className: 'mgo-note' }, id && byId.has(id) ? role(agent) : '')), id && byId.has(id) ? h('button', { type: 'button', className: 'mgo-btn quiet', onClick: () => onAgent(id) }, s.openAgent) : null);
-      return insightBox('talks', s.inspector, { icon: 'message', extra: h('span', { className: 'mgo-note' }, s.shownOf(rows.length, talks.length)) },
-        talks.length ? h('div', { className: 'mgo-in-inspect' }, h('div', { className: 'mgo-in-main' }, h('div', { className: 'mgo-in-tools' }, segment(s.inspector, [['all', t.rangeAll, talks.length], ...['message', 'settled', 'delegation'].map((key) => [key, s.talkKinds[key], talks.filter(is[key]).length])], kind, setKind), searchBox(s.findTalk, query, setQuery)),
-          rows.length ? h('ul', { className: 'mgo-in-talks', tabIndex: 0, 'aria-label': s.inspector }, rows.map((row) => { const [from, to] = [who(row.from, row.fromName), who(row.to)]; return h('li', { key: row.key }, h('button', { type: 'button', 'aria-pressed': one?.key === row.key, onClick: () => onPick(row.key) }, h('span', { className: 'mgo-in-name' }, h('span', { className: 'mgo-note' }, secondText(row.t)), face(from, 'small'), h('b', { className: 'mgo-ellipsis' }, from.name), '→', face(to, 'small'), h('b', { className: 'mgo-ellipsis mgo-grow' }, to.name), h('span', { className: 'mgo-tag plain' }, s.talks[row.kind])), h('span', { className: 'mgo-note mgo-ellipsis' }, row.text ?? s.textNone))); })) : h('p', { className: 'mgo-note' }, s.noMatchRow),
+      return insightBox('talks', s.inspector, { icon: 'message', extra: h('span', { className: 'mgo-note' }, s.shownOf(Math.min(size, rows.length), talks.length)) },
+        talks.length ? h('div', { className: 'mgo-in-inspect' }, h('div', { className: 'mgo-in-main' }, h('div', { className: 'mgo-in-tools' }, segment(s.inspector, [['all', t.rangeAll, talks.length], ...['message', 'settled', 'delegation'].map((key) => [key, s.talkKinds[key], talks.filter(is[key]).length])], kind, (key) => { setKind(key); setSize(LISTED); }), searchBox(s.findTalk, query, (value) => { setQuery(value); setSize(LISTED); })),
+          rows.length ? h('ul', { className: 'mgo-in-talks', tabIndex: 0, 'aria-label': s.inspector }, rows.slice(0, size).map((row) => { const [from, to] = [who(row.from, row.fromName), who(row.to)]; return h('li', { key: row.key }, h('button', { type: 'button', 'aria-pressed': one?.key === row.key, onClick: () => onPick(row.key) }, h('span', { className: 'mgo-in-name' }, h('span', { className: 'mgo-note' }, secondText(row.t)), face(from, 'small'), h('b', { className: 'mgo-ellipsis' }, from.name), '→', face(to, 'small'), h('b', { className: 'mgo-ellipsis mgo-grow' }, to.name), h('span', { className: 'mgo-tag plain' }, s.talks[row.kind])), h('span', { className: 'mgo-note mgo-ellipsis' }, row.text ?? s.textNone))); })) : h('p', { className: 'mgo-note' }, s.noMatchRow),
+          rows.length > size ? h('button', { type: 'button', className: 'mgo-btn quiet', onClick: () => setSize(size + LISTED) }, s.showMore(Math.min(LISTED, rows.length - size).toLocaleString(), (rows.length - size).toLocaleString())) : null,
           left ? h('p', { className: 'mgo-note' }, s.cut(left)) : null),
         one ? h('div', { className: 'mgo-in-whole', 'data-talk': true }, h('div', { className: 'mgo-in-name' }, h('span', { className: 'mgo-tag' }, s.talks[one.kind]), h('span', { className: 'mgo-note' }, `${localDay(one.t)} ${secondText(one.t)} · ${s.inLog(who(one.log).name, one.seq)}`)),
           h('div', { className: 'mgo-in-parties' }, party(s.sender, who(one.from, one.fromName), one.from), h('span', { 'aria-hidden': true }, '→'), party(s.receiver, who(one.to), one.to)),
@@ -6499,7 +6539,7 @@ window.__ModuleLoader__.load({
         h('button', { type: 'button', className: 'mgo-btn', disabled: state.busy, onClick: () => void state.load() }, state.busy ? t.loading : t.usageRefresh),
         open && !embedded ? h('button', { type: 'button', className: 'mgo-btn', onClick: () => open(id) }, s.open) : null);
       if (!data) return h('div', { className: 'mgo-insight' }, head, state.error ? h(Pending, { t, state }) : skeleton(t, 'session'));
-      if (!data.found) return h('div', { className: 'mgo-insight' }, head, h('p', { className: 'mgo-notice' }, embedded && data.enabled === false ? s.sessionOff : s.gone));
+      if (!data.found) return h('div', { className: 'mgo-insight' }, head, h('p', { className: 'mgo-notice' }, goneText(s, data)));
       if (tab === 'team') return h('div', { className: 'mgo-insight' }, head, h(TeamView, { t, call, id, version: state.at, onPick }));
       return h('div', { className: 'mgo-insight' }, head,
         data.partial ? h('p', { key: 'partial', className: 'mgo-notice warn', role: 'status' }, s.partial) : null,

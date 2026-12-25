@@ -32,7 +32,7 @@ test('random sessions: tokens, calls, time and money add up however they are spl
     const rnd = random(seed * 31);
     const logs = Array.from({ length: 1 + rnd.int(9) }, (_, k) => randomLog(rnd, `s${k}`, { cwd: rnd.pick(['/a', '/b', undefined]), ...(k && rnd.next() < 0.4 ? { origin: 'subagent', parentSession: `s${rnd.int(k + 1)}` } : {}) }));
     const sessions = logs.map(({ log }) => session(log));
-    const usage = Array.from({ length: rnd.int(30) }, () => ({ t: NOW - rnd.int(9 * 86_400_000), m: 'gpt-5', i: 1, o: 1, cr: 0, cw: 0, ...(rnd.next() < 0.8 ? { c: rnd.next() / 7, cur: rnd.pick(['USD', 'CNY']) } : {}) }));
+    const usage = Array.from({ length: rnd.int(30) }, () => ({ s: rnd.pick(['gone', ...sessions.map(({ id }) => id)]), t: NOW - rnd.int(9 * 86_400_000), m: 'gpt-5', i: 1, o: 1, cr: 0, cw: 0, ...(rnd.next() < 0.8 ? { c: rnd.next() / 7, cur: rnd.pick(['USD', 'CNY']) } : {}) }));
     for (const options of [{ range: 'today' }, { range: '7d' }, { range: '30d' }, { range: 'all' }, { range: 'custom', from: '2026-12-21', to: '2026-12-22' }, { range: 'custom', from: '2026-12-21', to: '2026-12-21' }]) {
       const s = summarizeInsight(sessions, { now: NOW, usage, ...options });
       const at = `seed ${seed} ${JSON.stringify(options)}`;
@@ -79,8 +79,8 @@ test('random sessions: tokens, calls, time and money add up however they are spl
 test('money: what ModelGo\'s own calls cost comes from the usage record, by currency; the others are compared one by one', () => {
   const log = new Log('m', { at: NOW - 3_600_000 });
   log.use('openrouter', HALF).begin().reply({ usage: { inputTokens: 1e6, outputTokens: 0 } }).reply({ usage: { inputTokens: 0, outputTokens: 0 } });
-  log.use('ds', 'deepseek-v4.1-pro').reply({ usage: { inputTokens: 1e6, outputTokens: 1e6 } }).use('x', 'homemade-1').reply().use('modelgo', 'gpt-5').reply().end();
-  const usage = [{ t: NOW - 60_000, c: 0.1, cur: 'USD' }, { t: NOW - 60_000, c: 0.2, cur: 'USD' }, { t: NOW - 60_000, c: 3, cur: 'CNY' }, { t: NOW - 60_000 }, { t: NOW - 40 * 86_400_000, c: 9, cur: 'USD' }];
+  log.use('ds', 'deepseek-v4.1-pro').reply({ usage: { inputTokens: 1e6, outputTokens: 1e6 } }).use('x', 'homemade-1').reply().use('modelgo', 'gpt-5').reply().reply().reply().reply().end();
+  const usage = [{ t: NOW - 60_000, c: 0.1, cur: 'USD' }, { t: NOW - 60_000, c: 0.2, cur: 'USD' }, { t: NOW - 60_000, c: 3, cur: 'CNY' }, { t: NOW - 60_000 }, { t: NOW - 40 * 86_400_000, c: 9, cur: 'USD' }].map((row) => ({ ...row, s: 'm' }));
   const s = summarizeInsight([session(log)], { now: NOW, range: 'today', usage });
   assert.deepEqual(s.modelgo, { calls: 4, unpriced: 1, money: [{ currency: 'CNY', cost: 3 }, { currency: 'USD', cost: compareUnits(0.3) / 1e8 }] });
   assert.deepEqual(s.elsewhere.none, { model: 1, time: 0, rule: 0, empty: 1, local: 0 });
@@ -209,6 +209,27 @@ test('a call with no checked price has no cost, whoever answered it: local, unkn
   const f = new Fold({ compare: comparer([]), now: NOW });
   f.take(early.head); for (const event of early.events) f.take(event);
   assert.deepEqual(summarizeInsight([{ id: 'e', sum: brief(f) }], { now: NOW }).total.cost, { calls: 1, priced: 0, money: [] });
+});
+
+test('a cost is only put on a call that is counted: not on a session that is gone, a title, or more records than calls; nor at a point of the chart', () => {
+  const at = NOW - 3_600_000;
+  const log = new Log('here', { at });
+  log.use('modelgo', 'gpt-5').begin().reply().reply().end();
+  const row = (more) => ({ t: at + 1000, s: 'here', c: 1, cur: 'USD', ...more });
+  const look = (usage, options) => {
+    const s = summarizeInsight([session(log)], { now: NOW, range: 'today', usage, ...options });
+    for (const cost of [s.total.cost, s.sessions[0].cost, ...s.series.points.map((p) => p.cost)]) assert.ok(cost.priced <= cost.calls, JSON.stringify(cost));
+    assert.equal(add(s.series.points.flatMap((p) => p.cost.money), (m) => m.cost), add(s.total.cost.money, (m) => m.cost));
+    assert.deepEqual([s.modelgo.calls - s.modelgo.unpriced, s.modelgo.money], [s.total.cost.priced, s.total.cost.money]);
+    return [s.total.cost.calls, s.total.cost.priced, s.total.cost.money[0]?.cost ?? 0];
+  };
+  assert.deepEqual(look([row()]), [2, 1, 1]);
+  assert.deepEqual(look([row(), ...Array(4).fill(row({ s: 'gone' })), row({ s: undefined })]), [2, 1, 1], 'a session whose log is gone, or none');
+  assert.deepEqual(look([row({ p: 'session-title' }), row({ p: 'compaction' })]), [2, 1, 1], 'a title is not in the log');
+  assert.deepEqual(look(Array(9).fill(row())), [2, 2, 2], 'more records than calls');
+  assert.deepEqual(look([row({ t: at - 7_200_000 })]), [2, 0, 0], 'no call at that time');
+  // Written down just past the hour its call began in: at that call's point of the chart.
+  assert.deepEqual(look([row({ t: at + 3_600_000 })]), [2, 1, 1]);
 });
 
 test('projects, skills, tools and programs are counted over everything, whatever the range', () => {

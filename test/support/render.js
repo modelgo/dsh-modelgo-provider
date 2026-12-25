@@ -104,7 +104,7 @@ const measure = (widths) => {
 export const documentOf = (css, cases, situation, dark) => `<!doctype html><meta charset="utf-8"><style>body{margin:16px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Noto Sans CJK SC",sans-serif;background:${dark ? '#151517' : '#fff'}}${inSituation(css, situation)}*{transition:none!important;animation:none!important}</style><body${dark ? ' data-ds-dark-theme' : ''}>${Object.entries(cases).map(([name, html]) => `<div data-case="${esc(name)}"><div class="mgo-page" data-mgo-panel>${html}</div></div>`).join('')}`;
 
 /** Runs in Chrome: a whole page at every width, which texts lie on each other and what is wider than the page. */
-const measureArea = (widths) => {
+const measureArea = (widths, dark) => {
   const out = [];
   /** A text's colour and what is painted behind it, as [r, g, b], whatever notation the styles use. */
   const pen = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
@@ -115,6 +115,8 @@ const measureArea = (widths) => {
     const paint = (list) => { pen.fillStyle = '#fff'; pen.fillRect(0, 0, 1, 1); for (const colour of list) { pen.fillStyle = colour; pen.fillRect(0, 0, 1, 1); } return [...pen.getImageData(0, 0, 1, 1).data].slice(0, 3); };
     return { ink: paint([...grounds, getComputedStyle(el).color]), ground: paint(grounds) };
   };
+  const light = (rgb) => rgb.map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const contrast = (el) => { const { ink, ground } = colours(el); const [a, b] = [light(ink), light(ground)].sort((x, y) => y - x); return (a + 0.05) / (b + 0.05); };
   for (const root of document.querySelectorAll('[data-case]')) {
     for (const width of widths) {
       root.style.width = `${width}px`;
@@ -147,7 +149,7 @@ const measureArea = (widths) => {
         }
       });
       const size = (selector) => { const el = root.querySelector(selector); return el ? parseFloat(getComputedStyle(el).fontSize) : undefined; };
-      out.push({ case: root.dataset.case, width, texts: boxes.map((box) => box.label), covered: [...covered],
+      out.push({ case: root.dataset.case, width, ...(dark ? { faint: [...new Set(boxes.map((box) => box.element))].filter((el) => !el.closest(':disabled') && contrast(el) < 3).map((el) => `${el.textContent.trim().slice(0, 40)} ${contrast(el).toFixed(2)}`) } : {}), texts: boxes.map((box) => box.label), covered: [...covered],
         cut: [...root.querySelectorAll('.mgo-ellipsis')].filter((el) => el.checkVisibility() && el.scrollWidth > el.clientWidth + 1).map((el) => `${el.textContent} ${el.clientWidth}/${el.scrollWidth}`), lead: size('.mgo-promo-lead'), promo: size('.mgo-promo li:not(.mgo-promo-lead)'),
         figures: [...root.querySelectorAll('.mgo-usage-tiles .mgo-big')].map((el) => parseFloat(getComputedStyle(el).fontSize)),
         first: colours(root.querySelector('.mgo-usage-tiles .mgo-big .mgo-amt') ?? root.querySelector('.mgo-usage-tiles .mgo-big')) });
@@ -159,15 +161,15 @@ const measureArea = (widths) => {
 
 /** Every model row of every case at every width: [{ case, width, id, covered, name: [shown, full], stacked, struck, reachable }]. */
 export const measureRows = (chrome, options) => run(chrome, measure, options);
-/** Every case, a whole page, at every width: [{ case, width, texts, covered, cut, lead, promo, figures, first }]. `first`: the first figure's colours. `dark` draws DSH's dark theme. */
+/** Every case, a whole page, at every width: [{ case, width, texts, covered, cut, lead, promo, figures, first }]. `first`: the first figure's colours. `dark` draws DSH's dark theme, and adds `faint`: the texts too close in colour to what is behind them. */
 export const measurePages = (chrome, options) => run(chrome, measureArea, options);
 
 async function run(chrome, measure, { css, cases, widths, situation, dark }) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'modelgo-chrome-'));
   try {
     const page = path.join(dir, 'page.html');
-    fs.writeFileSync(page, `${documentOf(css, cases, situation, dark)}<script>(${measure})(${JSON.stringify(widths)})</script>`);
-    const args = ['--headless=new', `--user-data-dir=${path.join(dir, 'profile')}`, '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--disable-extensions', '--disable-background-networking', '--disable-component-update', '--use-mock-keychain', '--window-size=1300,1000', '--dump-dom', `file://${page}`];
+    fs.writeFileSync(page, `${documentOf(css, cases, situation, dark)}<script>(${measure})(${JSON.stringify(widths)}, ${dark === true})</script>`);
+    const args = ['--headless=new', `--user-data-dir=${path.join(dir, 'profile')}`, '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--disable-extensions', '--disable-background-networking', '--disable-component-update', '--use-mock-keychain', '--password-store=basic', '--window-size=1300,1000', '--dump-dom', `file://${page}`];
     const html = await new Promise((done, fail) => {
       execFile(chrome, args, { env: { ...process.env, HOME: dir }, timeout: 60_000, maxBuffer: 1 << 28 }, (error, stdout, stderr) => (/id="measured"/.test(stdout) ? done(stdout) : fail(new Error(`Chrome measured nothing: ${error?.message ?? ''}\n${stderr.slice(-2000)}`))));
     });

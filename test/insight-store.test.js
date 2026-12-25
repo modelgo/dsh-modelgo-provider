@@ -8,7 +8,7 @@ import path from 'node:path';
 import { CATALOG, startMockGateway } from '../scripts/mock-gateway.mjs';
 import { Log, random, randomLog, storage } from './support/session-log.js';
 import { InsightStore, Reader } from '../lib/insight-store.js';
-import { summarizeInsight } from '../lib/insight-summary.js';
+import { TEAM_CHARS, summarizeInsight } from '../lib/insight-summary.js';
 import { UsageLog } from '../lib/usage.js';
 
 const top = fs.mkdtempSync(path.join(os.tmpdir(), 'mgo-insight-store-'));
@@ -534,4 +534,186 @@ said = 'answered';
   const run = (how) => execFileSync(process.execPath, [script, how], { encoding: 'utf8', timeout: 20_000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
   assert.equal(run('hold'), 'answered');
   assert.equal(run('ahead'), 'ended first');
+});
+
+/** A session and the agents it started, each with words of its own in its first message, a command and a message to it. */
+const family = (root, kids, { version, words = (k) => `SECRET-${k}`, extra } = {}) => {
+  const host = storage(root, { version });
+  const ids = ['lead', ...Array.from({ length: kids }, (_, k) => `kid-${k}`)];
+  for (const [k, id] of ids.entries()) {
+    const log = new Log(id, { at: NOW - 3_600_000, ...(k ? { origin: 'subagent', parentSession: 'lead', delegationDepth: 1 } : {}) });
+    log.begin(words(k)).reply({ tools: [['bash', { command: `echo ${words(k)}` }]] });
+    extra?.(log, k);
+    host.put(log.end());
+  }
+  return { host, ids };
+};
+const ready = (plugin, count) => poll(async () => { const { value } = await plugin.call('insight', { range: 'all', force: true }); return !value.progress.running && value.progress.read === count; }, 'the sessions');
+const dataDir = () => path.join(process.env.DSH_HOME, 'plugin-data', 'dsh-modelgo-provider');
+
+test('the page: cleared or turned off while words are read, none of them is handed on, and nothing is written again', async (t) => {
+  const dir = path.join(dataDir(), 'insight');
+  const { session, texts } = InsightStore.prototype;
+  const { rows } = UsageLog.prototype;
+  // What happens at the nth reading of a log: in the middle of it, or after the one before.
+  let at;
+  const wrap = (own) => async function read(...args) {
+    if (!at || (at.left -= 1) !== 0) return own.apply(this, args);
+    if (at.when === 'between') { await at.act(); return own.apply(this, args); }
+    const going = own.apply(this, args);
+    going.catch(() => {});
+    await at.act();
+    return going;
+  };
+  t.mock.method(InsightStore.prototype, 'session', wrap(session));
+  t.mock.method(InsightStore.prototype, 'texts', wrap(texts));
+  t.mock.method(UsageLog.prototype, 'rows', async function slow() { const list = await rows.call(this); if (at?.when === 'after' && at.left <= 0 && !at.done) { at.done = true; await at.act(); } return list; });
+  const asks = {
+    cards: ['insightText', (ids) => ({ last: true, sessionIds: ids })], text: ['insightText', () => ({ sessionId: 'lead', seqs: [1, 2, 3] })],
+    team: ['insightTeam', () => ({ sessionId: 'kid-1' })], session: ['insightSession', () => ({ sessionId: 'lead' })],
+  };
+  const cases = [['cards', 'during', 3], ['cards', 'between', 3], ['team', 'during', 3], ['team', 'between', 3], ['text', 'during', 1], ['session', 'during', 1], ['session', 'after', 0], ['team', 'after', 0]];
+  for (const version of ['0.3.0', '0.2.1']) for (const how of ['clear', 'off']) for (const [what, when, nth] of cases) {
+    const name = `${version} ${how} ${what} ${when}`;
+    const { host, ids } = family(path.join(top, name.replaceAll(' ', '-')), 5, { version });
+    const plugin = startPlugin({ config: { pricing: { enabled: false } }, extra: { sessionPersistence: host } });
+    try {
+      at = undefined;
+      await ready(plugin, 6);
+      const [method, payload] = asks[what];
+      const act = async () => {
+        assert.deepEqual((await plugin.call(how === 'clear' ? 'insightClear' : 'setInsight', { enabled: false })).value, { cleared: true }, name);
+        if (how === 'off') plugin.configure({ insight: { enabled: false }, pricing: { enabled: false } });
+      };
+      at = { when, left: nth, act };
+      const answer = await plugin.call(method, payload(ids));
+      assert.ok(when === 'after' ? at.done : at.left <= 0, `${name}: it happened`);
+      at = undefined;
+      assert.doesNotMatch(answer.raw, /SECRET/, name);
+      assert.deepEqual(answer.value, how === 'clear' ? { found: false, cleared: true } : { found: false, enabled: false }, name);
+      // What an open page asks by itself does not start the reading again either.
+      if (how === 'clear') {
+        for (const [m, p] of [asks.cards, asks.text, asks.team]) assert.deepEqual((await plugin.call(m, p(ids))).value, { found: false, cleared: true }, name);
+        assert.equal((await plugin.call('insight', { range: 'all', poll: true })).value.cleared, true, name);
+      }
+      await new Promise((done) => setTimeout(done, 30));
+      assert.deepEqual(filesIn(dir), [], name);
+      assert.deepEqual(plugin.warnings, [], name);
+    } finally { at = undefined; await plugin.dispose(); }
+  }
+  // The same without a clear hands the words on, and a look by the user after one reads again.
+  const { host, ids } = family(path.join(top, 'kept-words'), 5);
+  const plugin = startPlugin({ config: { pricing: { enabled: false } }, extra: { sessionPersistence: host } });
+  try {
+    await ready(plugin, 6);
+    for (const [method, payload] of Object.values(asks)) assert.match((await plugin.call(method, payload(ids))).raw, /SECRET/);
+    await plugin.call('insightClear');
+    await ready(plugin, 6);
+    assert.equal(filesIn(dir).length, 6);
+    assert.match((await plugin.call('insightTeam', { sessionId: 'lead' })).raw, /SECRET-0.*SECRET-5/);
+    await plugin.call('insightClear');
+  } finally { await plugin.dispose(); }
+});
+
+test('cleared in another window: the cards, texts and team this one still asks for by itself read nothing and hand nothing on', async () => {
+  const dir = path.join(dataDir(), 'insight');
+  for (const version of ['0.3.0', '0.2.1']) {
+    const { host, ids } = family(path.join(top, `windows-${version}`), 3, { version });
+    const [a, b] = [0, 1].map(() => startPlugin({ config: { pricing: { enabled: false } }, extra: { sessionPersistence: host } }));
+    try {
+      await ready(a, 4); await ready(b, 4);
+      assert.match((await b.call('insightText', { last: true, sessionIds: ids })).raw, /SECRET/);
+      for (const ask of [['insightText', { last: true, sessionIds: ids }], ['insightText', { sessionId: 'lead', seqs: [1] }], ['insightTeam', { sessionId: 'lead' }], ['insight', { range: 'all', poll: true }]]) {
+        await ready(b, 4);
+        await a.call('insightClear');
+        assert.deepEqual(filesIn(dir), []);
+        const { value, raw } = await b.call(...ask);
+        assert.equal(value.cleared, true, ask[0]);
+        assert.doesNotMatch(raw, /SECRET/);
+        const { open } = host.asked;
+        for (const again of [ask, ['insightText', { last: true, sessionIds: ids }]]) assert.equal((await b.call(...again)).value.cleared, true);
+        await new Promise((done) => setTimeout(done, 30));
+        assert.deepEqual([filesIn(dir), host.asked.open], [[], open], ask[0]);
+      }
+      // The user looks again: then it reads.
+      await ready(b, 4);
+      assert.equal(filesIn(dir).length, 4);
+    } finally { await a.call('insightClear'); await a.dispose(); await b.dispose(); }
+  }
+});
+
+test('a log not read to its end: no last words are made up, nothing of it is remembered, and that is said', async () => {
+  for (const version of ['0.3.0', '0.2.1']) {
+    const { host, store } = setUp({ version });
+    const log = new Log('long');
+    for (let k = 0; k < 9000; k += 1) log.begin(`${k} ${'x'.repeat(300)}`).end();
+    log.begin('THE END').end();
+    host.put(log, { raw: true });
+    await read(store);
+    const end = log.events.findLast((e) => e.type === 'user/message').seq;
+    const cut = await store.texts('long', { last: true }, { ms: 0 });
+    assert.deepEqual([cut.more, cut.texts.last, store.said.size], [true, undefined, 0], version);
+    assert.deepEqual(await store.texts('long', { seqs: [end] }, { ms: 0 }), { texts: {}, more: true }, version);
+    assert.equal((await store.texts('long', { seqs: [1] }, { ms: 0 })).more, false, 'found before the time was up');
+    assert.deepEqual([(await store.session('long', { ms: 0 })).more, store.lists.size], [true, 0], version);
+    assert.deepEqual(await store.lastSaid(['long'], { ms: 0 }), { said: {}, more: true });
+    assert.deepEqual((await store.lastSaid(['long'], { ms: 1 })).said.long?.last, undefined);
+    assert.equal((await store.lastSaid(['long'])).said.long.last, 'THE END');
+    assert.equal((await store.session('long')).more ?? false, false);
+  }
+});
+
+test('a team is read until there is enough of it: the rest have their totals, and that is said', async () => {
+  const say = (log, k) => { for (let m = 0; m < 200; m += 1) log.say(`${m}${'x'.repeat(7000)}`, { kind: 'agent-message', senderSessionId: k ? 'lead' : 'kid-0' }); };
+  const { host } = family(path.join(top, 'large-team'), 6, { extra: say });
+  const plugin = startPlugin({ config: { pricing: { enabled: false } }, extra: { sessionPersistence: host } });
+  try {
+    await ready(plugin, 7);
+    const { value, raw } = await plugin.call('insightTeam', { sessionId: 'lead' });
+    assert.ok(raw.length < TEAM_CHARS * 1.1, String(raw.length));
+    const skipped = value.members.filter((one) => one.skipped);
+    assert.deepEqual([value.members.length, value.more, skipped.length > 0 && skipped.length < 6], [7, true, true]);
+    assert.ok(skipped.every((one) => one.tokens > 0 && !one.talk && !one.files));
+    await plugin.call('insightClear');
+  } finally { await plugin.dispose(); }
+});
+
+test('the page went away: the host stops reading for it', async () => {
+  const { host } = family(path.join(top, 'left'), 5, { version: '0.2.1' });
+  const plugin = startPlugin({ config: { pricing: { enabled: false } }, extra: { sessionPersistence: host } });
+  try {
+    await ready(plugin, 6);
+    const open = host.open.bind(host);
+    for (const [name, payload] of [['insightText', { last: true, sessionIds: ['lead', 'kid-0', 'kid-1', 'kid-2'] }], ['insightTeam', { sessionId: 'lead' }]]) {
+      const left = new AbortController();
+      let opened = 0;
+      host.open = async (...args) => { opened += 1; if (opened === 2) left.abort(); return open(...args); };
+      const request = new Request('http://dsh/api', { method: 'POST', signal: left.signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'client-request', rpcId: 'r', method: `modelgo.${name}`, payload }) });
+      const { result } = await (await plugin.routes.get(`/api/modelgo.${name}`).fetch(request)).json();
+      assert.deepEqual([result.ok, opened], [false, 2], name);
+      host.open = open;
+    }
+    await plugin.call('insightClear');
+  } finally { await plugin.dispose(); }
+  // In the thread: the log is put down in the middle, the caller has its refusal at once, and the thread takes the next.
+  const log = new Log('big');
+  for (let k = 0; k < 30_000; k += 1) log.begin('x'.repeat(300)).end();
+  const root = path.join(top, 'left-big');
+  const file = log.write(root, { raw: true });
+  const reader = new Reader();
+  // Nobody waits for the thread once the job is called off, so it does not keep this process up: the test does.
+  const up = setInterval(() => {}, 1000);
+  try {
+    const job = { id: 'big', file, texts: { last: true }, budget: 60_000 };
+    await reader.start();
+    const heard = new Promise((done) => { reader.worker.on('message', done); });
+    const left = new AbortController();
+    const asked = reader.run(job, { hold: true, signal: left.signal });
+    left.abort();
+    await assert.rejects(asked, { name: 'AbortError' });
+    assert.equal(reader.waiting.size, 0);
+    assert.ok((await heard).failed);
+    assert.equal((await reader.run(job, { hold: true })).texts.last, 'x'.repeat(200));
+    await assert.rejects(reader.run(job, { signal: left.signal }), { name: 'AbortError' });
+  } finally { clearInterval(up); await reader.stop(); }
 });

@@ -59,7 +59,7 @@ export function insightData({ now = Date.now(), count = 30, seed = 4, reading = 
     titles: Object.fromEntries(sessions.filter((_, k) => k % 5 !== 4).map(({ id }, k) => [id, TITLES[lang][k % TITLES[lang].length]])),
     answer(name, payload = {}) {
       if (name === 'insight') return { available: true, enabled: true, writable: true, ...summarizeInsight(sessions, { now, usage, ...payload }), progress, pricesSince: readings[0].from, pricing: true };
-      const reader = (id, want) => { const texts = new TextReader(want); for (const event of events.get(id) ?? []) texts.take(event); return texts.result(); };
+      const reader = (id, want) => { const texts = new TextReader(want); for (const event of events.get(id) ?? []) texts.take(event); return texts.answer(false).texts; };
       if (name === 'insightText') return payload.last ? { found: true, said: Object.fromEntries(payload.sessionIds.map((id) => [id, reader(id, payload)])) } : { found: true, texts: reader(payload.sessionId, payload) };
       if (name === 'insightTeam') {
         const top = topOf(payload.sessionId, sessions);

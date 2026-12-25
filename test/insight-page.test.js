@@ -273,3 +273,180 @@ test('the session\'s ModelGo tab has the same view, read only once it is unfolde
     assert.match(view.text(), words);
   }
 });
+
+const openSession = async (lang, answer, tab) => {
+  const at = await open(lang, { answer });
+  await at.press((n, text) => text === (lang === 'zh' ? '全部' : 'All'));
+  await at.press((n) => n.props.className === 'mgo-in-card');
+  if (tab) await at.press((n) => n.props['data-pick'] === tab);
+  return at;
+};
+
+test('a log not read to its end is not called empty: on a card, and where a message is opened', async () => {
+  const unread = (name, payload) => (name !== 'insightText' ? undefined : payload.last ? { found: true, said: Object.fromEntries(payload.sessionIds.map((id) => [id, { more: true }])) } : { found: true, texts: {}, more: true });
+  for (const [lang, card, text, none] of [['en', /log too large, not read to its end/, /reading stopped before this was found/, /No text\./], ['zh', /日志太大，没读完/, /日志太大，没读完，没找到这段内容/, /没有文字内容/]]) {
+    const { press, inside, words, box } = await open(lang, { answer: unread });
+    await press((n, text_) => text_ === (lang === 'zh' ? '全部' : 'All'));
+    const cards = inside((n) => n.props.className === 'mgo-in-card');
+    assert.ok(cards.length && cards.every((one) => card.test(words(one))));
+    await press((n) => n.props.className === 'mgo-in-card');
+    assert.match(words(inside((n) => n.props['data-step'])[0]), text);
+    await press((n) => n.props['aria-expanded'] === false && inside((x) => x === n).length && box('commands') && JSON.stringify(words(box('commands'))).includes(words(n)));
+    assert.match(words(box('commands')), text);
+    assert.doesNotMatch(words(box('commands')), none);
+  }
+});
+
+test('cards the time did not reach are asked for again; one that was read and not finished is not', async () => {
+  const asked = [];
+  const { press, inside, words } = await open('en', { answer: (name, payload) => {
+    if (name !== 'insightText' || !payload.last) return undefined;
+    asked.push(payload.sessionIds);
+    const [first, second] = payload.sessionIds;
+    return { found: true, more: payload.sessionIds.length > 2, said: { [first]: { more: true }, ...(second ? { [second]: { last: `words of ${second}` } } : {}) } };
+  } });
+  await press((n, text) => text === 'All');
+  const last = asked.slice(asked.findLastIndex((ids) => ids.length === 12));
+  assert.deepEqual(last.map((ids) => ids.length), [12, 10, 8, 6, 4, 2]);
+  assert.equal(inside((n) => n.props.className === 'mgo-in-card').filter((one) => /words of|not read to its end/.test(words(one))).length, 12);
+});
+
+test('cleared or turned off while a session is open: its text, itself and its team say so', async () => {
+  for (const [value, says] of [[{ found: false, cleared: true }, /Cleared\. The session logs were not touched/], [{ found: false, enabled: false }, /Insight is off\. Turn it on/]]) {
+    const step = await openSession('en', (name, payload) => (name === 'insightText' && !payload.last ? value : undefined));
+    assert.match(step.words(step.inside((n) => n.props['data-step'])[0]), says);
+    assert.match((await openSession('en', (name) => (name === 'insightTeam' ? value : undefined), 'team')).panel(), says);
+    assert.match((await openSession('en', (name) => (name === 'insightSession' ? value : undefined))).panel(), says);
+  }
+});
+
+test('a command cut short says so; too much text says so', async () => {
+  const { box, words, inside, page } = await openSession('en', (name, payload) => {
+    if (name === 'insightText' && !payload.last) return { ...data.answer(name, payload), over: true };
+    if (name !== 'insightSession') return undefined;
+    const value = data.answer(name, payload);
+    return { ...value, commands: value.commands.map((c) => ({ ...c, cmdMore: 3021 })) };
+  });
+  assert.ok(box('commands'));
+  const row = inside((n) => n.type === 'button' && n.props['aria-expanded'] === false && words(box('commands')).includes(words(n)) && /T\d+ S\d+/.test(words(n)))[0];
+  row.props.onClick();
+  await page.settle();
+  assert.match(words(box('commands')), /3,021 more characters not shown/);
+  assert.match(words(box('commands')), /Too much text: only part of it was fetched/);
+});
+
+test('the timeline: as shares it is always of the whole, whatever was chosen before; a curve stays in the drawing', async () => {
+  const { press, inside, page } = await openSession('en', (name, payload) => {
+    if (name !== 'insightSession') return undefined;
+    const value = data.answer(name, payload);
+    // The context shrinks at the third call, as after a compaction; the clock went back at the second.
+    return { ...value, steps: value.steps.map((step, k) => ({ ...step, ms: k === 1 ? -60_000 : step.ms, parts: k >= 2 ? Object.fromEntries(Object.entries(step.parts).map(([key, n]) => [key, Math.ceil(n / 50)])) : step.parts })) };
+  });
+  const bars = () => inside((n) => n.type === 'rect' && n.props.fill && n.props.height !== undefined && !/over|hit/.test(n.props.className ?? '')).map((n) => [n.props.x, n.props.y, n.props.height, n.props.fill]);
+  const timeline = () => { const svg = inside((n) => n.type === 'svg' && /mgo-in-plot steps/.test(n.props.className ?? ''))[0]; const own = []; const walk = (node) => { if (Array.isArray(node)) node.forEach(walk); else if (node && typeof node === 'object') { own.push(node); walk(node.children); } }; walk(svg); return own; };
+  const drawn = () => timeline().filter((n) => n.type === 'rect' && n.props.fill).map((n) => [n.props.x, n.props.y, n.props.height, n.props.fill]);
+  assert.ok(bars().length);
+  await press((n) => n.props['data-pick'] === 'dna');
+  const shares = drawn();
+  await press((n) => n.props['data-pick'] === 'dna');
+  await press((n) => n.props['data-pick'] === 'delta');
+  assert.notDeepEqual(drawn(), shares);
+  await press((n) => n.props['data-pick'] === 'dna');
+  assert.deepEqual(drawn(), shares);
+  const columns = Map.groupBy(shares, ([x]) => x);
+  assert.ok(columns.size > 2);
+  for (const list of columns.values()) {
+    assert.ok(Math.abs(list.reduce((n, [, , height]) => n + height, 0) - 130) < 0.01);
+    for (const [, y, height] of list) assert.ok(y >= -0.01 && y + height <= 130.01, `${y} ${height}`);
+  }
+  const mode = (key) => inside((n) => n.type === 'button' && n.props['data-pick'] === key)[0].props;
+  assert.deepEqual([mode('full')['aria-pressed'], mode('delta').disabled], [true, true]);
+  await press((n) => n.props['data-pick'] === 'dna');
+  assert.deepEqual([mode('delta')['aria-pressed'], mode('delta').disabled], [true, false]);
+  inside((n) => n.type === 'select' && n.props['aria-label'] === 'Curve')[0].props.onChange({ target: { value: 'ms' } });
+  await page.settle();
+  const points = timeline().filter((n) => n.type === 'polyline').flatMap((n) => n.props.points.split(' ').map((p) => Number(p.split(',')[1])));
+  assert.ok(points.length > 2 && points.every((y) => y >= 0 && y <= 130), String(points));
+});
+
+/** A team of a stopped lead, a stopped agent it started and a running one that one started; `inbox` messages to the lead. */
+const bigTeam = (inbox, more = {}) => (name, payload) => {
+  if (name !== 'insightTeam') return undefined;
+  const value = data.answer(name, payload);
+  const [lead, one] = value.members;
+  const make = (id, parent, busy, over) => ({ ...one, id, parent, busy, talk: { ...one.talk, started: [], inbox: [], title: id }, ...over });
+  return { ...value, members: [
+    { ...lead, busy: false, talk: { ...lead.talk, started: [], tasks: [], inbox: Array.from({ length: inbox }, (_, k) => ({ seq: 1000 + k, t: lead.start + k * 1000, kind: 'relay', from: 'mid', text: `message ${k}` })) } },
+    make('mid', lead.id, false), make('low', 'mid', true), make('idle', lead.id, false), make('gone', lead.id, false, { grown: undefined, talk: undefined, files: undefined, context: undefined, ...more }),
+  ] };
+};
+test('a team: a long list of events a part at a time; what was not read is said', async () => {
+  const { box, words, press, inside, page, panel } = await openSession('en', bigTeam(450, { skipped: true }), 'team');
+  const rows = () => inside((n) => n.type === 'ul' && n.props.className === 'mgo-in-talks').flatMap((n) => n.children).flat(3).filter((n) => n?.type === 'li').length;
+  assert.match(words(box('talks')), /200 of 450 shown/);
+  assert.equal(rows(), 200);
+  await press((n, text) => text === 'Show 200 more (250 left)');
+  assert.equal(rows(), 400);
+  await press((n, text) => text === 'Show 50 more (50 left)');
+  assert.equal(rows(), 450);
+  assert.doesNotMatch(words(box('talks')), /more \(/);
+  inside((n) => n.props.type === 'search' && n.props['aria-label'] === 'Search events')[0].props.onChange({ target: { value: 'message' } });
+  await page.settle();
+  assert.equal(rows(), 200);
+  assert.match(panel(), /1 more agent is listed with totals only/);
+  assert.match((await openSession('zh', bigTeam(3, { partial: true }), 'team')).panel(), /1 个 Agent 的日志太大，没读完，内容不完整/);
+});
+
+test('a team, running agents only: the one that started a running agent stays, faded, and no line says otherwise', async () => {
+  const { press, inside, words, box } = await openSession('en', bigTeam(1), 'team');
+  const cards = () => inside((n) => /^mgo-in-agent/.test(n.props.className ?? ''));
+  assert.equal(cards().length, 5);
+  await press((n) => n.props['data-pick'] === 'busy');
+  assert.deepEqual(cards().map((n) => [/ dim/.test(n.props.className), /\bRunning\b/.test(words(n)), /\bstopped\b/.test(words(n))]), [[true, false, false], [true, false, true], [false, true, false]]);
+  assert.match(words(box('graph')), /2 faded agents are not running, and shown only to tell who started whom/);
+  // Two lines: lead to mid, mid to low.
+  assert.equal(inside((n) => n.type === 'circle' && n.props.r === 3).length, 2);
+});
+
+test('the team\'s timeline: a stretch of time is chosen with the keys', async () => {
+  const { inside, words, box, page } = await openSession('en', undefined, 'team');
+  const strip = () => inside((n) => n.props.className === 'mgo-in-grown')[0];
+  const key = async (name) => { let stopped = false; strip().props.onKeyDown({ key: name, preventDefault() { stopped = true; } }); await page.settle(); return stopped; };
+  const said = () => words(strip().children.flat().find((n) => n?.props?.['aria-live']));
+  assert.equal(strip().props.tabIndex, 0);
+  assert.equal(said(), '');
+  assert.equal(await key('ArrowRight'), true);
+  const first = said();
+  assert.match(first, /^added at 0:00: This agent grew \+/);
+  assert.match(words(box('spent')), /added at 0:00/);
+  await key('ArrowLeft');
+  assert.equal(said(), first);
+  await key('End');
+  const last = said();
+  assert.notEqual(last, first);
+  await key('ArrowRight');
+  assert.equal(said(), last);
+  await key('Home');
+  assert.equal(said(), first);
+  assert.equal(await key('Tab'), false);
+  await key('Escape');
+  assert.equal(said(), '');
+});
+
+test('left behind: what is still being read for a view that was closed is called off', async () => {
+  const signals = [];
+  const client = loadClient({ lang: 'en', titles: data.titles, services: ['connection', 'uiConversation', 'sessions'], answer: async (name, payload, signal) => {
+    if (/^insight(Text|Session|Team)$/.test(name)) signals.push([name, signal]);
+    if (name === 'insightSession') return new Promise(() => {});
+    return { ok: true, value: /^insight/.test(name) ? data.answer(name, payload) : BASE[name] ?? {} };
+  } });
+  const page = client.mount(CONFIG, { view: 'page' });
+  await page.settle();
+  const press = async (test_) => { page.find((n, text) => n.type === 'button' && test_(n, text))[0].props.onClick(); await page.settle(); };
+  await press((n) => n.props.id === 'mgo-tab-insight');
+  await press((n) => n.props.className === 'mgo-in-card');
+  const [, signal] = signals.findLast(([name]) => name === 'insightSession');
+  assert.equal(signal.aborted, false);
+  await press((n, text) => text === 'Back to Insight');
+  assert.equal(signal.aborted, true);
+});

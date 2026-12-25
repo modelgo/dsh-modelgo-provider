@@ -199,12 +199,15 @@ test('the Insight tab in a real Chrome: its lists, a session with a step opened,
   let css;
   for (const lang of ['zh', 'en']) for (const view of ['list', 'session', 'team', 'reading', 'off']) { const page = await insightPage(lang, view); cases[`${lang} ${view}`] = page.html; css = page.css; }
   const widths = [420, 700, 1040];
-  for (const situation of ['rest', 'touch']) {
-    const areas = await measurePages(chrome, { css, cases, widths, situation });
+  // Dark: with label and card colours like those DSH gives in its dark theme.
+  const night = 'body{--dsw-alias-label-primary:#f2f3f5;--dsw-alias-label-secondary:#b4b9c2;--dsw-alias-label-tertiary:#8b919c;--dsw-alias-bg-layer-1:#1b1c20;--dsw-alias-border-l2:rgba(255,255,255,.14);color:#f2f3f5}';
+  for (const [situation, dark] of [['rest', false], ['touch', false], ['rest', true]]) {
+    const areas = await measurePages(chrome, { css: dark ? `${css}${night}` : css, cases, widths, situation, dark });
     assert.equal(areas.length, Object.keys(cases).length * widths.length);
     for (const area of areas) {
-      const at = `${situation} ${area.case} ${area.width}px`;
+      const at = `${situation}${dark ? ' dark' : ''} ${area.case} ${area.width}px`;
       assert.deepEqual(area.covered, [], at);
+      if (dark) assert.deepEqual(area.faint, [], at);
       const shows = (text) => area.texts.some((t) => text.test(t));
       const view = area.case.split(' ')[1];
       if (view === 'off') { assert.ok(shows(/^(开启洞察|Turn Insight on)$/), at); continue; }
