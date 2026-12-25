@@ -678,6 +678,25 @@ test('a team is read until there is enough of it: the rest have their totals, an
   } finally { await plugin.dispose(); }
 });
 
+test('a team is read for so long in all: the agents not reached by then have their totals', async (t) => {
+  const { host } = family(path.join(top, 'slow-team'), 5);
+  const plugin = startPlugin({ config: { pricing: { enabled: false } }, extra: { sessionPersistence: host } });
+  try {
+    await ready(plugin, 6);
+    // Every log takes 15 s by the clock the limit is kept with.
+    let ahead = 0;
+    const given = [];
+    const now = performance.now.bind(performance);
+    t.mock.method(performance, 'now', () => now() + ahead);
+    const { session } = InsightStore.prototype;
+    t.mock.method(InsightStore.prototype, 'session', async function slow(id, how) { given.push(how.ms); const done = await session.call(this, id, how); ahead += 15_000; return done; });
+    const { value } = await plugin.call('insightTeam', { sessionId: 'lead' });
+    assert.deepEqual([value.more, value.members.map((one) => one.skipped === true)], [true, [false, false, false, true, true, true]]);
+    assert.ok(given[1] === 20_000 && given[2] <= 10_000, String(given));
+    await plugin.call('insightClear');
+  } finally { await plugin.dispose(); }
+});
+
 test('the page went away: the host stops reading for it', async () => {
   const { host } = family(path.join(top, 'left'), 5, { version: '0.2.1' });
   const plugin = startPlugin({ config: { pricing: { enabled: false } }, extra: { sessionPersistence: host } });
