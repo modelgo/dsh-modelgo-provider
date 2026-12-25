@@ -129,6 +129,7 @@ test('a name in a ranking, a model, a project or a day narrows what is shown, an
   await press((n) => n.props['aria-pressed'] !== undefined && /^storefront ×/.test(words(n)));
   assert.deepEqual(asked().at(-1).payload.filter, { kind: 'project', name: '/Users/me/dev/storefront' });
   assert.match(words(box('sessions')), /Only project "storefront"/);
+  assert.deepEqual(['mgo-in-week', 'mgo-heat-week'].map((name) => inside((n) => n.props.className === name).length), [8, 0], 'the map of Insight is its own: 8 weeks, not the 13 of the Usage tab');
   const day = inside((n) => n.type === 'button' && /mgo-heat-day/.test(n.props.className ?? '')).at(-1);
   day.props.onClick();
   await page.settle();
