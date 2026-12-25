@@ -6,7 +6,7 @@
 
 ## Unreleased
 
-- 🐞 Models on the OpenAI protocol: cache writes are no longer counted as input but priced at their own rate, so costs of models like amazon.ergo-1.0 are not too low; reasoning tokens are recorded too. Earlier records stay as they are.
+- 🐞 OpenAI protocol: cache writes are priced at their own rate, not as input, so amazon.ergo-1.0 and others are no longer estimated too low; reasoning tokens are recorded. Calls whose cache writes cost more than input are left out of **Saved vs. official**.
 
 ## 0.14.0
 

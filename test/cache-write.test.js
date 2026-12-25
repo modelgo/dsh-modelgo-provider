@@ -47,7 +47,11 @@ const readChat = (event) => {
   const { cached_tokens: cacheRead = 0, cache_write_tokens: cacheWrite = 0 } = usage.prompt_tokens_details ?? {};
   return { input: usage.prompt_tokens - cacheRead - cacheWrite, output: usage.completion_tokens, cacheRead, cacheWrite };
 };
-const readResponses = ({ response }) => response?.usage && { input: response.usage.input_tokens, output: response.usage.output_tokens };
+const readResponses = ({ response }) => {
+  if (!response?.usage) return undefined;
+  const { cached_tokens: cacheRead = 0, cache_write_tokens: cacheWrite = 0 } = response.usage.input_tokens_details ?? {};
+  return { input: response.usage.input_tokens - cacheRead - cacheWrite, output: response.usage.output_tokens, cacheRead, cacheWrite };
+};
 const readMessages = ({ usage }) => usage && { input: usage.input_tokens, output: usage.output_tokens, cacheWrite: usage.cache_creation_input_tokens };
 
 /** Freeze an event all through: pi-ai's events are to be read, not changed. */
@@ -116,6 +120,21 @@ test('cache reads beside cache writes stay what they are', async () => {
 test('without cache writes nothing moves; thinking tokens alone are added', async () => {
   for (const prompt of [undefined, {}, { cached_creation_tokens: 0 }, { cached_creation_tokens: null }, { cached_creation_tokens: -5 }, { cached_creation_tokens: '5376' }]) same(await answered(ERGO, chat(prompt)), { i: 5379, o: 39, cost: 0.005496 });
   same(await answered(ERGO, chat(undefined, { reasoning_tokens: 22 })), { i: 5379, o: 39, rk: 22, cost: 0.005496 });
+});
+
+test('thinking tokens given beside the details count too; the details win when both are there', async () => {
+  const usage = (more) => [{ choices: [], usage: { prompt_tokens: 100, completion_tokens: 39, ...more } }];
+  same(await answered(ERGO, usage({ reasoning_tokens: 22 })), { i: 100, o: 39, rk: 22 });
+  same(await answered(ERGO, usage({ reasoning_tokens: 22, completion_tokens_details: {} })), { i: 100, o: 39, rk: 22 });
+  same(await answered(ERGO, usage({ reasoning_tokens: 22, completion_tokens_details: { reasoning_tokens: 7 } })), { i: 100, o: 39, rk: 7 });
+});
+
+test('cache writes on Responses: the name pi-ai knows is recorded, `cached_creation_tokens` is still input', async () => {
+  const events = (details) => [{ type: 'response.completed', response: { usage: { input_tokens: 5379, output_tokens: 39, input_tokens_details: details } } }];
+  same(await answered(RESPONSES, events({ cached_tokens: 300, cache_write_tokens: 5000 })), { i: 79, o: 39, cr: 300, cw: 5000 });
+  // How things stand, not how they must be: what the site calls cache writes on this protocol is not known, so nothing is read
+  // there. Should it turn out to be this name, read it in LOST_COUNTS (lib/adapter.js) and change this.
+  same(await answered(RESPONSES, events({ cached_tokens: 0, cached_creation_tokens: 5000 })), { i: 5379, o: 39 });
 });
 
 test('cache writes pi-ai already told apart are not taken out twice', async () => {

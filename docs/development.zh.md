@@ -6,6 +6,7 @@
 npm test                 # 单元测试，不联网
 npm run smoke:e2e        # 真实 dsh + 本地模拟网关：两种对话协议和生图工具
 npm run smoke:live       # 用环境变量里的密钥对真实站点做只读检查
+npm run release:check    # 发版前检查：更新记录里不能还有「未发布」一节
 node scripts/mock-gateway.mjs   # 单独启动模拟网关，手动试密钥输入框
 node scripts/official-prices.mjs   # 手动核对价格目录的折前价和厂商公开价，只读不写
 ```

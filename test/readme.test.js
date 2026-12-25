@@ -4,6 +4,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { posix } from 'node:path';
 import { IMAGE_ROUTES } from '../lib/images.js';
 import { APIS } from '../lib/profiles.js';
+import { CHANGELOGS } from '../scripts/release-check.mjs';
 
 const url = (name) => new URL(`../${name}`, import.meta.url);
 const read = (name) => readFileSync(url(name), 'utf8');
@@ -29,8 +30,6 @@ const PAGES = {
 };
 const ALL = Object.values(PAGES).flat();
 
-const UNRELEASED = { zh: '未发布', en: 'Unreleased', ja: '未リリース', ko: '미출시' };
-
 /** Lines outside code fences. */
 const prose = (text) => text.replace(/^```[\s\S]*?^```$/gm, '').split('\n');
 const headings = (text) => prose(text).filter((line) => /^#{1,6} /.test(line));
@@ -51,10 +50,10 @@ test('the version being released is the one in the install command, the changelo
       for (const version of found) assert.equal(version, pkg.version, `${file}: ${what}`);
     }
   }
-  // What is fixed but not released yet stands above the newest version, under its own heading.
+  // What is fixed but not released yet stands above the newest version, under its own heading; scripts/release-check.mjs keeps that out of a release.
   for (const { file, lang, text } of PAGES.CHANGELOG) {
     const versions = [...text.matchAll(/^## (.+)$/gm)].map((match) => match[1]);
-    if (versions[0] === UNRELEASED[lang]) versions.shift();
+    if (versions[0] === CHANGELOGS[lang].unreleased) versions.shift();
     assert.equal(versions[0], pkg.version, `${file}: the newest version`);
   }
 });

@@ -612,7 +612,7 @@ window.__ModuleLoader__.load({
       sessionFirst: '平均首字',
       sessionTotal: '平均耗时',
       sessionCompare: '官方价对比',
-      sessionSaveScope: (n, left) => `按本会话全部留存记录统计，${n} 次调用可对比${left ? `，${left} 次缺少可比价格，未纳入对比` : ''}。`,
+      sessionSaveScope: (n, left) => `按本会话全部留存记录统计，${n} 次调用可对比${left ? `，${left} 次缺少可比价格，未纳入对比（包括缓存写比输入贵、又没有官方缓存写价的调用）` : ''}。`,
       usageSessionsScope: '按所选时段统计',
       sessionTurnNoCompare: '暂无对照',
       sessionTurnsLoaded: '仅统计已加载的轮次。',
@@ -1264,7 +1264,7 @@ window.__ModuleLoader__.load({
       sessionFirst: 'Avg. first output',
       sessionTotal: 'Avg. total',
       sessionCompare: 'Official pricing',
-      sessionSaveScope: (n, left) => `Across all of this session's kept records, ${n} comparable${left ? ` and ${left} excluded for lack of comparable pricing` : ''}.`,
+      sessionSaveScope: (n, left) => `Across all of this session's kept records, ${n} comparable${left ? ` and ${left} excluded for lack of comparable pricing (including calls whose cache writes cost more than input and have no official price)` : ''}.`,
       usageSessionsScope: 'Amounts for the chosen period',
       sessionTurnNoCompare: 'No comparison yet',
       sessionTurnsLoaded: 'Only the turns loaded in the conversation are listed.',
@@ -1459,7 +1459,7 @@ window.__ModuleLoader__.load({
       usageVsOfficialMore: '比官方价多花',
       usageVsOfficialNone: '这些调用没有 ModelGo 价格，无法和官方价对比',
       // A call is left out for want of a checked price, but also for a higher band, an unchecked cache price or no saved estimate: said as such.
-      usageVsOfficialSub: (calls, left) => (!calls && left ? '暂无对照：对照在调用当时记下，从 0.10.0 版开始；更早的调用和当时无法对照的调用不计入' : (calls ? `按 ${calls} 次可对照的调用计` : '还没有可对比的调用') + (left ? `；${left} 次暂无可用对照，未计入（对照从 0.10.0 版开始记录）` : '')),
+      usageVsOfficialSub: (calls, left) => (!calls && left ? '暂无对照：对照在调用当时记下，从 0.10.0 版开始；更早的调用和当时无法对照的调用（例如缓存写比输入贵、又没有官方缓存写价）不计入' : (calls ? `按 ${calls} 次可对照的调用计` : '还没有可对比的调用') + (left ? `；${left} 次暂无可用对照，未计入（对照从 0.10.0 版开始记录；模型的缓存写比输入贵、又没有官方缓存写价时，带缓存写的调用不计入）` : '')),
     });
     Object.assign(EN, {
       modelDiscount: (d) => `${d.off}% off`,
@@ -1497,7 +1497,7 @@ window.__ModuleLoader__.load({
       usageVsOfficial: 'Saved vs. official',
       usageVsOfficialMore: 'More than official',
       usageVsOfficialNone: 'These calls have no ModelGo price to compare with the official one',
-      usageVsOfficialSub: (calls, left) => (!calls && left ? 'Nothing to compare: a comparison is recorded with each call since version 0.10.0; earlier calls, and calls that could not be compared then, are not counted' : (calls ? `Over ${calls} comparable calls` : 'No calls to compare yet') + (left ? `; ${left} with no usable comparison not counted (comparisons are recorded since version 0.10.0)` : '')),
+      usageVsOfficialSub: (calls, left) => (!calls && left ? 'Nothing to compare: a comparison is recorded with each call since version 0.10.0; earlier calls, and calls that could not be compared then (such as cache writes dearer than input with no official price for them), are not counted' : (calls ? `Over ${calls} comparable calls` : 'No calls to compare yet') + (left ? `; ${left} with no usable comparison not counted (comparisons are recorded since version 0.10.0; a call with cache writes is left out when they cost more than input and have no official price)` : '')),
     });
 
     // Strings for the website's offers in the banner, the saving in usage, and a price that may be low.
