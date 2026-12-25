@@ -2249,10 +2249,12 @@ window.__ModuleLoader__.load({
       .mgo-rename:focus-visible{outline:2px solid var(--mgo-blue-text);outline-offset:1px}
       body [data-mgo-panel] .mgo-item-main .mgo-input{min-width:0;height:28px;padding:0 8px}
       body [data-mgo-panel] .mgo-item-main .mgo-go{flex:none;height:26px;min-height:26px;padding:0 9px;font-size:12px}
-      @media (hover:hover){
+      /* Only beside the columns, where they keep a place on the name's line. In the stacked layout they may wrap to a line
+         of their own, which would be an empty one while they are hidden: there they always show. */
+      @media (hover:hover){@container mgo (width > 900px){
         .mgo-item:not(:hover) .mgo-rename:not(:focus-visible),
         .mgo-item:not(:hover) .mgo-go:not(:focus-visible){opacity:0;pointer-events:none}
-      }
+      }}
       /* Wide enough for a finger, and clear of New chat beside it. */
       @media (hover:none){.mgo-item-main .mgo-rename{width:32px;height:32px;margin:0 2px 0 0}}
       /* A long list holds one row per model: a backdrop blur per row (button, tile) makes Chrome drop
@@ -2281,20 +2283,20 @@ window.__ModuleLoader__.load({
       .mgo-pick-price{display:block;margin-top:1px;font-size:12px;color:var(--mgo-ink2);font-variant-numeric:tabular-nums}
       .mgo-pick .mgo-disc{flex:none;padding:1px 8px;font-size:11.5px}
       .mgo-pick .mgo-disc small{display:inline;font-size:10px;font-weight:600;color:inherit}
-      /* Keep the usual desktop row at the panel's default width. A long peak price can wrap. */
-      @container mgo (max-width:900px){
+      /* Around the panel's default width the columns are tighter, for the name's sake. A long peak price can wrap. */
+      @container mgo (max-width:980px){
         .mgo-facts{grid-template-columns:68px 142px 78px 38px 40px;gap:7px}
         .mgo-item-main{gap:6px}
         .mgo-item-main .mgo-name{gap:8px}
       }
       /* A touch screen always shows Rename and New chat: just above the stacked layout the context makes room for the name. */
-      @media (hover:none){@container mgo (max-width:940px){
+      @media (hover:none){@container mgo (max-width:980px){
         .mgo-facts{grid-template-columns:68px 142px 78px 40px;gap:7px}
         .mgo-facts>.mgo-context{display:none}
         .mgo-item-main{row-gap:8px}
       }}
       /* Too narrow for the columns beside a readable name: the name on its own line, the facts under it, no context. */
-      @container mgo (max-width:820px){
+      @container mgo (max-width:900px){
         .mgo-facts>.mgo-context{display:none}
         .mgo-item{position:relative;gap:4px 8px;padding:8px 60px 8px 19px}
         .mgo-item>.mgo-item-main{flex-basis:100%;flex-wrap:wrap}

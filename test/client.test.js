@@ -2065,10 +2065,10 @@ test('the peak chip never runs over the column before the price: it wraps above 
   assert.ok(Number(rule[1]) >= 176);
 });
 
-test('the facts of a model row go under its name up to 820 px, where the columns would cut the name off, and not on a desktop page (#40)', () => {
+test('the facts of a model row go under its name up to 900 px, where the columns would cut the name off, and not on a desktop page (#40)', () => {
   const source = fs.readFileSync(new URL('../client.js', import.meta.url), 'utf8');
   const [, block] = source.split('/* Too narrow for the columns beside a readable name');
-  assert.equal(block.match(/@container mgo \(max-width:(\d+)px\)/)[1], '820');
+  assert.equal(block.match(/@container mgo \(max-width:(\d+)px\)/)[1], '900');
   assert.match(block.split('/* discount badges')[0], /\.mgo-facts\{display:flex/);
 });
 
