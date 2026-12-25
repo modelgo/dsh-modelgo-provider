@@ -29,6 +29,8 @@ const PAGES = {
 };
 const ALL = Object.values(PAGES).flat();
 
+const UNRELEASED = { zh: '未发布', en: 'Unreleased', ja: '未リリース', ko: '미출시' };
+
 /** Lines outside code fences. */
 const prose = (text) => text.replace(/^```[\s\S]*?^```$/gm, '').split('\n');
 const headings = (text) => prose(text).filter((line) => /^#{1,6} /.test(line));
@@ -49,7 +51,12 @@ test('the version being released is the one in the install command, the changelo
       for (const version of found) assert.equal(version, pkg.version, `${file}: ${what}`);
     }
   }
-  for (const { file, text } of PAGES.CHANGELOG) assert.equal(/^## (.+)$/m.exec(text)?.[1], pkg.version, `${file}: the newest version`);
+  // What is fixed but not released yet stands above the newest version, under its own heading.
+  for (const { file, lang, text } of PAGES.CHANGELOG) {
+    const versions = [...text.matchAll(/^## (.+)$/gm)].map((match) => match[1]);
+    if (versions[0] === UNRELEASED[lang]) versions.shift();
+    assert.equal(versions[0], pkg.version, `${file}: the newest version`);
+  }
 });
 
 /** What a reader sees of a line: no tags, no link targets, no images. */

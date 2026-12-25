@@ -4,6 +4,10 @@
 
 🆕 New · ⚡ Changed · 🐞 Fixed · 👉 For you to do after updating
 
+## Unreleased
+
+- 🐞 Models on the OpenAI protocol: cache writes are no longer counted as input but priced at their own rate, so costs of models like amazon.ergo-1.0 are not too low; reasoning tokens are recorded too. Earlier records stay as they are.
+
 ## 0.14.0
 
 `2026-12-25`
