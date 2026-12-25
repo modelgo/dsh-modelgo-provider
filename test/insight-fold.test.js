@@ -179,6 +179,20 @@ test('compaction and pruning take the replaced messages out of the context; writ
   assert.equal(f.lists().events.find((e) => e.kind === 'compaction').tokens, 1000);
 });
 
+test('ModelGo\'s own calls are noted one by one, from when each began to its answer; no other\'s, and none of a parent\'s', () => {
+  const log = new Log('child', { at: T0, isSeeded: true, parentSession: 'p' });
+  log.use('modelgo', 'gpt-5').begin().reply().end();
+  log.add('session/end-seed', { inherited: true });
+  assert.deepEqual(brief(fold(log)).calls, []);
+  const at = log.time;
+  log.begin().reply({ usage: { inputTokens: 7, outputTokens: 5, cacheReadTokens: 3, cacheWriteTokens: 2 } }).reply({ usage: null });
+  log.use('deepseek', 'deepseek-v4.1-pro').reply().use('modelgo', 'gpt-5').end();
+  const from = log.time;
+  log.add('compaction/start', { compactionId: 'k', turn: null });
+  log.add('compaction/summary', { compactionId: 'k', summary: [], shadowedTokenCount: 1, provider: 'modelgo', model: 'gpt-5', usage: { inputTokens: 9, outputTokens: 1 } }, { after: 4000 });
+  assert.deepEqual(brief(fold(log)).calls, [['gpt-5', at, at + 500, 7, 5, 3, 2], ['gpt-5', from, from + 4000, 9, 1, 0, 0, 1]]);
+});
+
 test('nothing of the conversation is in what is kept, whether or not the lists for the page are made', () => {
   const secret = 'S3CRET-数据';
   const log = new Log('p', { at: T0 });

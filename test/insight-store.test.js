@@ -663,6 +663,33 @@ test('a log not read to its end: no last words are made up, nothing of it is rem
   }
 });
 
+test('DSH restarted under an open page: text and team are not said to be gone, nothing is read; opened again, they are there', async () => {
+  const { host, ids } = family(path.join(top, 'restarted'), 2);
+  const before = startPlugin({ config: { pricing: { enabled: false } }, extra: { sessionPersistence: host } });
+  await ready(before, 3);
+  await before.dispose();
+  const plugin = startPlugin({ config: { pricing: { enabled: false } }, extra: { sessionPersistence: host } });
+  try {
+    const { open } = host.asked;
+    const asks = [['insightText', { sessionId: 'lead', seqs: [1] }], ['insightText', { last: true, sessionIds: ids }], ['insightTeam', { sessionId: 'lead' }]];
+    for (const ask of asks) assert.deepEqual((await plugin.call(...ask)).value, { found: false, unopened: true }, ask[0]);
+    assert.equal(host.asked.open, open);
+    // The page's own Refresh, of one session.
+    assert.equal((await plugin.call('insightSession', { sessionId: 'lead', force: true })).value.found, true);
+    for (const ask of asks) assert.equal((await plugin.call(...ask)).value.found, true, ask[0]);
+  } finally { await plugin.call('insightClear'); await plugin.dispose(); }
+});
+
+test('last words of a log that cannot be read: said of that one, the others have theirs', async () => {
+  const { host, store } = setUp();
+  for (const id of ['bad', 'good']) host.put(new Log(id, { at: NOW - 60_000 }).begin(`words of ${id}`).reply().end());
+  await read(store);
+  const { texts } = store;
+  store.texts = function read(id, ...rest) { if (id === 'bad') throw new Error('EIO'); return texts.call(this, id, ...rest); };
+  const { said } = await store.lastSaid(['bad', 'good']);
+  assert.deepEqual([said.bad, said.good.last], [{ failed: true }, 'words of good']);
+});
+
 test('a team is read until there is enough of it: the rest have their totals, and that is said', async () => {
   const say = (log, k) => { for (let m = 0; m < 200; m += 1) log.say(`${m}${'x'.repeat(7000)}`, { kind: 'agent-message', senderSessionId: k ? 'lead' : 'kid-0' }); };
   const { host } = family(path.join(top, 'large-team'), 6, { extra: say });

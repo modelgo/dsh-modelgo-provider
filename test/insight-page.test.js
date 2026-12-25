@@ -335,6 +335,63 @@ test('a command cut short says so; too much text says so', async () => {
   assert.match(words(box('commands')), /Too much text: only part of it was fetched/);
 });
 
+test('a long message leaves no room for the answer: that is said, not left blank', async () => {
+  for (const [lang, says] of [['en', /Too much text: only part of it was fetched/], ['zh', /内容太多，这次只取了一部分/]]) {
+    // The answer was reached with nothing left of what one request may hold.
+    const answer = (blank) => (name, payload) => {
+      if (name !== 'insightText' || payload.last) return undefined;
+      const value = data.answer(name, payload);
+      const last = payload.seqs.at(-1);
+      return { ...value, over: blank, texts: { ...value.texts, [last]: { ...value.texts[last], blocks: [{ type: 'text', text: '', ...(blank ? { more: 900 } : {}) }] } } };
+    };
+    const step = async (blank) => { const { inside, words } = await openSession(lang, answer(blank)); return words(inside((n) => n.props['data-step'])[0]); };
+    assert.match(await step(true), says);
+    assert.doesNotMatch(await step(false), says, 'an answer without words is no part of one');
+  }
+});
+
+test('cards whose last words could not be read say so instead of waiting for ever, and are asked for again with a refresh', async () => {
+  for (const [lang, all, refresh, says] of [['en', 'All', 'Refresh', /could not be read/], ['zh', '全部', '刷新', /没读到/]]) {
+    for (const [what, none] of [['none reached', () => ({ found: true, said: {}, more: true })], ['each failed', ({ sessionIds }) => ({ found: true, said: Object.fromEntries(sessionIds.map((id) => [id, { failed: true }])) })], ['restarted', () => ({ found: false, unopened: true })]]) {
+      let well = false, n = 0;
+      const { press, inside, words } = await open(lang, { answer: (name, payload) => { if (name !== 'insightText' || !payload.last) return undefined; n += 1; return well ? data.answer(name, payload) : none(payload); } });
+      await press((node, text) => text === all);
+      const said = () => inside((node) => node.props.className === 'mgo-in-said').map(words);
+      assert.ok(said().length && said().every((one) => says.test(one) && !one.includes('…')), `${what}: ${said()[0]}`);
+      assert.ok(n < 8, `${what}: asked ${n} times`);
+      well = true;
+      await press((node, text) => text === refresh);
+      assert.ok(said().every((one) => !says.test(one)), `${what}: ${said()[0]}`);
+    }
+  }
+});
+
+test('DSH restarted under an open session: its text and team say to refresh, and are there once that is done', async () => {
+  for (const [lang, refresh, says, gone] of [['en', 'Refresh', /DSH was restarted, so this has to be read again/, /no longer there/], ['zh', '刷新', /DSH 重新启动过，这里的内容要重新读取/, /已经不在了/]]) {
+    for (const [name, tab] of [['insightText'], ['insightTeam', 'team']]) {
+      let opened = false;
+      const at = await openSession(lang, (asked, payload) => (asked === name && !payload.last && !opened ? { found: false, unopened: true } : undefined), tab);
+      assert.match(at.panel(), says, name);
+      assert.doesNotMatch(at.panel(), gone);
+      opened = true;
+      await at.press((n, text) => text === refresh);
+      assert.doesNotMatch(at.panel(), says, name);
+    }
+  }
+});
+
+test('records with a cost that are no call of a log are counted in words, over all and in one session', async () => {
+  for (const [lang, one, many] of [['en', /1 more ModelGo usage record has a cost but matches no call .* is not in the estimated cost\. The Usage tab has it\./, /1,234 more ModelGo usage records have a cost but match no call .* are not in the estimated cost/], ['zh', /另有 1 条 ModelGo 用量记录有费用，但对不上会话日志里的调用/, /另有 1,234 条 ModelGo 用量记录有费用/]]) {
+    for (const [n, says] of [[1, one], [1234, many]]) {
+      const { box, words } = await open(lang, { answer: (name, payload) => (name === 'insight' ? { ...data.answer(name, payload), unmatched: n } : undefined) });
+      assert.match(words(box('unmatched')), says);
+      const session = await openSession(lang, (name, payload) => (name === 'insightSession' ? { ...data.answer(name, payload), unmatched: n } : undefined));
+      assert.match(session.words(session.box('unmatched')), says);
+    }
+    assert.equal((await open(lang)).box('unmatched'), undefined);
+  }
+});
+
 test('the timeline: as shares it is always of the whole, whatever was chosen before; a curve stays in the drawing', async () => {
   const { press, inside, page } = await openSession('en', (name, payload) => {
     if (name !== 'insightSession') return undefined;

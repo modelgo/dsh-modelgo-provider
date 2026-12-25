@@ -179,6 +179,7 @@ window.__ModuleLoader__.load({
         sessionsAll: '全部会话', sessionsSub: (n) => (n ? `另有 ${n} 个子 Agent` : '没有用子 Agent'), sessions: '会话', sessionsN: (n) => `${n} 个会话`,
         tokenUse: 'Token 用量', turns: '轮次', calls: '模型调用', cost: '预估费用', priced: (a, b) => `已计价 ${a.toLocaleString()} / ${b.toLocaleString()} 次调用`,
         hit: '缓存命中', hitSub: (n) => `读自缓存 ${n}`, toolTime: (d) => `工具执行 ${d}`, active: '活跃时长',
+        unmatched: (n) => `另有 ${n.toLocaleString()} 条 ModelGo 用量记录有费用，但对不上会话日志里的调用（例如生成标题、被中断的调用），没有计入预估费用；“用量统计”里有。`,
         costRule: '费用只算官方价核对过的模型，按调用当时的厂商官方价；ModelGo 的调用按用量记录里的估算。',
         unmetered: (calls, tries) => `没有计入用量：${[calls ? `${calls.toLocaleString()} 次调用没有报告用量` : null, tries ? `${tries.toLocaleString()} 次失败或中断的尝试` : null].filter(Boolean).join('、')}。`,
         save: '换成 ModelGo 大约能省', saveMore: '换成 ModelGo 大约会多花', saveNone: '换成 ModelGo 能省多少',
@@ -214,7 +215,7 @@ window.__ModuleLoader__.load({
         actual: '实际', output: '输出', cache: '缓存', took: '耗时', firstOut: '首字', input: '输入', reply: '回复', kinds: { user: '用户', text: '正文', reasoning: '思考', call: '调用工具', schema: '参数格式' },
         browser: '上下文浏览器', request: '哪一次请求', current: '当前', nextRequest: '当前 · 下一次请求', compare: '和谁比', vsStep: '比前步', vsTurn: '比前轮', map: '面积图', sized: (n) => `估算合计 ≈ ${n}`, items: (n) => `${n.toLocaleString()} 项`, itemsCut: (n) => `中间有 ${n} 项太早，没有列出。`, others: (n) => `其余 ${n} 项`, noChange: '没有增减。', new1: '新增', gone1: '已移除',
         prefix: '前缀', suffix: '后缀', sections: (n) => `由 ${n} 段拼成，每段占整个系统提示词的比例：`,
-        textNone: '没有文字内容。', textCut: (n) => `后面还有 ${n} 个字没有显示`, textUnread: '日志太大，没读完，没找到这段内容。', textOver: '内容太多，这次只取了一部分。', lastUnread: '日志太大，没读完',
+        textNone: '没有文字内容。', textCut: (n) => `后面还有 ${n} 个字没有显示`, textUnread: '日志太大，没读完，没找到这段内容。', textOver: '内容太多，这次只取了一部分。', lastUnread: '日志太大，没读完', lastFailed: '没读到', unopened: 'DSH 重新启动过，这里的内容要重新读取。请点“刷新”。',
         events: '上下文事件', noEvents: '没有事件。', eventNames: { inject: '上下文注入', skill: '载入技能', compaction: '压缩上下文', prune: '剪枝', plan: '计划模式', 'goal-create': '创建目标', 'goal-complete': '完成目标', todo: '更新待办', agent: '创建子 Agent', task: '团队任务', message: '团队消息', model: '切换模型', ask: '向你提问' }, eventShort: { inject: '注入', compaction: '压缩', prune: '剪枝', model: '切换模型' },
         compacted: (n) => `摘要替换 ${n} 条消息`, planOn: '进入', planOff: '退出', todoDone: (a, b) => `完成 ${a} / ${b}`, taskNames: { pending: '待处理', in_progress: '进行中', completed: '已完成', deleted: '已删除' },
         files: '文件活动', filesN: (n) => `${n} 个文件`, noFiles: '没有读写文件。', read: '读取', write: '写入', searched: '搜索', image: '图片', findPath: '按路径过滤', fileSorts: { count: '按次数', lines: '按行数', last: '按最新', path: '按路径', name: '按文件名' }, agent: 'Agent', allAgents: '全部 Agent',
@@ -829,6 +830,7 @@ window.__ModuleLoader__.load({
         sessionsAll: 'All sessions', sessionsSub: (n) => (n ? `and ${n} ${n === 1 ? 'subagent' : 'subagents'}` : 'no subagents'), sessions: 'Sessions', sessionsN: (n) => `${n} ${n === 1 ? 'session' : 'sessions'}`,
         tokenUse: 'Tokens used', turns: 'Turns', calls: 'Model calls', cost: 'Estimated cost', priced: (a, b) => `${a.toLocaleString()} of ${b.toLocaleString()} calls priced`,
         hit: 'Cache hits', hitSub: (n) => `${n} read from cache`, toolTime: (d) => `Tools ran ${d}`, active: 'Active time',
+        unmatched: (n) => `${n.toLocaleString()} more ModelGo usage ${n === 1 ? 'record has a cost but matches' : 'records have a cost but match'} no call in the session logs (a title being made, or a call cut off, for example), and ${n === 1 ? 'is' : 'are'} not in the estimated cost. The Usage tab has ${n === 1 ? 'it' : 'them'}.`,
         costRule: 'Cost covers only models whose official price has been checked, at the vendor\'s official price at the time of the call; ModelGo calls use the estimate in the usage record.',
         unmetered: (calls, tries) => `Usage not counted: ${[calls ? `${calls.toLocaleString()} ${calls === 1 ? 'call' : 'calls'} that reported no usage` : null, tries ? `${tries.toLocaleString()} failed or interrupted ${tries === 1 ? 'attempt' : 'attempts'}` : null].filter(Boolean).join(', ')}.`,
         save: 'On ModelGo you would save about', saveMore: 'On ModelGo this would cost about', saveNone: 'What ModelGo would save',
@@ -864,7 +866,7 @@ window.__ModuleLoader__.load({
         actual: 'Actual', output: 'Output', cache: 'Cached', took: 'Took', firstOut: 'First output', input: 'Input', reply: 'Reply', kinds: { user: 'User', text: 'Text', reasoning: 'Thinking', call: 'Tool call', schema: 'Parameters' },
         browser: 'Context browser', request: 'Request', current: 'Current', nextRequest: 'Current · next request', compare: 'Compare with', vsStep: 'vs step', vsTurn: 'vs turn', map: 'Block map', sized: (n) => `Estimated ≈ ${n}`, items: (n) => `${n.toLocaleString()} ${n === 1 ? 'item' : 'items'}`, itemsCut: (n) => `${n} older items are not listed.`, others: (n) => `${n} others`, noChange: 'No change.', new1: 'new', gone1: 'removed',
         prefix: 'Prefix', suffix: 'Suffix', sections: (n) => `Put together from ${n} ${n === 1 ? 'section' : 'sections'}. The share of the whole system prompt each takes:`,
-        textNone: 'No text.', textCut: (n) => `${n} more characters not shown`, textUnread: 'The log is too large: the reading stopped before this was found.', textOver: 'Too much text: only part of it was fetched.', lastUnread: 'log too large, not read to its end',
+        textNone: 'No text.', textCut: (n) => `${n} more characters not shown`, textUnread: 'The log is too large: the reading stopped before this was found.', textOver: 'Too much text: only part of it was fetched.', lastUnread: 'log too large, not read to its end', lastFailed: 'could not be read', unopened: 'DSH was restarted, so this has to be read again. Choose "Refresh".',
         events: 'Context events', noEvents: 'No events.', eventNames: { inject: 'Context injected', skill: 'Skill loaded', compaction: 'Context compacted', prune: 'Pruned', plan: 'Plan mode', 'goal-create': 'Goal set', 'goal-complete': 'Goal reached', todo: 'To-dos updated', agent: 'Subagent started', task: 'Team task', message: 'Team message', model: 'Model switched', ask: 'Asked you' }, eventShort: { inject: 'Injected', compaction: 'Compacted', prune: 'Pruned', model: 'Model' },
         compacted: (n) => `a summary replaced ${n} messages`, planOn: 'on', planOff: 'off', todoDone: (a, b) => `${a} of ${b} done`, taskNames: { pending: 'Pending', in_progress: 'In progress', completed: 'Done', deleted: 'Deleted' },
         files: 'File activity', filesN: (n) => `${n} ${n === 1 ? 'file' : 'files'}`, noFiles: 'No files read or written.', read: 'Read', write: 'Written', searched: 'Searched', image: 'Images', findPath: 'Filter by path', fileSorts: { count: 'Count', lines: 'Lines', last: 'Latest', path: 'Path', name: 'Name' }, agent: 'Agent', allAgents: 'All agents',
@@ -5602,6 +5604,9 @@ window.__ModuleLoader__.load({
       const had = useRef(new Map()).current;
       const [, setTick] = useState(0);
       const key = want?.seqs?.length ? JSON.stringify([id, want.seqs, want.tool]) : undefined;
+      // Not there when it was asked for (cleared, or DSH restarted): asked again once the session or its team has been read anew.
+      const turn = useRef({ reads, n: 0 }).current;
+      if (turn.reads !== reads) { turn.reads = reads; if (had.get(key)?.gone) { had.delete(key); turn.n += 1; } }
       useEffect(() => {
         if (!key || !call || (had.has(key) && !had.get(key).error && !had.get(key).more && had.get(key).texts)) return undefined;
         const stop = stopper();
@@ -5610,11 +5615,11 @@ window.__ModuleLoader__.load({
         const put = (value) => { if (gone) return; had.set(key, value); if (had.size > 60) had.delete(had.keys().next().value); setTick((n) => n + 1); };
         call('insightText', { sessionId: id, ...want }, stop?.signal).then((value) => put(value?.found === false ? { gone: value } : { texts: value?.texts ?? {}, more: value?.more, over: value?.over }), (error) => put({ error }));
         return () => { gone = true; stop?.abort(); if (had.get(key)?.busy) had.delete(key); };
-      }, [key, Boolean(call)]);
+      }, [key, turn.n, Boolean(call)]);
       return key ? had.get(key) ?? { busy: true } : {};
     }
     /** Why a session, its team or its text is not there. */
-    const goneText = (s, value) => (value.cleared ? s.cleared : value.enabled === false ? s.sessionOff : s.gone);
+    const goneText = (s, value) => (value.cleared ? s.cleared : value.unopened ? s.unopened : value.enabled === false ? s.sessionOff : s.gone);
     const blockText = (block) => (block.type === 'call' ? `${block.name ?? ''} ${block.text}`.trim() : block.text);
     /** What one message says, read now. `index`: only this block of it (a section of the system prompt). */
     function MessageText({ t, call, id, seq, tool, index }) {
@@ -5832,9 +5837,12 @@ window.__ModuleLoader__.load({
 
     const CARDS = 12;
     /** What the user last said in each of these sessions, read from their logs a page of cards at a time. */
-    function useLastWords(call, rows) {
+    function useLastWords(call, rows, data) {
       const had = useRef(new Map()).current;
       const [, setTick] = useState(0);
+      // Nothing was learnt (cleared, DSH restarted, no answer): that is said, and asked again with the next figures.
+      const turn = useRef({ data, n: 0, lost: false }).current;
+      if (turn.data !== data) { turn.data = data; if (turn.lost) { turn.lost = false; turn.n += 1; } if (!data.progress?.running) for (const [id, one] of had) if (one.failed) had.delete(id); }
       const missing = rows.filter((row) => had.get(row.id)?.at !== row.last).slice(0, CARDS);
       const key = missing.map((row) => `${row.id} ${row.last}`).join('\n');
       useEffect(() => {
@@ -5842,19 +5850,21 @@ window.__ModuleLoader__.load({
         let gone = false;
         const stop = stopper();
         call('insightText', { last: true, sessionIds: missing.map((row) => row.id) }, stop?.signal).then((value) => {
-          // Cleared or turned off meanwhile: nothing was learnt about these sessions.
-          if (gone || !value?.said) return;
+          if (gone) return;
+          if (!value?.said) { turn.lost = true; setTick((n) => n + 1); return; }
+          // Not one of them: asking the same again would go no further.
+          const none = !missing.some((row) => value.said[row.id]);
           for (const row of missing) {
             const said = value.said[row.id];
             // The time ran out before this one: it is asked for again, with the others done.
-            if (!said && value.more) continue;
-            had.set(row.id, { at: row.last, text: said?.last, title: said?.title, more: said?.more });
+            if (!said && value.more && !none) continue;
+            had.set(row.id, { at: row.last, text: said?.last, title: said?.title, more: said?.more, failed: said?.failed || (none && value.more) });
           }
           setTick((n) => n + 1);
-        }, () => {});
+        }, () => { if (!gone) { turn.lost = true; setTick((n) => n + 1); } });
         return () => { gone = true; stop?.abort(); };
-      }, [key, Boolean(call)]);
-      return (id) => had.get(id);
+      }, [key, turn.n, Boolean(call)]);
+      return (id) => had.get(id) ?? (turn.lost ? { failed: true } : undefined);
     }
     const cardMoney = (t, row) => row.money.filter((m) => m.saved !== 0).map((m) => (m.saved < 0 ? h('span', { key: m.currency, className: 'mgo-in-more' }, t.insight.colSavedMore(money(-m.saved, m.currency)))
       : h('span', { key: m.currency, className: 'mgo-in-less' }, `${t.insight.colSaved} ${about(m.saved, m.currency)}`)));
@@ -5876,7 +5886,7 @@ window.__ModuleLoader__.load({
       const mine = every.filter((row) => at === undefined || (row.cwd ?? '') === at).sort((a, b) => by(b) - by(a) || b.last - a.last);
       const onPage = (rows) => { const last = Math.max(0, Math.ceil(rows.length / CARDS) - 1); const now = Math.min(page, last); return { now, pages: last + 1, list: rows.slice(now * CARDS, now * CARDS + CARDS) }; };
       // A search looks through every session's last words, so it reads them all, a page at a time.
-      const saidOf = useLastWords(call, words ? mine : onPage(mine).list);
+      const saidOf = useLastWords(call, words ? mine : onPage(mine).list, data);
       const all = mine.filter((row) => !words || [row.title ?? saidOf(row.id)?.title ?? '', row.cwd ?? '', saidOf(row.id)?.text ?? '', ...row.models].some((text) => text.toLowerCase().includes(words)));
       const { now, pages, list } = onPage(all);
       const turnPage = (to) => setPage(Math.max(0, Math.min(pages - 1, to)));
@@ -5891,7 +5901,7 @@ window.__ModuleLoader__.load({
           h('span', { className: 'mgo-in-tags' }, h('span', { className: 'mgo-tag plain mgo-ellipsis', title: row.cwd }, row.folder), row.agents ? h('span', { className: 'mgo-tag plain' }, s.agents(row.agents)) : null),
           h('span', { className: 'mgo-in-cardbody' }, h(Donut, { size: 72, segments: cats, top: row.lastInput ? shortTokens(row.lastInput) : '—', sub: row.lastInput && row.contextWindow ? fraction(row.lastInput / row.contextWindow) : undefined }),
             h('span', { className: 'mgo-in-factlist' }, fact(s.turns, s.turnsSteps(row.turns, row.steps)), fact(s.tokensAll, shortTokens(row.tokens)), fact(s.costAll, costLines(row.cost)), gain.length ? h('span', { key: 'gain', className: 'mgo-in-fact' }, h('span', null, s.onModelgo), h('b', null, gain)) : null)),
-          h('span', { className: 'mgo-in-said' }, h('span', null, s.lastSaid), h('span', { className: 'mgo-ellipsis', title: said?.text }, said ? said.text ?? (said.more ? s.lastUnread : '—') : '…'))));
+          h('span', { className: 'mgo-in-said' }, h('span', null, s.lastSaid), h('span', { className: 'mgo-ellipsis', title: said?.text }, said ? said.text ?? (said.failed ? s.lastFailed : said.more ? s.lastUnread : '—') : '…'))));
       };
       const named = filter && { project: s.filteredProject }[filter.kind];
       return h('section', { key: 'sessions', className: 'mgo-in-sessions', 'data-insight': 'sessions' },
@@ -6033,7 +6043,7 @@ window.__ModuleLoader__.load({
       const fact = (label, value) => (value === undefined ? null : h('span', { key: label }, `${label} `, h('b', null, value)));
       const say = (label, ...body) => h('div', { key: label, className: 'mgo-in-sayline' }, h('span', null, label), h('div', { className: 'mgo-grow' }, ...body));
       const names = (list) => { const counts = new Map(); for (const one of list) counts.set(one, (counts.get(one) ?? 0) + 1); return [...counts].map(([one, n]) => h('code', { key: one }, n > 1 ? `${one} ×${n}` : one)); };
-      const text = (seq) => (got.error ? t.loadFailed(describe(t, got.error)) : got.gone ? goneText(s, got.gone) : got.texts ? line(seq) || (got.more && !got.texts[seq] ? s.textUnread : null) : t.loading);
+      const text = (seq) => (got.error ? t.loadFailed(describe(t, got.error)) : got.gone ? goneText(s, got.gone) : got.texts ? line(seq) || (got.more && !got.texts[seq] ? s.textUnread : got.over && got.texts[seq]?.blocks.some((block) => block.type === 'text' && block.more) ? s.textOver : null) : t.loading);
       return h('div', { className: 'mgo-in-step', 'data-step': true },
         h('div', { className: 'mgo-section-head' }, h('h4', { className: 'mgo-grow' }, name, h('span', { className: 'mgo-note' }, ` ${row.model}`)), h('span', { className: 'mgo-note' }, `${localDay(row.t)} ${secondText(row.t)}`)),
         h('div', { className: 'mgo-in-pills' }, fact(s.actual, shortTokens(inputOf(row))), fact(s.output, shortTokens(row.output)), fact(s.cache, percent(METRICS.hit(row))), fact(s.speed, speedOf(row) === undefined ? undefined : speedText(speedOf(row))), fact(s.took, spanText(t, row.ms)), row.firstMs === undefined ? null : fact(s.firstOut, duration(row.firstMs))),
@@ -6544,7 +6554,7 @@ window.__ModuleLoader__.load({
       return h('div', { className: 'mgo-insight' }, head,
         data.partial ? h('p', { key: 'partial', className: 'mgo-notice warn', role: 'status' }, s.partial) : null,
         data.elsewhere.calls ? h(InsightSaving, { key: 'saving', t, data, scoped: true }) : null,
-        sessionStats(t, data, () => setTab('team')), insightUnmetered(t, data.total),
+        sessionStats(t, data, () => setTab('team')), insightUnmetered(t, data.total), insightUnmatched(t, data.unmatched),
         h('div', { key: 'rings', className: 'mgo-in-pair' }, tokenRing(t, data, tokenBand(t, data)), timeRing(t, data, timeBand(t, data))),
         h('div', { key: 'context', className: 'mgo-in-pair' }, h('div', { className: 'mgo-in-stack' }, contextNow(t, data), h(ContextTimeline, { t, call, data, at, onPick: setAt })), h(ContextBrowser, { t, call, data, at, onPick: setAt })),
         h('div', { key: 'did', className: 'mgo-in-pair' }, h(ContextEvents, { t, call, data }), h(FileActivity, { t, files: data.files, more: data.fileCount - data.files.length, cwd: data.cwd })),
@@ -6555,6 +6565,8 @@ window.__ModuleLoader__.load({
 
     /** What the figures above leave out, because the provider said nothing of it. */
     const insightUnmetered = (t, sum) => (sum.unmetered || sum.retries ? h('p', { key: 'unmetered', className: 'mgo-note', 'data-insight': 'unmetered' }, t.insight.unmetered(sum.unmetered, sum.retries)) : null);
+    /** Records of the usage file with a cost that no call here could be found for. */
+    const insightUnmatched = (t, n) => (n ? h('p', { key: 'unmatched', className: 'mgo-note', 'data-insight': 'unmatched' }, t.insight.unmatched(n)) : null);
     /** Asked again this often while logs are being read behind the page. */
     const INSIGHT_POLL_MS = 1500;
     /** The Insight tab. Nothing is asked of the Host, and so no log read, before the tab is first opened. */
@@ -6657,7 +6669,7 @@ window.__ModuleLoader__.load({
             insightTile(s.tools, sum.toolCalls.toLocaleString(), s.toolTime(spanText(t, data.time.rows.find((row) => row.part === 'tools')?.ms ?? 0))),
             insightTile(s.active, spanText(t, activeOf(data)), `${s.calls} ${sum.calls.toLocaleString()}`)),
           h(RangeUsage, { t, series: data.series, cost: sum.cost }), h(ActivityMap, { t, days: data.activity, day, onDay: pickDay })),
-        insightUnmetered(t, sum),
+        insightUnmetered(t, sum), insightUnmatched(t, data.unmatched),
         h('div', { key: 'rings', className: 'mgo-in-pair' }, tokenRing(t, data), timeRing(t, data)),
         h('div', { key: 'tallies', className: 'mgo-in-four' }, [['project', 'project', s.projects, s.noProjects, 'projects', s.projectSum], ['skill', 'skill', s.skills, s.noSkills, 'skills', s.skillSum], ['tool', 'tool', s.tools, s.noTools, 'tools', s.toolSum], ['program', 'command', s.commands, s.noCommands, 'programs', s.programSum]].map(([kind, icon, title, empty, of, words]) => {
           const list = data.ever[of];

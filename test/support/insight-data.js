@@ -37,8 +37,9 @@ export function insightData({ now = Date.now(), count = 30, seed = 4, reading = 
         const tools = step === 1 ? [] : Array.from({ length: 1 + rnd.int(2) }, () => { const [name, args] = rnd.pick(TOOLS); return [name, args, 200 + rnd.int(9000), 'line of output '.repeat(50 + rnd.int(900)), { isError: rnd.next() < 0.08 }]; });
         const fresh = 800 + rnd.int(6000);
         const output = 150 + rnd.int(2600);
+        const sent = log.time;
         log.reply({ usage: { inputTokens: fresh, outputTokens: output, cacheReadTokens: context, reasoningTokens: Math.floor(output / 3) }, thinking: 'hmm '.repeat(200), text: 'I looked at it. '.repeat(20), wait: 600 + rnd.int(2500), write: 2000 + rnd.int(20_000), tools });
-        if (route[0] === 'modelgo') usage.push({ t: log.time, m: route[1], s: log.id, i: fresh, o: output, cr: context, cw: 0, c: (fresh * 2 + context * 0.2 + output * 10) / 1e6, cur: 'USD' });
+        if (route[0] === 'modelgo') usage.push({ t: sent, m: route[1], s: log.id, i: fresh, o: output, cr: context, cw: 0, c: (fresh * 2 + context * 0.2 + output * 10) / 1e6, cur: 'USD' });
         context += fresh + output;
       }
       if (rnd.next() < 0.3) log.add('todo/write', { todos: [{ status: 'completed' }, { status: 'pending' }] });
