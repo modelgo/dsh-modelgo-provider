@@ -39,6 +39,11 @@
 - **排行和分布：** 工具、技能、命令程序，以及服务商、模型、项目。点工具、技能、命令程序、模型或项目的名字，只列出相关会话。
 - **会话：** 可以搜索、排序、按项目分组。点开一个会话，能看到当前上下文、每次调用的上下文变化、上下文事件、读写过的文件、命令程序、最占地方的内容、工具定义和子智能体。会话顶部的 **ModelGo** 页签里也有**上下文洞察**。
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/modelgo/dsh-modelgo-provider/HEAD/docs/images/screenshot-insight-zh-dark.png">
+  <img alt="洞察页签（近 7 天，示例数据）：Token、模型调用、缓存命中、会话、对话轮数、工具调用、工作时长和首字等待八个数字；「换成 ModelGo 大约能省」列出三个模型的调用次数、厂商官方价、ModelGo 价和差额，并写明哪些调用没有计入；下面是按服务商的 Token 趋势和近 13 周的 Token 活动方格" src="images/screenshot-insight-zh-light.png" width="100%">
+</picture>
+
 各类内容的占比是按内容大小估算的，总数以服务商报告的 Token 数为准。读取和保存的内容见[网络与隐私](privacy.zh.md#洞察读什么存什么)。
 
 ## 一键自检

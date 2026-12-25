@@ -23,7 +23,7 @@
 명령줄:
 
 ```sh
-dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.13.0
+dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.14.0
 ```
 
 다른 프로필에서는 `--profile tui` 또는 `--profile headless`를 사용하세요.
@@ -44,14 +44,14 @@ DSH 0.2.1-rc.1 이상, 0.5.0 미만이 필요합니다(0.5.0과 그 사전 출�
 <td width="50%" align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-key-en-dark.png">
-  <img alt="왼쪽 사이드바 ModelGo 페이지의 Get started 탭. 키는 설정되지 않음(Not set). 배너의 첫 항목은 최대 70% 절약(공급사 공식 가격 대비)이고, 이어서 키 하나로 100+ 모델, OpenAI·Anthropic·Gemini 등의 API, SLA 99.5%. 탭은 Get started, Usage, Models, Images. Connect ModelGo 아래에 세 단계, API key 입력란, Verify and save 버튼" src="images/screenshot-key-en-light.png" width="100%">
+  <img alt="왼쪽 사이드바 ModelGo 페이지의 Get started 탭. 키는 설정되지 않음(Not set). 배너의 첫 항목은 최대 70% 절약(공급사 공식 가격 대비)이고, 이어서 키 하나로 100+ 모델, OpenAI·Anthropic·Gemini 등의 API, SLA 99.5%. 탭은 Get started, Usage, Insight, Models, Images. Connect ModelGo 아래에 세 단계, API key 입력란, Verify and save 버튼" src="images/screenshot-key-en-light.png" width="100%">
 </picture>
 <br><sub>② 여기에 키를 붙여넣고 Verify and save 클릭(키를 붙여넣기 전 화면)</sub>
 </td>
 <td width="50%" align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-picker-en-dark.png">
-  <img alt="열린 상태의 DSH 모델 선택기. ModelGo 그룹 아래에 사용할 수 있는 모델이 나열됨" src="images/screenshot-picker-en-light.png" width="100%">
+  <img alt="열린 상태의 DSH 모델 선택기. ModelGo 그룹 아래에 사용할 수 있는 모델이 공급사 로고와 함께 나열됨" src="images/screenshot-picker-en-light.png" width="100%">
 </picture>
 <br><sub>③ 모델 선택기에서 ModelGo 모델 선택(목록은 키에 따라 다름)</sub>
 </td>
@@ -67,7 +67,7 @@ export MODELGO_API_KEY=mgk_...
 ```
 
 > [!NOTE]
-> 이전 버전에서 0.13.0으로 업데이트한 뒤에는 모델 메뉴의 **추론 수준**을 확인하세요.
+> 이전 버전(0.13.0 미만)에서 업데이트한 뒤에는 모델 메뉴의 **추론 수준**을 확인하세요.
 > - Default로 표시되는데 사고를 원하지 않으면: Off를 한 번 고르세요.
 > - 여전히 Off로 표시되는데 사고를 원하면: Default를 고르세요.
 

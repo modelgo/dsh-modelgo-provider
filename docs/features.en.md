@@ -39,6 +39,11 @@ The **Insight** tab adds up every DSH session on this computer, whatever the pro
 - **Rankings and breakdowns:** tools, skills and command programs, and providers, models and projects. Choose the name of a tool, skill, program, model or project to list only the sessions that used it.
 - **Sessions:** search, sort, or group by project. Open one to see its context now, how the context changed call by call, context events, the files read and written, command programs, the largest items, tool definitions and subagents. The session's **ModelGo** tab has the same under **Context insight**.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-insight-en-dark.png">
+  <img alt="The Insight tab (last 7 days, sample data): eight figures for tokens, model calls, cache hits, sessions, turns, tool calls, working time and first output; On ModelGo you would save about lists three models with their calls, official price, ModelGo price and the difference, and says which calls are not counted; below, the token trend by provider and the token activity of the last 13 weeks" src="images/screenshot-insight-en-light.png" width="100%">
+</picture>
+
 The shares of each class are estimated from the size of the content; the totals are the token counts the provider reported. For what is read and kept, see [Network and privacy](privacy.en.md#what-insight-reads-and-keeps).
 
 ## Self-check

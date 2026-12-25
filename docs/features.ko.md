@@ -39,6 +39,11 @@
 - **순위와 분포:** 도구, 스킬, 명령 프로그램, 그리고 제공업체, 모델, 프로젝트. 도구, 스킬, 프로그램, 모델, 프로젝트 이름을 고르면 그것을 쓴 세션만 표시합니다.
 - **세션:** 검색, 정렬, 프로젝트별 묶기를 지원합니다. 세션을 열면 현재 컨텍스트, 호출별 컨텍스트 변화, 컨텍스트 이벤트, 읽고 쓴 파일, 명령 프로그램, 가장 큰 항목, 도구 정의, 하위 에이전트를 볼 수 있습니다. 세션의 **ModelGo** 탭에 있는 **Context insight**에서도 같은 내용을 볼 수 있습니다.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-insight-en-dark.png">
+  <img alt="Insight 탭(최근 7일, 샘플 데이터). 토큰, 모델 호출, 캐시 적중, 세션, 턴, 도구 호출, 작업 시간, 첫 출력의 여덟 가지 수치. On ModelGo you would save about에 세 모델의 호출 수, 공식 가격, ModelGo 가격, 차액과 집계에서 빠진 호출을 표시. 그 아래에 제공업체별 토큰 추이와 최근 13주의 토큰 활동" src="images/screenshot-insight-en-light.png" width="100%">
+</picture>
+
 종류별 비율은 내용의 크기로 추정한 값이고, 합계는 제공업체가 보고한 토큰 수입니다. 읽고 저장하는 내용은 [네트워크와 개인정보 보호](privacy.ko.md#insight가-읽고-저장하는-내용)를 참고하세요.
 
 ## 자체 점검

@@ -2,7 +2,31 @@
 
 # Changelog
 
-🆕 New · ⚡ Changed · 👉 For you to do after updating
+🆕 New · ⚡ Changed · 🐞 Fixed · 👉 For you to do after updating
+
+## 0.14.0
+
+`2026-12-25`
+
+- ⚡ The ModelGo page and the session usage are now white cards with thin lines, without gradients. The balance, what the key can still spend and the top-up link share one line that opens for details.
+- ⚡ **Self-check** is no longer a tab of its own: it is now **Self-check and updates**, at the foot of the **Usage** tab, and checks when you open it.
+- ⚡ The estimated cost of each turn moved next to **Usage** in the toolbar under the reply; open it for the details of the turn and the session total.
+- 🆕 In the model picker, every ModelGo model has its vendor's logo in front, and ModelGo in the sidebar now has its own logo.
+- 🆕 New **Insight** tab: tokens, time, tools and projects of every DSH session on this computer, whatever the provider. Open a session to see how its context changed. Read on this computer only, never uploaded.
+- 🆕 **Insight** also estimates what calls to other providers would save on ModelGo. It compares only models whose official price has been checked, at the prices of the time of the call.
+- 🆕 Image generation works with Gemini image models. The **Images** tab lets you search models, start from example prompts and see the images kept on this computer.
+- 🆕 You can choose a **reasoning level** for gpt-6.3-astra, claude-opus-5.6, claude-sonnet-5.6, step-5, minimax-m4, glm-5.4 and qwen4-35b-a3b.
+- 🐞 In peak hours a model's price is no longer covered by the notice under it, and in narrower windows names and prices no longer run into each other.
+- 🐞 Models without a discount also show their regular price in peak hours; the price right now is in the notice under it.
+- 🐞 The peak-hour hint appears as soon as you switch to a model in peak hours, before you send a message, and for each such model you try.
+- 🐞 Closing the peak-hour hint with × covers the current period only: with the page left open, it appears again in the next one.
+- 🐞 The peak-hour hint no longer suggests models with an output price of 0, and has no switch button when you may not switch models.
+- 🐞 If you renamed the credential with `apiKeyEnv`, saving and removing the key on the page now use that name; until now a key saved there was not used.
+- 🐞 The first two calls after a new install now get an estimated cost too.
+- 🐞 After you save a key, the page no longer moves down and jumps back a few seconds later.
+- 🐞 The **Usage** tab says that the comparison with official prices has been recorded since 0.10.0; it does not start again with every update.
+- 👉 After updating, reload DSH pages that are already open; the logos in the model picker appear only then.
+- 👉 To see what you would save, open **Insight** once. Prices to compare with are noted only from the first time the site's prices are read after the update; earlier calls get no amount.
 
 ## 0.13.0
 
