@@ -11,7 +11,7 @@ import { parsePrice, ratesFor } from '../lib/pricing.js';
 import { summarize } from '../lib/usage.js';
 import { loadClient } from './support/browser.js';
 import { insightPage } from './support/insight-data.js';
-import { chromePath, measurePages, measureRows, toHtml } from './support/render.js';
+import { chromePath, measurePages, measureRows, measureTips, toHtml } from './support/render.js';
 
 const WIDTHS = [420, 560, 659, 660, 661, 700, 760, 761, 800, 820, 821, 860, 895, 900, 901, 920, 940, 980, 1040, 1100];
 /** Up to here the facts go under the name; a desktop settings page (from about 908 px) keeps the columns. */
@@ -77,6 +77,21 @@ for (const situation of ['rest', 'hover', 'keyboard', 'touch']) {
     assert.deepEqual(rows.filter((row) => row.stacked !== (row.width <= STACKED)).map(at), []);
   });
 }
+
+test('the notes of a model row in a real Chrome: what its icons mean and what a discount is off from show when pointed at, reached with Tab and tapped', { skip }, async () => {
+  assert.ok(chrome, 'CI has a Chrome; without one the notes go unchecked');
+  const { css, html } = await mounted('zh', CALM);
+  for (const [selector, count, text] of [['.mgo-item .mgo-vis', MODELS.length, /^输入：文本、图片 · 输出：文本$/], ['.mgo-item .mgo-rate', MODELS.filter(([, , , was]) => was).length, /标价：ModelGo 价格目录里的折前价$/]]) {
+    for (const width of [420, 1100]) {
+      const tips = await measureTips(chrome, { css, html, width, selector });
+      assert.equal(tips.length, count);
+      for (const { text: said, ...seen } of tips) {
+        assert.match(said, text);
+        assert.deepEqual(seen, { before: false, hover: true, key: true, tap: true }, `${selector} ${width}px`);
+      }
+    }
+  }
+});
 
 /** The page as it opens, on usage, with the self-check folded (`folded`) or opened, and a saving or a loss against official prices. */
 const usagePage = async (lang, { folded = false, dearer = false } = {}) => {

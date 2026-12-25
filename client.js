@@ -2478,7 +2478,7 @@ window.__ModuleLoader__.load({
       body [data-mgo-panel] .mgo-rate .mgo-disc.compact{padding:1px 6px;border:0;border-radius:5px;cursor:inherit;line-height:18px;font-size:11.5px;font-weight:550;background:var(--mgo-ok-soft);color:var(--mgo-ok);font-variant-numeric:tabular-nums}
       .mgo-hover-tip{position:absolute;bottom:calc(100% + 7px);left:calc(50% + var(--tip-shift,0px));transform:translateX(-50%);display:none;flex-direction:column;gap:4px;z-index:10;width:min(234px,85vw);padding:12px;background:var(--mgo-card);box-shadow:0 4px 18px #0002;border:1px solid var(--mgo-line);border-radius:9px;white-space:normal;overflow-wrap:anywhere;font-size:11px;line-height:1.5;text-align:left;color:var(--mgo-ink2)}
       .mgo-rate-tip strong,.mgo-rate-tip .mgo-was{font-size:12px;color:var(--mgo-ink);text-decoration:none}
-      .mgo-rate:is(:hover,:focus):not([data-dismissed])>.mgo-hover-tip,
+      :is(.mgo-rate,.mgo-vis):is(:hover,:focus):not([data-dismissed])>.mgo-hover-tip,
       .mgo-saving-info:is(:hover,:focus-visible):not([data-dismissed])>.mgo-hover-tip{display:flex}
       .mgo-hover-tip::after{content:"";position:absolute;inset:100% 0 auto;height:9px}
       [data-below]>.mgo-hover-tip{bottom:auto;top:calc(100% + 7px)}

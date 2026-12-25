@@ -4,7 +4,7 @@
  * other. No dependency: it runs the Chrome already on the machine, headless,
  * with a home and a profile of its own.
  */
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -174,6 +174,77 @@ const measureArea = (widths) => {
 export const measureRows = (chrome, options) => run(chrome, measure, options);
 /** Every case, a whole page, at every width: [{ case, width, texts, covered, cut, lead, promo, figures, first }]. `first`: the first figure's colours. `dark` draws DSH's dark theme. */
 export const measurePages = (chrome, options) => run(chrome, measureArea, options);
+
+/**
+ * Which notes a reader gets to see: each element of `selector` in the page is pointed at with the mouse, reached with
+ * Tab and tapped, as Chrome itself does it, and its note (`.mgo-hover-tip`) looked at each time:
+ * [{ text, before, hover, key, tap }]. Styles alone decide here; the page's scripts do not run.
+ */
+export async function measureTips(chrome, { css, html, width, selector }) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'modelgo-chrome-'));
+  const file = path.join(dir, 'page.html');
+  fs.writeFileSync(file, `${documentOf(css, { tips: html }, 'rest')}<style>[data-case]{width:${width}px;padding-top:200px}</style>`);
+  const child = spawn(chrome, ['--headless=new', '--remote-debugging-pipe', `--user-data-dir=${path.join(dir, 'profile')}`, '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--disable-extensions', '--disable-background-networking', '--disable-component-update', '--use-mock-keychain', 'about:blank'],
+    { env: { ...process.env, HOME: dir }, stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
+  const waiting = new Map();
+  const gone = new Promise((done) => { child.once('close', done); child.once('error', done); });
+  const fail = (error) => { for (const { reject } of waiting.values()) reject(error); waiting.clear(); };
+  void gone.then(() => fail(new Error('Chrome is gone')));
+  const timer = setTimeout(() => { fail(new Error('Chrome did not answer')); child.kill('SIGKILL'); }, 60_000);
+  child.stdio[3].on('error', () => {});
+  let rest = '';
+  child.stdio[4].setEncoding('utf8').on('data', (data) => {
+    const messages = (rest + data).split('\0');
+    rest = messages.pop();
+    for (const message of messages.map((text) => JSON.parse(text))) {
+      const call = waiting.get(message.id);
+      waiting.delete(message.id);
+      if (message.error) call?.reject(new Error(message.error.message)); else call?.resolve(message.result);
+    }
+  });
+  let id = 0;
+  let sessionId;
+  const send = (method, params = {}) => new Promise((resolve, reject) => { id += 1; waiting.set(id, { resolve, reject }); child.stdio[3].write(`${JSON.stringify({ id, method, params, sessionId })}\0`); });
+  const evaluate = async (expression) => { const { result, exceptionDetails } = await send('Runtime.evaluate', { expression, returnByValue: true }); if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text); return result.value; };
+  try {
+    const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
+    ({ sessionId } = await send('Target.attachToTarget', { targetId, flatten: true }));
+    await send('Emulation.setDeviceMetricsOverride', { width: width + 32, height: 900, deviceScaleFactor: 1, mobile: false });
+    await send('Emulation.setFocusEmulationEnabled', { enabled: true });
+    await send('Page.navigate', { url: `file://${file}` });
+    const all = `[...document.querySelectorAll(${JSON.stringify(selector)})]`;
+    for (const until = Date.now() + 20_000; !(await evaluate(`location.protocol === 'file:' && document.readyState === 'complete'`));) {
+      if (Date.now() > until) throw new Error('the page did not load');
+      await new Promise((done) => setTimeout(done, 20));
+    }
+    const out = [];
+    for (let i = 0, count = await evaluate(`${all}.length`); i < count; i += 1) {
+      const sees = () => evaluate(`(() => { const tip = ${all}[${i}].querySelector('.mgo-hover-tip'); const box = tip?.getBoundingClientRect(); return Boolean(box?.width && box.height && tip.checkVisibility({ opacityProperty: true, visibilityProperty: true })); })()`);
+      const rested = async () => { await evaluate('document.activeElement.blur()'); await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 }); return sees(); };
+      const [x, y, text] = await evaluate(`(() => { const el = ${all}[${i}]; el.scrollIntoView({ block: 'center' }); const box = el.getBoundingClientRect(); return [box.left + box.width / 2, box.top + box.height / 2, el.querySelector('.mgo-hover-tip')?.textContent ?? '']; })()`);
+      const seen = { text, before: await rested() };
+      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+      seen.hover = await sees();
+      await rested();
+      // From the start of its own row, Tab until it has the focus.
+      await evaluate(`(() => { const from = document.createElement('span'); from.tabIndex = -1; ${all}[${i}].before(from); from.focus(); })()`);
+      for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+      seen.key = (await evaluate(`document.activeElement === ${all}[${i}]`)) && await sees();
+      await rested();
+      await send('Emulation.setTouchEmulationEnabled', { enabled: true });
+      await send('Input.synthesizeTapGesture', { x, y });
+      seen.tap = await sees();
+      await send('Emulation.setTouchEmulationEnabled', { enabled: false });
+      out.push(seen);
+    }
+    return out;
+  } finally {
+    clearTimeout(timer);
+    child.kill('SIGKILL');
+    await gone;
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+}
 
 async function run(chrome, measure, { css, cases, widths, situation, dark }) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'modelgo-chrome-'));
