@@ -4,10 +4,10 @@
  * other. No dependency: it runs the Chrome already on the machine, headless,
  * with a home and a profile of its own.
  */
-import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { runChrome, startChrome } from '../../scripts/chrome.mjs';
 
 const PLACES = {
   darwin: ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Chromium.app/Contents/MacOS/Chromium'],
@@ -184,17 +184,16 @@ export const measurePages = (chrome, options) => run(chrome, measureArea, option
  * It has the styles and the markup, not the page's scripts. Focus is as in a window in front, so `:focus-visible` is Chrome's own.
  */
 async function withPage(chrome, { css, html, width }, use) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'modelgo-chrome-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'modelgo-page-'));
   const file = path.join(dir, 'page.html');
   // As the styles are written: this Chrome has a mouse, so nothing is swapped but what a machine may say about it.
   fs.writeFileSync(file, `${documentOf(css, { page: html }, 'rest')}<style>[data-case]{width:${width}px;padding-top:200px}</style>`);
-  const child = spawn(chrome, ['--headless=new', '--remote-debugging-pipe', `--user-data-dir=${path.join(dir, 'profile')}`, '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--disable-extensions', '--disable-background-networking', '--disable-component-update', '--use-mock-keychain', 'about:blank'],
-    { env: { ...process.env, HOME: dir }, stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
+  const { child, close } = startChrome(chrome, ['--remote-debugging-pipe', 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
   const waiting = new Map();
   const gone = new Promise((done) => { child.once('close', done); child.once('error', done); });
   const fail = (error) => { for (const { reject } of waiting.values()) reject(error); waiting.clear(); };
   void gone.then(() => fail(new Error('Chrome is gone')));
-  const timer = setTimeout(() => { fail(new Error('Chrome did not answer')); child.kill('SIGKILL'); }, 60_000);
+  const timer = setTimeout(() => { fail(new Error('Chrome did not answer')); void close(); }, 60_000);
   child.stdio[3].on('error', () => {});
   let rest = '';
   child.stdio[4].setEncoding('utf8').on('data', (data) => {
@@ -240,9 +239,7 @@ async function withPage(chrome, { css, html, width }, use) {
     });
   } finally {
     clearTimeout(timer);
-    child.kill('SIGKILL');
-    await gone;
-    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    try { await close(); } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); }
   }
 }
 
@@ -334,15 +331,14 @@ export const measurePicks = (chrome, page) => withPage(chrome, page, async ({ ev
 });
 
 async function run(chrome, measure, { css, cases, widths, situation, dark }) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'modelgo-chrome-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'modelgo-page-'));
   try {
     const page = path.join(dir, 'page.html');
     fs.writeFileSync(page, `${documentOf(css, cases, situation, dark)}<script>(${measure})(${JSON.stringify(widths)})</script>`);
-    const args = ['--headless=new', `--user-data-dir=${path.join(dir, 'profile')}`, '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--disable-extensions', '--disable-background-networking', '--disable-component-update', '--use-mock-keychain', '--window-size=1300,1000', '--dump-dom', `file://${page}`];
-    const html = await new Promise((done, fail) => {
-      execFile(chrome, args, { env: { ...process.env, HOME: dir }, timeout: 60_000, maxBuffer: 1 << 28 }, (error, stdout, stderr) => (/id="measured"/.test(stdout) ? done(stdout) : fail(new Error(`Chrome measured nothing: ${error?.message ?? ''}\n${stderr.slice(-2000)}`))));
-    });
-    return JSON.parse(decodeURIComponent(html.match(/<pre id="measured">([^<]*)<\/pre>/)[1]));
+    const { stdout, stderr, error } = await runChrome(chrome, ['--window-size=1300,1000', '--dump-dom', `file://${page}`]);
+    const measured = stdout.match(/<pre id="measured">([^<]*)<\/pre>/);
+    if (!measured) throw new Error(`Chrome measured nothing: ${error?.message ?? ''}\n${stderr.slice(-2000)}`);
+    return JSON.parse(decodeURIComponent(measured[1]));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
