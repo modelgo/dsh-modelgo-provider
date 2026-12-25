@@ -94,7 +94,7 @@ export MODELGO_API_KEY=mgk_...
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-models-en-dark.png">
   <img alt="The Models tab of the ModelGo page: the connection, the masked key, Replace key and Console at the top; one line names the price source, currency, how many models are priced and when they were read; Pick by use lists three models for Coding, each with its score, cost per task, price, Show in list and New chat; then a search box, the filters and By discount; the Claude group is open, each row showing the model, Image input, the ModelGo price, New chat and a switch, and a discounted one also the official price struck out and the discount badge" src="images/screenshot-models-en-light.png" width="100%">
 </picture>
-<br><sub>Models grouped by vendor: choose which appear, and rename them</sub>
+<br><sub>Models grouped by vendor: choose which appear</sub>
 </td>
 <td width="50%" align="center">
 <img alt="The Usage tab of the ModelGo page, last 7 days: the saving against official prices first and largest, then estimated cost, tokens, calls, cache hits and what the cache saved; below, the usage trend, 13 weeks of Token Activity squares and the split by model" src="images/screenshot-usage-en.png" width="100%">
