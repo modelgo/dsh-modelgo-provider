@@ -1235,10 +1235,7 @@ test('Token activity spans the row above trend and model mix, grouping only reta
   const heading = within(activity, (n) => n.type === 'h3')[0];
   assert.deepEqual(heading.children, ['Token 活动']);
   assert.match(textOf(activity), /近 13 周（2026-10-12 至 2027-01-05），不随上方时间范围变化/, 'the time it covers is written out');
-  const columns = within(activity, (n) => n.props.className === 'mgo-heat-week');
-  assert.equal(columns.length, 50, 'Monday columns from February 2026 through January 5, 2027');
-  assert.equal(columns.filter((n) => !n.props['aria-hidden']).length, 13);
-  assert.equal(within(activity, (n) => n.props.className === 'mgo-months').map(textOf)[0], '2月 3月 4月 5月 6月 7月 8月 9月 10月 11月 12月 1月');
+  assert.equal(within(activity, (n) => n.props.className === 'mgo-heat-week').length, 13, 'no column for a time without records');
   const cells = () => page.find((n) => /^mgo-heat-day l/.test(n.props.className)).map((n) => n.props['aria-label']);
   assert.equal(cells().length, 86, 'no zero usage inferred from missing history');
   assert.match(cells().at(-1), /2027-01-05 · 160 Token · 1 次调用/);

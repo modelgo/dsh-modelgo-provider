@@ -559,8 +559,7 @@ window.__ModuleLoader__.load({
       chartDirect: '非缓存输入',
       usageActivity: 'Token 活动',
       activityModes: (weeks) => ({ daily: '每天', weekly: '每周', cumulative: `${weeks} 周累计` }),
-      activityMissing: '无可用记录',
-      activityPeriod: (weeks, from, to, annual) => `近 ${weeks} 周（${from} 至 ${to}），不随上方时间范围变化。${annual ? '浅灰表示无可用记录，' : ''}蓝色越深表示用量越高。`,
+      activityPeriod: (weeks, from, to) => `近 ${weeks} 周（${from} 至 ${to}），不随上方时间范围变化。蓝色越深表示用量越高。`,
       usageDistribution: '用量分布',
       usageVendors: '模型系列',
       usageModels: '模型',
@@ -1201,8 +1200,7 @@ window.__ModuleLoader__.load({
       chartDirect: 'Uncached input',
       usageActivity: 'Token Activity',
       activityModes: (weeks) => ({ daily: 'Daily', weekly: 'Weekly', cumulative: `${weeks}-week total` }),
-      activityMissing: 'No records available',
-      activityPeriod: (weeks, from, to, annual) => `Last ${weeks} weeks (${from} to ${to}), whatever the range above. ${annual ? 'Pale gray marks unavailable records. ' : ''}Darker blues indicate more tokens.`,
+      activityPeriod: (weeks, from, to) => `Last ${weeks} weeks (${from} to ${to}), whatever the range above. Darker blues indicate more tokens.`,
       usageDistribution: 'Usage breakdown',
       usageVendors: 'Model family',
       usageModels: 'Model',
@@ -1707,15 +1705,14 @@ window.__ModuleLoader__.load({
       .mgo-page .mgo-activity-modes button:hover{color:var(--mgo-blue-text)}
       .mgo-activity-modes button:focus-visible{outline:2px solid var(--mgo-blue-text);outline-offset:2px;border-radius:3px}
       .mgo-activity{--gap:clamp(1px,.36cqw,4px);display:grid;gap:8px;margin-top:4px}
-      .mgo-heat,.mgo-months{display:grid;grid-template-columns:repeat(var(--weeks),minmax(0,1fr));gap:var(--gap)}
+      .mgo-heat{display:grid;grid-template-columns:repeat(var(--weeks),minmax(0,1fr));gap:var(--gap)}
       .mgo-heat{aspect-ratio:var(--weeks) / 7;width:100%}
       .mgo-heat-week{display:grid;grid-template-rows:repeat(7,minmax(0,1fr));gap:var(--gap);min-width:0}
       .mgo-heat-day{display:block;background:var(--mgo-soft);border-radius:clamp(1px,.42cqw,4px);position:relative}
       .mgo-heat-day:only-child{grid-row:1 / -1}
-      .mgo-heat-day.missing{background:color-mix(in srgb,var(--mgo-soft) 75%,var(--mgo-card))}
-      .mgo-months{font-size:12px;color:var(--mgo-ink3);white-space:nowrap}
-      .mgo-months span:last-child{justify-self:end}
-      @container mgo (max-width:600px){.mgo-months span:nth-child(odd){display:none}.mgo-activity-modes{gap:9px}}
+      /* On a row of its own the 13 weeks fill the width: low cells, or the card would be half a screen high. */
+      .mgo-activity.wide .mgo-heat{aspect-ratio:auto;height:152px}
+      @container mgo (max-width:600px){.mgo-activity-modes{gap:9px}}
       .mgo-heat-day.l0{background:color-mix(in srgb,var(--mgo-ink3) 9%,var(--mgo-soft))}
       .mgo-heat-day.l1{background:#cbe5ff}
       .mgo-heat-day.l2{background:#68b4ff}
@@ -4890,25 +4887,8 @@ window.__ModuleLoader__.load({
       return weeks;
     }
 
-    // Lay out the last twelve calendar months. UTC arithmetic preserves the Host's local date keys across DST.
-    // Only the trailing weeks contain records. Earlier cells are placeholders, never zero usage.
-    function activityCalendar(through, t) {
-      const end = new Date(through);
-      const start = new Date(end);
-      start.setUTCMonth(start.getUTCMonth() - 11, 1);
-      const offset = (start.getUTCDay() + 6) % 7;
-      const column = (date) => 1 + Math.floor(((date - start) / 86400000 + offset) / 7);
-      const format = new Intl.DateTimeFormat(t === ZH ? 'zh-CN' : 'en', { month: 'short', timeZone: 'UTC' });
-      const months = Array.from({ length: 12 }, (_, i) => {
-        const date = new Date(start);
-        date.setUTCMonth(date.getUTCMonth() + i);
-        return { name: format.format(date), column: column(date) };
-      });
-      return { months, columns: column(end), offset };
-    }
-
-    /** The kept weeks, whatever the range chosen above. With `onDay`, a day can be chosen (`day`: the one that is). */
-    function Activity({ t, days, bounds, annual = false, onDay, day, hint }) {
+    /** The kept weeks, whatever the range chosen above. With `onDay`, a day can be chosen (`day`: the one that is); `wide`: on a row of its own. */
+    function Activity({ t, days, bounds, wide, onDay, day, hint }) {
       const [mode, setMode] = useState('daily');
       const weeks = activityGrid(days, bounds, mode);
       const cells = weeks.flat().filter((d) => !d.blank);
@@ -4930,26 +4910,15 @@ window.__ModuleLoader__.load({
         return h('span', { key: d.day, className: `mgo-heat-day l${level(d.tokens)}${onDay && mode !== 'weekly' ? ' go' : ''}${d.day === day ? ' on' : ''}`, ...pick, 'aria-label': label, tabIndex: d === cells.at(-1) ? 0 : -1 });
       };
       const modes = t.activityModes(weeks.length);
-      // The full-width usage page has a month axis. Insight keeps 13 weeks of larger, selectable days.
-      const { months, columns, offset } = annual ? activityCalendar(bounds.max, t) : { columns: weeks.length };
-      const period = kept.length ? t.activityPeriod(weeks.length, kept[0].day, kept.at(-1).day, annual) : '';
-      const missing = annual && weeks.length ? Array.from({ length: columns - weeks.length }, (_, i) =>
-        h('div', { key: i, className: 'mgo-heat-week', 'aria-hidden': true, title: t.activityMissing },
-          Array.from({ length: mode === 'weekly' ? 1 : 7 }, (_, day) =>
-            h('span', { key: day, className: i === 0 && day < offset && mode !== 'weekly' ? undefined : 'mgo-heat-day missing' })))) : null;
       return h('section', { className: 'mgo-box mgo-box-activity' },
         h('div', { className: 'mgo-section-head' },
-          h('div', { className: 'mgo-stat-title mgo-grow' },
-            h('h3', { className: 'mgo-box-title' }, t.usageActivity),
-            annual && period ? h(InfoTip, { label: t.usageActivity, id: 'mgo-activity-period' }, period) : null),
+          h('h3', { className: 'mgo-box-title mgo-grow' }, t.usageActivity),
           h('div', { className: 'mgo-activity-modes', role: 'group', 'aria-label': t.usageActivity },
             Object.entries(modes).map(([id, name]) => h('button', { type: 'button', key: id, 'aria-pressed': mode === id, onClick: () => setMode(id) }, name)))),
-        weeks.length ? h('div', { className: 'mgo-activity', style: { '--weeks': columns } },
-          h('div', { className: 'mgo-heat', role: 'group', 'aria-label': modes[mode], 'aria-describedby': annual ? 'mgo-activity-period' : undefined, onKeyDown: step },
-            missing, weeks.map((week) => h('div', { className: 'mgo-heat-week', key: week[0].day }, week.map(cell)))),
-          annual ? h('div', { className: 'mgo-months', 'aria-hidden': true },
-            months.map(({ name, column }, i) => h('span', { key: column, style: { gridColumn: i === months.length - 1 ? -2 : column } }, name))) :
-          h('p', { className: 'mgo-note' }, period, mode !== 'weekly' && hint ? ` ${hint}` : null)) : h('p', { className: 'mgo-note' }, t.usageNone));
+        weeks.length ? h('div', { className: `mgo-activity${wide ? ' wide' : ''}`, style: { '--weeks': weeks.length } },
+          h('div', { className: 'mgo-heat', role: 'group', 'aria-label': modes[mode], onKeyDown: step },
+            weeks.map((week) => h('div', { className: 'mgo-heat-week', key: week[0].day }, week.map(cell)))),
+          h('p', { className: 'mgo-note' }, t.activityPeriod(weeks.length, kept[0].day, kept.at(-1).day), mode !== 'weekly' && hint ? ` ${hint}` : null)) : h('p', { className: 'mgo-note' }, t.usageNone));
     }
 
     // The input classes (lib/breakdown.js INPUT_PARTS).
@@ -5328,7 +5297,7 @@ window.__ModuleLoader__.load({
                 : tile(t.usageSaved, h(Amount, { t, value: sum.saved, currency }), sum.savedUnknown ? `${t.usageSavedSub} · ${t.usageSavedSome(sum.savedUnknown)}` : t.usageSavedSub),
             ])),
           unpriced ? hitFact(t, sum) : null),
-        h(Activity, { key: 'activity', t, days: data.activity ?? [], bounds, annual: true }),
+        h(Activity, { key: 'activity', t, days: data.activity ?? [], bounds, wide: true }),
         h('div', { key: 'row1', className: 'mgo-usage-grid' },
           box('chart', t.trend,
             // Nothing to chart by cost when no call has a price.
