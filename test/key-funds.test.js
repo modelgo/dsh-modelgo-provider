@@ -60,6 +60,14 @@ test('personal quota stays in the header even when it matches the balance, with 
   }
 });
 
+test('an unlimited personal key has no note on what the quota depends on; one whose quota is not known has', async () => {
+  for (const [value, said, notes] of [[personal({ limit: null, budgets: [], can_spend: null }), '不限', 0], [personal({ can_spend: null }), '未知', 1]]) {
+    const { page } = await open(ok(shown(value)));
+    assert.match(page.text(), new RegExp(`密钥可用额度 ${said}`));
+    assert.equal(page.find((n) => n.props.id === 'mgo-key-quota-note').length, notes);
+  }
+});
+
 test('quota details start collapsed and toggle without a new balance request', async () => {
   const { page, asked } = await open(ok(shown(personal())));
   const toggle = () => button(page, /^额度明细/);
