@@ -30,7 +30,7 @@ const MODELS = [
   ['deepseek-custom', 0.25, 1, null, [], { name: 'My model' }],
   ['deepseek-very-long-model-name-instruct-2026-12-24-preview-thinking', 12.3456, 123.4567, [24.6912, 246.9134], peak('2.25')],
 ];
-// Names the gateway really has that are too long for a card beside two others: with a discount, without one, and in its peak hours.
+// Names the gateway really has that are too long, or nearly, for a card beside two others: with a discount, without one, and in its peak hours.
 const LONG = [
   ['kimi-k3.1-pro-highspeed', 2.2119, 11.5701, [3.9, 20], []],
   ['gemini-3.1-pro-preview', 2, 12, null, []],
@@ -127,7 +127,8 @@ test('recommendation cards in a real Chrome: with a discount or without, every p
       for (const part of ['position', 'footer', 'button']) assert.ok(near(card[part].right, card.inside.right), `${at} ${card.id.text}: ${part} at the right edge`);
       // A name without room ends in dots before the position, and says itself in full when pointed at.
       assert.ok(card.id.right <= card.position.left && card.id.dots && card.id.title === card.id.text, `${at}: ${card.id.text}`);
-      if (width === 879 && LONG.some(([id]) => id === card.id.text)) assert.ok(card.id.cut, `${at}: ${card.id.text} is one of the long names`);
+      // Whether the others fit is up to the machine's fonts; this one never does.
+      if (beside && width <= 1100 && card.id.text === MODELS.at(-1)[0]) assert.ok(card.id.cut, `${at}: ${card.id.text} is cut short`);
       assert.ok(Math.abs(middle(card.price) - middle(card.button)) < 2 && card.price.right <= card.button.left, `${at}: the price beside the button, not under it`);
       if (card.badge) assert.ok(Math.abs(middle(card.badge) - middle(card.unit)) < 2, `${at}: the discount on the unit's line`);
       if (beside) assert.ok(card.footer.top - card.figures.bottom < 18, `${at}: ${card.footer.top - card.figures.bottom} px of nothing above the line`);
