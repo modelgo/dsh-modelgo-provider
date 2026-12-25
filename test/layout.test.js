@@ -81,6 +81,8 @@ for (const situation of ['rest', 'hover', 'touch']) {
     assert.deepEqual(rows.filter((row) => row.covered.length).map((row) => `${at(row)}: ${row.covered.join('; ')}`), []);
     assert.deepEqual(rows.filter((row) => RECOMMENDED.includes(row.id) && row.name[0] < row.name[1]).map((row) => `${at(row)}: ${row.name.join('/')}`), []);
     assert.deepEqual(rows.filter((row) => row.struck).map(at), []);
+    // The peak chip never stands above the price: in peak hours the price stays on its row's line, like the prices of the other rows.
+    assert.deepEqual(rows.filter((row) => RECOMMENDED.includes(row.id) && !row.stacked && row.priceLine > 22).map((row) => `${at(row)}: ${row.priceLine} px`), []);
     assert.deepEqual(rows.filter((row) => row.reachable !== (situation !== 'rest' || row.stacked)).map(at), []);
     // A line of its own for a hidden button would be 26 px and more of nothing.
     assert.deepEqual(rows.filter((row) => row.blank > 16).map((row) => `${at(row)}: ${row.blank} px of nothing`), []);

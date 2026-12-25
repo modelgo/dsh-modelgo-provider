@@ -101,7 +101,7 @@ const measure = (widths) => {
         // Side by side or on two lines, the room between Rename and New chat.
         const apart = Math.max(goBox.left - pencil.right, goBox.top - pencil.bottom);
         const reachable = Boolean(goBox?.width) && shows(go) && getComputedStyle(go).pointerEvents !== 'none' && goBox.right <= edge.right + 1;
-        out.push({ case: root.dataset.case, width, id: name.title, height: edge.height, blank, context, wrapped, reachable, pencil: [pencil.width, pencil.height, apart], covered: [...new Set(covered)], name: [label.clientWidth, label.scrollWidth], stacked: getComputedStyle(row.querySelector('.mgo-facts')).display === 'flex', struck });
+        out.push({ case: root.dataset.case, width, id: name.title, height: edge.height, blank, context, wrapped, reachable, pencil: [pencil.width, pencil.height, apart], covered: [...new Set(covered)], name: [label.clientWidth, label.scrollWidth], stacked: getComputedStyle(row.querySelector('.mgo-facts')).display === 'flex', struck, priceLine: row.querySelector('.mgo-now').getBoundingClientRect().height });
       }
     }
   }

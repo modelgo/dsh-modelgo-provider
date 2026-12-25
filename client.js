@@ -2341,14 +2341,14 @@ window.__ModuleLoader__.load({
         .mgo-facts>.mgo-context{display:none}
         .mgo-item-main{row-gap:8px}
       }}
+      /* No room for the peak chip beside the price; above it, it would push the price off the row's line. The line under the row says the same. */
+      @container mgo (820px < width <= 980px){.mgo-facts .mgo-peak-chip{display:none}}
       /* Leave room for a recommended model with tiered pricing and both actions. */
       @container mgo (820px < width <= 890px){
         .mgo-item{padding-left:14px;column-gap:5px}
         .mgo-item-main .mgo-tag{padding-inline:3px}
         body [data-mgo-panel] .mgo-item-main .mgo-go{padding-inline:5px}
         .mgo-facts{grid-template-columns:68px 118px 78px 34px 40px;gap:5px}
-        /* No room for the chip beside the price; above it, it would push the price off the row's line. The line under the row says the same. */
-        .mgo-facts .mgo-peak-chip{display:none}
         @media (hover:none){.mgo-facts{grid-template-columns:68px 118px 78px 40px}}
       }
       /* Too narrow for the columns beside a readable name: the name on its own line, the facts under it, no context. */
@@ -2554,12 +2554,18 @@ window.__ModuleLoader__.load({
         .mgo-use-name{gap:5px}
         .mgo-use-name b{font-size:13px}
         .mgo-use-pos{padding-inline:5px}
+        .mgo-use-item{padding-inline:12px}
+        .mgo-use-footer .mgo-now{font-size:12px}
+        body [data-mgo-panel] .mgo-use-price .mgo-rate .mgo-disc.compact{font-size:11px;padding-inline:4px}
+        body [data-mgo-panel] .mgo-use-footer .mgo-btn{padding-inline:8px}
+      }
+      @container mgo (min-width:761px) and (max-width:884px){
         .mgo-use-item{padding-inline:8px}
         .mgo-use-footer,.mgo-use-price{column-gap:3px}
         .mgo-use-unit{gap:3px;white-space:nowrap}
         .mgo-use-unit .mgo-peak-chip{padding-inline:3px}
-        .mgo-use-footer .mgo-now{font-size:12px;word-spacing:-2px}
-        body [data-mgo-panel] .mgo-use-price .mgo-rate .mgo-disc.compact{font-size:11px;padding-inline:3px}
+        .mgo-use-footer .mgo-now{word-spacing:-2px}
+        body [data-mgo-panel] .mgo-use-price .mgo-rate .mgo-disc.compact{padding-inline:3px}
         body [data-mgo-panel] .mgo-use-footer .mgo-btn{padding-inline:6px}
       }
       @container mgo (max-width:760px){
