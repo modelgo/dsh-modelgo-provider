@@ -2638,6 +2638,7 @@ window.__ModuleLoader__.load({
       .mgo-art-head .mgo-btn{margin-left:auto}
       .mgo-art-head b{font-weight:500;color:var(--mgo-ink)}
       .mgo-art-head .mgo-note{border-left:1px solid var(--mgo-line);margin-left:6px;padding-left:14px}
+      #mgo-image-fee{margin-top:-11px;font-size:13px}
       .mgo-art,.mgo-history{display:flex;flex-direction:column;gap:12px;min-width:0}
       .mgo-art-scenes{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(165px,100%),1fr))}
       .mgo-art-scenes button{display:flex;align-items:center;position:relative;isolation:isolate;overflow:hidden;border:1px solid transparent;border-radius:12px;text-align:left;padding:17px 10px 17px 14px;cursor:pointer;min-height:86px;font:inherit;color:var(--mgo-ink);background:color-mix(in srgb,var(--tint) 10%,transparent)}
@@ -3916,7 +3917,7 @@ window.__ModuleLoader__.load({
     }
 
     const ImageSwitch = ({ t, image, feeId, onToggle }) => h('input', {
-      type: 'checkbox', role: 'switch', className: 'mgo-switch', 'aria-label': t.imageSwitch, 'aria-describedby': feeId, title: t.imageFee,
+      type: 'checkbox', role: 'switch', className: 'mgo-switch', 'aria-label': t.imageSwitch, 'aria-describedby': feeId,
       checked: image.enabled, disabled: image.blocked, onChange: (event) => { image.toggle(event.target.checked); onToggle?.(event.target.checked); },
     });
 
@@ -4035,7 +4036,7 @@ window.__ModuleLoader__.load({
           model ? h('span', { className: 'mgo-note' }, t.artDefault, h('b', null, model)) : null,
           data ? h('button', { type: 'button', className: 'mgo-btn', onClick: () => setHistory(!history) },
             glyph(15, history ? 'M14 8H2m5-5L2 8l5 5' : 'M2 7a6 6 0 1 1 1 4M2 3v4h4M8 5v3l2 1'), history ? t.backImages : t.artHistory) : null),
-        h('p', { key: 'fee', id: 'mgo-image-fee', className: 'mgo-vh' }, t.imageFee),
+        h('p', { key: 'fee', id: 'mgo-image-fee', className: 'mgo-note' }, t.imageFee),
         image.message ? h('div', { key: 'message', className: `mgo-notice ${image.message.kind}`, role: 'alert' }, image.message.text) : null,
         gone ? h('p', { key: 'gone', className: 'mgo-notice bad' }, t.imageGoneHint) : null,
         history && data ? (active ? h(ImageHistory, { key: 'history', t, call, dir: data.dir }) : null) :

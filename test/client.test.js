@@ -385,7 +385,7 @@ test('a series is switched as a whole, and only what the filter shows', async ()
   assert.equal(all().props.checked, false);
 });
 
-test('the image card says only on or off; the switch describes pricing on demand; both start off', async () => {
+test('the image card says only on or off; the price is one grey line under the switch; both start off', async () => {
   for (const [lang, fee, short] of [['zh', '按张或按 Token 计费，具体单价见 ModelGo 官网。', '生图'], ['en', 'Pricing varies by model and is per image or per token. See ModelGo for rates.', 'Images']]) {
     const { page, calls } = await open({ lang, answer: host() });
     const switches = () => page.find((n) => n.props.role === 'switch' && /^mgo-image/.test(n.props['aria-describedby'] ?? ''));
@@ -395,8 +395,7 @@ test('the image card says only on or off; the switch describes pricing on demand
       assert.equal(page.find((n) => n.props.id === switches()[i].props['aria-describedby'])[0].children.join(''), said);
     }
     const [line] = page.find((n) => n.props.id === 'mgo-image-fee');
-    assert.equal(line.props.className, 'mgo-vh');
-    assert.equal(switches()[1].props.title, fee);
+    assert.equal(line.props.className, 'mgo-note', 'a grey line everyone can see, not a warning');
     assert.equal(page.find((n) => /mgo-notice warn/.test(n.props.className ?? '') && /charged|扣费|费用/.test(n.children.join(''))).length, 0);
     assert.doesNotMatch(page.text(), /每张都扣费|each one is charged/);
     switches()[0].props.onChange({ target: { checked: true } });

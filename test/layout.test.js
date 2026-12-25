@@ -162,6 +162,7 @@ test('the image models in a real Chrome: comparison prices stay in tooltips, and
   for (const area of await measurePages(chrome, { css, cases, widths: [...WIDTHS, 590, 591, 775, 776], situation: 'rest' })) {
     const at = `${area.case} ${area.width}px`;
     assert.deepEqual(area.covered, [], at);
+    assert.ok(area.texts.some((t) => /^(按张或按 Token 计费|Pricing varies by model)/.test(t)), `${at}: how images are charged is said by the switch`);
     for (const price of ['$5.1234 / $30.4567', '$0.0179']) assert.equal(area.texts.includes(price), false, `${at}: ${price}`);
     for (const price of [/^\$4\.2345 \/ \$25\.2345$/, /^\$0\.0111$/, /^\$0\.05$/]) assert.ok(area.texts.some((t) => price.test(t)), `${at}: ${price}`);
   }
