@@ -18,11 +18,11 @@ For personal accounts, the dashboard shows the account balance and available key
 
 ## Choose which models to show
 
-On the **Models** tab of **Plugins → ModelGo**, models are grouped by vendor. Switch them on or off one by one or a whole group at once, search, filter by Recommended, Image input or Discounted (hidden models are under **More filters**), sort by discount, rename them, or keep only the recommended ones. Every change takes effect and is stored as soon as you make it, **Restore defaults** included. Models the site adds later appear by themselves, or wait until you switch them on.
+On the **Models** tab of **Plugins → ModelGo**, models are grouped by vendor. Switch them on or off one by one or a whole group at once, search, filter by Recommended, Image input or Discounted (hidden models are under **More filters**), sort by discount, rename them, or keep only the recommended ones. To rename a model, point at its row and select the pencil beside its name; an empty name brings the default back. Every change takes effect and is stored as soon as you make it, **Restore defaults** included. Models the site adds later appear by themselves, or wait until you switch them on.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-models-en-dark.png">
-  <img alt="The Models tab of the ModelGo page: the connection, the masked key, Replace key and Console at the top; one line names the price source, currency, how many models are priced and when they were read; Pick by use lists three models for Coding, each with its score, cost per task, price, Show in list and New chat; then a search box, the filters and By discount; the Claude group is open, each row showing the model, Image input, the ModelGo price, New chat and a switch, and a discounted one also the official price struck out and the discount badge" src="images/screenshot-models-en-light.png" width="100%">
+  <img alt="The Models tab of the ModelGo page: the connection, the masked key, Replace key and Console at the top; one line names the price source, currency, how many models are priced and when they were read; Pick by use lists three models for Coding, each with its score, cost per task, price and New chat; then a search box, the filters and By discount; the Claude group is open, each row showing the model, icons for what it takes and gives, the ModelGo price and a switch, and a discounted one also the discount badge" src="images/screenshot-models-en-light.png" width="100%">
 </picture>
 
 ## Pick by use

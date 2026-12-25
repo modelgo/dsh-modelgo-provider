@@ -18,11 +18,11 @@
 
 ## 表示するモデルを選ぶ
 
-**Plugins → ModelGo** の **Models** タブでは、モデルがベンダーごとにまとまっています。1 つずつ、またはグループ単位でオン・オフを切り替えられ、検索、Recommended / Image input / Discounted での絞り込み（非表示のモデルは **More filters** にあります）、割引率順の並べ替え、表示名の変更、おすすめだけを残す操作もできます。変更は **Restore defaults** も含めてすぐに反映・保存されます。サイトに後から追加されたモデルは、自動で表示するか、オンにするまで待つかを選べます。
+**Plugins → ModelGo** の **Models** タブでは、モデルがベンダーごとにまとまっています。1 つずつ、またはグループ単位でオン・オフを切り替えられ、検索、Recommended / Image input / Discounted での絞り込み（非表示のモデルは **More filters** にあります）、割引率順の並べ替え、表示名の変更、おすすめだけを残す操作もできます。名前を変えるには、モデルの行にマウスを重ね、名前の横の鉛筆アイコンを選びます。空にすると元の名前に戻ります。変更は **Restore defaults** も含めてすぐに反映・保存されます。サイトに後から追加されたモデルは、自動で表示するか、オンにするまで待つかを選べます。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-models-en-dark.png">
-  <img alt="ModelGo ページの Models タブ。上部に接続状態、伏せ字のキー、Replace key、Console。価格の出典、通貨、価格のあるモデル数、読み取り時刻を示す行。Pick by use には Coding 向けの 3 モデルがあり、それぞれにスコア、タスクあたりの費用、価格、Show in list、New chat。その下に検索欄、フィルター、By discount。開いた Claude グループの各行に、モデル名、Image input、ModelGo 価格、New chat、スイッチ。割引のある行には取り消し線付きの公式価格と割引バッジも表示" src="images/screenshot-models-en-light.png" width="100%">
+  <img alt="ModelGo ページの Models タブ。上部に接続状態、伏せ字のキー、Replace key、Console。価格の出典、通貨、価格のあるモデル数、読み取り時刻を示す行。Pick by use には Coding 向けの 3 モデルがあり、それぞれにスコア、タスクあたりの費用、価格、New chat。その下に検索欄、フィルター、By discount。開いた Claude グループの各行に、モデル名、入力と出力の種類を示すアイコン、ModelGo 価格、スイッチ。割引のある行には割引バッジも表示" src="images/screenshot-models-en-light.png" width="100%">
 </picture>
 
 ## 用途で選ぶ

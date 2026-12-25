@@ -18,11 +18,11 @@
 
 ## 표시할 모델 고르기
 
-**Plugins → ModelGo**의 **Models** 탭에서는 모델이 공급사별로 묶여 있습니다. 하나씩 또는 그룹 단위로 켜고 끄고, 검색하고, Recommended / Image input / Discounted로 필터링하고(숨긴 모델은 **More filters**에 있음), 할인율순으로 정렬하고, 표시 이름을 바꾸거나, 추천 모델만 남길 수 있습니다. **Restore defaults**를 포함한 모든 변경은 즉시 적용되고 저장됩니다. 사이트에 나중에 추가된 모델은 자동으로 표시하거나, 직접 켤 때까지 숨겨 둘 수 있습니다.
+**Plugins → ModelGo**의 **Models** 탭에서는 모델이 공급사별로 묶여 있습니다. 하나씩 또는 그룹 단위로 켜고 끄고, 검색하고, Recommended / Image input / Discounted로 필터링하고(숨긴 모델은 **More filters**에 있음), 할인율순으로 정렬하고, 표시 이름을 바꾸거나, 추천 모델만 남길 수 있습니다. 이름을 바꾸려면 모델 행에 마우스를 올리고 이름 옆의 연필 아이콘을 누르세요. 비워 두면 기본 이름으로 돌아갑니다. **Restore defaults**를 포함한 모든 변경은 즉시 적용되고 저장됩니다. 사이트에 나중에 추가된 모델은 자동으로 표시하거나, 직접 켤 때까지 숨겨 둘 수 있습니다.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-models-en-dark.png">
-  <img alt="ModelGo 페이지의 Models 탭. 상단에 연결 상태, 가려진 키, Replace key, Console. 가격 출처, 통화, 가격이 있는 모델 수, 읽은 시각을 알려 주는 줄. Pick by use에는 Coding용 모델 세 개가 있고 각각 점수, 작업당 비용, 가격, Show in list, New chat 표시. 그 아래 검색창, 필터, By discount. 펼쳐진 Claude 그룹의 각 행에 모델 이름, Image input, ModelGo 가격, New chat, 스위치. 할인이 있는 행에는 취소선이 그어진 공식 가격과 할인 배지도 표시" src="images/screenshot-models-en-light.png" width="100%">
+  <img alt="ModelGo 페이지의 Models 탭. 상단에 연결 상태, 가려진 키, Replace key, Console. 가격 출처, 통화, 가격이 있는 모델 수, 읽은 시각을 알려 주는 줄. Pick by use에는 Coding용 모델 세 개가 있고 각각 점수, 작업당 비용, 가격, New chat 표시. 그 아래 검색창, 필터, By discount. 펼쳐진 Claude 그룹의 각 행에 모델 이름, 입력과 출력 종류를 나타내는 아이콘, ModelGo 가격, 스위치. 할인이 있는 행에는 할인 배지도 표시" src="images/screenshot-models-en-light.png" width="100%">
 </picture>
 
 ## 용도별로 고르기

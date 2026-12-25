@@ -7,7 +7,7 @@
 
 <img alt="Two turns answered by claude-opus-5.5. In the reply's toolbar, $0.0494 stands beside Usage; opened, it shows the estimated turn cost: uncached input 6,200, cache read 18,400 and output 1,350 with the amount of each, the conversation so far at $0.0988, and Details (1 call) to unfold" src="images/screenshot-cost-turn-en.png" width="100%">
 
-<img alt="The Models tab with Discounted and By discount on: kimi-k3.1-pro, with its discount badge, comes first, then glm-5.3 and others; each row has the struck-out price (official or list) beside the ModelGo price; under deepseek-flash a small line gives its peak hours, weekdays 09:00–12:00 and 14:00–18:00 at ×2 (Beijing time)" src="images/screenshot-model-prices-en.png" width="100%">
+<img alt="The Models tab with Discounted and By discount on: kimi-k3.1-pro, with its discount badge, comes first, then glm-5.3 and others; each row has the ModelGo price and its discount badge; under deepseek-flash a small line gives its peak hours, weekdays 09:00–12:00 and 14:00–18:00 at ×2 (Beijing time)" src="images/screenshot-model-prices-en.png" width="100%">
 
 The usage DSH shows by itself counts tokens, not money (DSH's `TokenUsage` has no cost field), so the plugin works out the cost itself:
 
@@ -27,7 +27,7 @@ The usage DSH shows by itself counts tokens, not money (DSH's `TokenUsage` has n
 
 **ModelGo** in the left sidebar opens on the **Usage** tab once a key is set. It adds up every call this computer made through ModelGo. With nothing recorded yet, it shows how to start and a **New session** button. Once there are records it looks like this:
 
-<img alt="The Usage tab of the ModelGo page, last 7 days: the saving against official prices first and largest, then estimated cost, tokens, calls, cache hits and what the cache saved; below, the usage trend, 13 weeks of Token Activity squares and the split by model" src="images/screenshot-usage-en.png" width="100%">
+<img alt="The Usage tab of the ModelGo page, last 7 days: the saving against official prices first and largest, then estimated cost, tokens, calls, cache hits and what the cache saved; below, 13 weeks of Token Activity cells, then the usage trend and the split by model" src="images/screenshot-usage-en.png" width="100%">
 
 - **Range:** today, last 7 days, last 30 days, all, or **Custom** with a start and an end date (both included; a single day shows by the hour). Only the last 90 days can be picked, because older records have been deleted; the page says so under the dates. Every section follows the range.
 - **Totals:** estimated cost, tokens (input / output / cache read / cache write), sessions and calls, cache hit rate, and what the cache saved (cache reads billed at the cache price instead of the input price). The first tile, and the largest figure, is **Saved vs. official**; when the period's comparable calls cost more in total than at the official prices it reads **More than official**, and with nothing to compare it shows "—".
@@ -37,7 +37,7 @@ The usage DSH shows by itself counts tokens, not money (DSH's `TokenUsage` has n
   - Calls recorded before the plugin started tracking this breakdown are excluded, as are calls without input; the card says how many calls it rests on and since when. The session's ModelGo tab shows the same card for that session.
 
   <img alt="Input token breakdown: a table of each source, largest first, with its token share, estimated tokens and estimated cost; tool results lead with 60%, then tool definitions 10.5%, past reasoning 9.8%, added context 6.8%, past replies and calls 5.8%, system prompt 5.6%, skill content 1.1% and user messages 0.4%; the last row is the total; at the top right, how many calls are included and the cache hit rate" src="images/screenshot-usage-inputs-en.png" width="100%">
-- **Token Activity** uses a 12-month calendar with daily, weekly and cumulative views of the last 13 weeks. Pale gray marks dates outside the available history. The activity calendar is independent of the date filter. **Usage trend** below switches between tokens and estimated cost.
+- **Token Activity** is a grid of the last 13 weeks (records are kept for 90 days), by day, by week or as a 13-week total; it does not follow the range above. **Usage trend** below it shows tokens or estimated cost.
 - **Usage breakdown**, by model family and by model: calls, tokens and share of the cost.
 - **Long-context and peak pricing:** calls billed at a long-context band or in peak hours, and how much more they cost than the base price.
 - **Project** and **Session details:** sessions show their DSH title and projects the folder the session works in; a session without a title, or one since deleted, shows as “Untitled session” with its time.
