@@ -7218,19 +7218,31 @@ window.__ModuleLoader__.load({
       const [switching, setSwitching] = useState(undefined);
       const [message, setMessage] = useState(undefined);
       const call = modelgo?.call;
+      // The windows last told for this model, kept when an answer fails or has none, and how many answers in a row contradicted this page's clock.
+      const watch = useRef({ windows: [], contrary: 0 });
       useEffect(() => {
-        if (!model || !call) { setHint(undefined); return undefined; }
+        if (!model || !call) { watch.current = { windows: [], contrary: 0 }; setHint(undefined); return undefined; }
+        if (watch.current.model !== model) watch.current = { model, windows: [], contrary: 0 };
         let live = true;
-        call('peakHint', { model }).then((value) => { if (live) setHint(value?.model === model || value?.peak === false ? value : undefined); }, () => { if (live) setHint(undefined); });
+        call('peakHint', { model }).then((value) => {
+          if (!live) return;
+          const now = Date.now();
+          const windows = value?.enabled === false ? [] : value?.windows ?? watch.current.windows;
+          const differs = (value?.peak && !(value.endsAt > now)) || windows.some((w) => inPeak(now, w) !== w.on);
+          watch.current = { model, windows, contrary: differs ? watch.current.contrary + 1 : 0 };
+          setHint(value?.model === model || value?.peak === false ? value : undefined);
+        }, () => { if (live) setHint(undefined); });
         return () => { live = false; };
       }, [model, tick, Boolean(call)]);
-      // Look again when a window opens or closes, for this model or one offered in its place.
-      usePeakEdges(hint?.windows ?? [], () => setTick((n) => n + 1));
+      // Look again when a window opens or closes, for this model or one offered in its place. A DSH on another
+      // machine can have another time: when it keeps contradicting this page, it is asked at the slower pace below.
+      usePeakEdges(watch.current.model === model ? watch.current.windows : [], () => { if (watch.current.contrary < 5) setTick((n) => n + 1); });
       // And when the period ends, and every few minutes for new prices.
       useEffect(() => {
         if (!model) return undefined;
-        // Over by this page's clock and still peak by DSH's: asked again now and then, not every second.
-        const wait = hint?.peak ? Math.max(hint.endsAt > Date.now() ? 1000 : 30_000, Math.min(hint.endsAt - Date.now() + 1000, 10 * 60_000)) : 10 * 60_000;
+        // Over by this page's clock and still peak by DSH's: asked again now and then, not every second, and less often once that lasts.
+        const late = watch.current.contrary < 10 ? 30_000 : 10 * 60_000;
+        const wait = hint?.peak ? Math.max(hint.endsAt > Date.now() ? 1000 : late, Math.min(hint.endsAt - Date.now() + 1000, 10 * 60_000)) : 10 * 60_000;
         const timer = setTimeout(() => setTick((n) => n + 1), wait);
         return () => clearTimeout(timer);
       }, [model, hint?.endsAt, tick]);

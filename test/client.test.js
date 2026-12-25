@@ -1864,9 +1864,11 @@ const movingClock = (start) => {
   const pending = new Map();
   return {
     now: () => now,
-    timers: { setTimeout: (run, ms) => { id += 1; pending.set(id, { run, at: now + ms }); return id; }, clearTimeout: (key) => pending.delete(key) },
+    timers: { setTimeout: (run, ms) => { id += 1; pending.set(id, { run, ms, at: now + ms }); return id; }, clearTimeout: (key) => pending.delete(key) },
     /** The computer sleeps until then: time passes and nothing runs. */
     sleep(to) { now = to; },
+    /** The waits, in ms, of what is scheduled and not yet run. */
+    waits: () => [...pending.values()].map((timer) => timer.ms),
     async until(to, dock) {
       for (;;) {
         const [key, next] = [...pending].filter(([, timer]) => timer.at <= to).sort((a, b) => a[1].at - b[1].at)[0] ?? [];
@@ -2113,6 +2115,34 @@ test('a models page left open over the weekend: nothing on Saturday, peak again 
   }
 });
 
+test('the models page itself asks to be drawn again at an edge and when it comes back into view, and stops looking once closed', async () => {
+  const PEAK_LOOK_MS = 20_000;
+  const from = beijing('2026-12-25 17:59') + 50_000;
+  const opened = async () => {
+    const at = movingClock(from);
+    return { at, ...await openModels({ lang: 'zh', clock: at.now, timers: at.timers, answer: pricedHost(WITH_OFFICIAL) }) };
+  };
+  // Drawn only when the page asks for it, and before anything else on it is due.
+  const left = await opened();
+  assert.equal(saysPeak(left.page).length, 2);
+  await left.at.until(from + 25_000, { settle: left.page.react });
+  assert.deepEqual(saysPeak(left.page), []);
+
+  const woken = await opened();
+  woken.at.sleep(from + 15_000);
+  await woken.page.react();
+  assert.equal(saysPeak(woken.page).length, 2, 'no timer ran: still as it was drawn');
+  woken.visible();
+  await woken.page.react();
+  assert.deepEqual(saysPeak(woken.page), [], 'at once, with no timer run');
+
+  const looks = () => woken.at.waits().filter((ms) => ms === PEAK_LOOK_MS).length;
+  assert.equal(looks(), 1, 'one look scheduled, however often it was drawn');
+  woken.page.unmount();
+  assert.equal(looks(), 0);
+  assert.equal(woken.pageListeners().visibilitychange, undefined);
+});
+
 test('the prices shown without a key follow the peak hours too', async () => {
   const at = movingClock(beijing('2026-12-25 17:59'));
   const missing = { ok: false, error: { code: 'modelgo/MISSING_CREDENTIAL', message: 'no key' } };
@@ -2137,12 +2167,78 @@ test('the hint above the message box follows the peak hours within a minute, bot
     await at.until(beijing(after) + 8 * 60_000, live.dock);
     assert.equal(live.calls().length, asked, 'nothing to ask between two edges');
   }
-  // DSH's clock 2 minutes behind this page's: asked again until it agrees.
+  // DSH's clock a minute behind this page's: asked again until it agrees.
   const at = movingClock(beijing('2026-12-25 08:59'));
-  const late = await liveDock({ selection: { lastUsed: on('peak-demo'), next: on('peak-demo') }, hints: () => ({ 'peak-demo': from(at.now() - 120_000) }), timers: at.timers, clock: at.now });
-  await at.until(beijing('2026-12-25 09:03'), late.dock);
+  const late = await liveDock({ selection: { lastUsed: on('peak-demo'), next: on('peak-demo') }, hints: () => ({ 'peak-demo': from(at.now() - 60_000) }), timers: at.timers, clock: at.now });
+  await at.until(beijing('2026-12-25 09:02'), late.dock);
   assert.match(late.dock.text(), /高峰 ×2/);
 }));
+
+/** The dock of peak-demo with a page clock, asked of a DSH whose answer is `reply(hint, nth)`, its clock `behind` by so many ms. */
+const askedDock = async (start, { behind = 0, reply = (hint) => hint } = {}) => {
+  const { peakHint, windowsAt } = await import('../lib/peak.js');
+  const at = movingClock(beijing(start));
+  let nth = 0;
+  const client = loadClient({
+    lang: 'zh', clock: at.now, timers: at.timers,
+    answer: async (name, payload) => {
+      if (name !== 'peakHint') return host({ pricing: TABLE })(name, payload);
+      const now = at.now() - behind;
+      return reply({ ok: true, value: { enabled: true, ...peakHint({ prices: TABLE.prices, model: 'peak-demo', now }), windows: windowsAt([TABLE.prices['peak-demo']], now) } }, nth += 1);
+    },
+  });
+  await ticks();
+  const dock = client.mount(DOCK, using('peak-demo'));
+  await dock.settle();
+  return { ...client, at, dock, asked: () => nth };
+};
+
+test('the clock is looked at as soon as the page comes back into view, with no timer run', async () => {
+  // The hint has nothing else that listens for this; the models page shares the same look (usePeakEdges).
+  const { at, dock, asked, visible, hidden } = await askedDock('2026-12-25 13:59');
+  hidden();
+  at.sleep(beijing('2026-12-25 14:30'));
+  await dock.settle();
+  assert.equal(asked(), 1);
+  visible();
+  await dock.settle();
+  assert.equal(asked(), 2);
+  assert.match(dock.text(), /高峰 ×2/);
+});
+
+test('the question asked at the edge fails, or is answered without windows: asked again at the next look, not 10 minutes later', async () => {
+  const bad = { failed: { ok: false, error: { code: 'modelgo/FAILED', message: 'no' } }, 'no windows': { ok: true, value: { enabled: true, peak: false } } };
+  for (const [what, answer] of Object.entries(bad)) {
+    const { at, dock, asked } = await askedDock('2026-12-25 13:59', { reply: (hint, nth) => (nth === 2 ? answer : hint) });
+    await at.until(beijing('2026-12-25 14:00') + 5_000, dock);
+    assert.equal(asked(), 2, `${what}: asked at the edge`);
+    assert.equal(dock.text(), '', what);
+    await at.until(beijing('2026-12-25 14:00') + 25_000, dock);
+    assert.match(dock.text(), /高峰 ×2/, what);
+  }
+});
+
+test('a DSH whose clock is an hour behind is not asked every 20 seconds: a few times, then every 10 minutes until the two agree', async () => {
+  const HOUR = 3600_000;
+  const opens = await askedDock('2026-12-25 08:59', { behind: HOUR });
+  await opens.at.until(beijing('2026-12-25 09:05'), opens.dock);
+  const first = opens.asked();
+  assert.ok(first >= 4 && first <= 7, `asked ${first} times in the first minutes`);
+  await opens.at.until(beijing('2026-12-25 09:55'), opens.dock);
+  assert.ok(opens.asked() - first <= 5, `asked ${opens.asked() - first} more times in 50 minutes`);
+  assert.equal(opens.dock.text(), '', 'DSH decides');
+  await opens.at.until(beijing('2026-12-25 10:11'), opens.dock);
+  assert.match(opens.dock.text(), /高峰 ×2/);
+  // The two agree again: the next edge is followed closely, and its disagreement slows down too.
+  const before = opens.asked();
+  await opens.at.until(beijing('2026-12-25 12:01'), opens.dock);
+  const closes = opens.asked();
+  assert.ok(closes > before);
+  await opens.at.until(beijing('2026-12-25 12:55'), opens.dock);
+  assert.ok(opens.asked() - closes <= 13, `asked ${opens.asked() - closes} times in 54 minutes`);
+  await opens.at.until(beijing('2026-12-25 13:11'), opens.dock);
+  assert.equal(opens.dock.text(), '');
+});
 
 test('the line under a model row starts below its price: no negative margin draws the peak notice over a two-line price (#40)', () => {
   const source = fs.readFileSync(new URL('../client.js', import.meta.url), 'utf8');
