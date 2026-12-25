@@ -4,6 +4,10 @@
 
 🆕 New · ⚡ Changed · 🐞 Fixed · 👉 For you to do after updating
 
+## Unreleased
+
+- 🐞 **Pick by use**: a discount badge no longer pushes **New chat** to a line of its own, and the scores, dividers, prices and buttons of the cards in a row line up.
+
 ## 0.14.0
 
 `2026-12-25`

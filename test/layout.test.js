@@ -11,7 +11,7 @@ import { parsePrice, ratesFor } from '../lib/pricing.js';
 import { summarize } from '../lib/usage.js';
 import { loadClient } from './support/browser.js';
 import { insightPage } from './support/insight-data.js';
-import { chromePath, measureKeys, measurePages, measurePicks, measureRows, measureTips, toHtml } from './support/render.js';
+import { chromePath, measureCards, measureKeys, measurePages, measurePicks, measureRows, measureTips, toHtml } from './support/render.js';
 
 const WIDTHS = [420, 560, 659, 660, 661, 700, 760, 761, 800, 820, 821, 830, 860, 880, 895, 900, 901, 920, 940, 980, 981, 1040, 1100];
 /** Up to here the facts go under the name, and Rename and New chat always show; a desktop settings page (from about 908 px) keeps the columns. */
@@ -32,7 +32,7 @@ const MODELS = [
 ];
 const RECOMMENDED = ['claude-opus-5.5', 'deepseek-flash', 'deepseek-v4-pro'];
 
-const mounted = async (lang, time) => {
+const mounted = async (lang, time, uses = RECOMMENDED) => {
   const [prices, official, peakNow] = [{}, {}, {}];
   const models = MODELS.map(([id, input, output, was, rules, more, tiers]) => {
     const read = parsePrice({ id, model_id: id, name: id, display_name: id, pricing: { input_per_1m: String(input), output_per_1m: String(output), cache_read_per_1m: String(input / 50), currency: 'USD', mode: 'token', per_call_price: '0' }, pricing_rules: rules });
@@ -43,7 +43,7 @@ const mounted = async (lang, time) => {
     if (now.peak) peakNow[id] = { input: now.input, output: now.output, cacheRead: now.cacheRead, rate: price.peaks[0].rate };
     return { id, defaultName: id, name: '', shown: true, image: true, contextWindow: 200000, price, ...more };
   });
-  const byUse = { checked: '2026-12-23', scenes: [{ id: 'code', models: RECOMMENDED.map((id, i) => ({ id, position: i ? 'value' : 'best', figures: { score: 70 - i, cost: 1.2 + i, topScore: 70, topCost: 3 }, facts: [{ context: 200000 }, { peak: 2 }] })) }] };
+  const byUse = { checked: '2026-12-23', scenes: [{ id: 'code', models: uses.map((id, i) => ({ id, position: i ? 'value' : 'best', figures: { score: 70 - i, cost: 1.2 + i, topScore: 70, topCost: 3 }, facts: [{ context: 200000 }, { peak: 2 }] })) }] };
   const answers = {
     models: { models, showNew: true, untouched: true, pinned: 0, writable: true },
     image: { available: true, enabled: false, model: '', dir: '/images', models: [], unread: 0 },
@@ -90,6 +90,33 @@ for (const situation of ['rest', 'hover', 'touch']) {
     assert.deepEqual(rows.filter((row) => row.stacked !== (row.width <= STACKED)).map(at), []);
   });
 }
+
+test('recommendation cards in a real Chrome: with a discount or without, every part of a card is level with its neighbours\', and nothing is left blank between them', { skip }, async () => {
+  assert.ok(chrome, 'CI has a Chrome; without one the layout goes unchecked');
+  // The longest price, one without a discount, and one in its peak hours.
+  const uses = [MODELS.at(-1)[0], 'deepseek-custom', 'deepseek-v4-pro'];
+  const pages = { 'zh peak': await mounted('zh', PEAK, uses), 'en peak': await mounted('en', PEAK, uses), 'zh calm': await mounted('zh', CALM, uses), 'en calm': await mounted('en', CALM, uses) };
+  const measured = await measureCards(chrome, { css: pages['en peak'].css, cases: Object.fromEntries(Object.entries(pages).map(([name, { html }]) => [name, html])), widths: [360, 420, 540, 541, 700, 760, 761, 800, 820, 821, 860, 879, 1100, 1400, 1800], situation: 'rest' });
+  const near = (a, b) => Math.abs(a - b) < 0.6; // Fractional grid tracks can round to subpixels.
+  const middle = (part) => (part.top + part.bottom) / 2;
+  for (const { case: name, width, cards } of measured) {
+    const at = `${name} ${width}px`;
+    assert.deepEqual(cards.map((card) => Boolean(card.badge)), [true, false, true], at);
+    // Above 760 px the cards are side by side; below, one under the other, each laid out like the others.
+    const beside = width > 760;
+    assert.equal(near(cards[0].card.top, cards[1].card.top), beside, at);
+    const top = (card, part) => card[part].top - (beside ? 0 : card.card.top);
+    for (const part of ['name', 'figures', 'footer', 'unit', 'price', 'button']) for (const card of cards) assert.ok(near(top(card, part), top(cards[0], part)), `${at}: ${part} at ${cards.map((one) => top(one, part))}`);
+    for (const card of cards) {
+      assert.ok(near(card.button.right, card.name.right), `${at}: the button at the right edge`);
+      assert.ok(Math.abs(middle(card.price) - middle(card.button)) < 2 && card.price.right <= card.button.left, `${at}: the price beside the button, not under it`);
+      if (card.badge) assert.ok(Math.abs(middle(card.badge) - middle(card.unit)) < 2 && card.badge.right <= card.name.right + 0.6, `${at}: the discount on the unit's line, inside the card`);
+      if (beside) assert.ok(card.footer.top - card.figures.bottom < 18, `${at}: ${card.footer.top - card.figures.bottom} px of nothing above the line`);
+      // Only a peak chip without room beside its price may take a line under it.
+      assert.ok(card.footer.bottom - card.button.bottom < (name.endsWith('peak') ? 18 : 1), `${at}: ${card.footer.bottom - card.button.bottom} px of nothing under the button`);
+    }
+  }
+});
 
 test('model rows from the keyboard in a real Chrome: Tab stops at Rename and New chat of every row, both show then, and no row changes its height', { skip }, async () => {
   assert.ok(chrome, 'CI has a Chrome; without one the keyboard goes unchecked');

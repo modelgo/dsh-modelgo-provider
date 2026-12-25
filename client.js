@@ -2475,8 +2475,9 @@ window.__ModuleLoader__.load({
       .mgo-use [role=group]{gap:3px}
       body [data-mgo-panel] .mgo-use .mgo-pill{border:0;box-shadow:none}
       body [data-mgo-panel] .mgo-use .mgo-pill[aria-pressed=true]{background:var(--mgo-blue-soft);box-shadow:none}
-      .mgo-use>.mgo-group{margin:0;padding:0;list-style:none;border:0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:12px;overflow:visible}
-      .mgo-use-item{display:flex;flex-direction:column;gap:17px;padding:15px;border-radius:12px;background:var(--mgo-card);border:1px solid var(--mgo-line)}
+      .mgo-use>.mgo-group{margin:0;padding:0;list-style:none;border:0;display:grid;grid-template-rows:repeat(4,auto);grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:12px;overflow:visible}
+      /* Four lines a card: name, figures, unit, price. The cards of a row share them (subgrid), so each stands at the same height in all of them. */
+      .mgo-use-item{display:grid;grid-row:span 4;grid-template-rows:subgrid;row-gap:17px;padding:15px;border-radius:12px;background:var(--mgo-card);border:1px solid var(--mgo-line)}
       .mgo-use-name{display:flex;align-items:center;gap:8px}
       .mgo-use-name b{font-size:14px;font-weight:600;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
       body [data-mgo-panel] .mgo-use-name .mgo-logo{box-shadow:none;border-radius:6px}
@@ -2486,11 +2487,15 @@ window.__ModuleLoader__.load({
       .mgo-use-metrics{display:grid;grid-template-columns:1fr 1fr;align-items:end;font-size:12px;color:var(--mgo-ink2)}
       .mgo-use-metrics>div+div{padding-left:18px;border-left:1px solid var(--mgo-hair)}
       .mgo-use-metrics strong{display:block;margin-top:4px;font-size:20px;line-height:1.2;color:var(--mgo-ink);font-weight:600;font-variant-numeric:tabular-nums}
-      .mgo-use-footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding-top:12px;border-top:1px solid var(--mgo-hair);margin-top:auto}
-      .mgo-use-price{font-size:11px;color:var(--mgo-ink2)}
-      .mgo-use-price>div{margin-top:3px;display:flex;align-items:center;gap:7px;flex-wrap:wrap;min-height:20px}
-      .mgo-use-price .mgo-now{font-size:13px}
-      body [data-mgo-panel] .mgo-use-footer .mgo-btn{height:30px;min-height:30px;font-size:12px;padding:0 11px;margin-left:auto}
+      /* The discount stands beside the unit, not beside the price: there it would push the button to a line of its own. */
+      .mgo-use-footer{display:grid;grid-row:span 2;grid-template-rows:subgrid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:4px 8px;padding-top:12px;border-top:1px solid var(--mgo-hair)}
+      .mgo-use-unit{grid-column:1/-1;display:flex;align-items:center;gap:7px;min-height:20px;font-size:11px;color:var(--mgo-ink2)}
+      .mgo-use-unit .mgo-rate{flex:none}
+      /* The price is level with the button, also when a peak chip has no room beside it and goes under it. */
+      .mgo-use-footer .mgo-pcell{align-items:flex-start}
+      .mgo-use-footer .mgo-now{justify-content:flex-start;font-size:13px;line-height:30px}
+      .mgo-use-footer .mgo-peak-chip{order:1;line-height:16px}
+      body [data-mgo-panel] .mgo-use-footer .mgo-btn{height:30px;min-height:30px;font-size:12px;padding:0 11px}
       .mgo-use-basis{margin-top:6px;padding-top:10px;border-top:1px solid var(--mgo-hair)}
       .mgo-use-basis .mgo-saving-info{vertical-align:middle}
       .mgo-use-links{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:4px}
@@ -2521,19 +2526,19 @@ window.__ModuleLoader__.load({
       }
       @container mgo (min-width:761px) and (max-width:820px){
         .mgo-use-item{padding-inline:11px}
-        .mgo-use-footer,.mgo-use-price>div{gap:5px}
-        body [data-mgo-panel] .mgo-use-price .mgo-rate .mgo-disc.compact{font-size:11px;padding-inline:4px}
+        .mgo-use-unit{gap:5px}
+        body [data-mgo-panel] .mgo-use-unit .mgo-rate .mgo-disc.compact{font-size:11px;padding-inline:4px}
         body [data-mgo-panel] .mgo-use-footer .mgo-btn{padding-inline:8px}
       }
       @container mgo (max-width:760px){
-        .mgo-use>.mgo-group{grid-auto-flow:row;gap:8px}
-        .mgo-use-item{display:grid;grid-template-columns:1fr 1.2fr;align-items:center;gap:12px}
+        .mgo-use>.mgo-group{grid-template-rows:none;grid-auto-flow:row;gap:8px}
+        .mgo-use-item{grid-row:auto;grid-template-rows:none;grid-template-columns:1fr 1.2fr;align-items:start;gap:12px}
         .mgo-use-name{grid-column:1/-1}
-        .mgo-use-footer{border-top:0;padding-top:0;margin:0}
+        .mgo-use-footer{grid-row:auto;grid-template-rows:none;border-top:0;padding-top:0}
         .mgo-use-metrics strong{font-size:16px}
       }
       @container mgo (max-width:540px){
-        .mgo-use-item{display:flex;align-items:stretch}
+        .mgo-use-item{grid-template-columns:minmax(0,1fr);align-items:stretch}
         .mgo-use-footer{border-top:1px solid var(--mgo-hair);padding-top:10px}
       }
       [data-mgo-panel] :is(.mgo-usage-head,.mgo-box-chart,.mgo-box-distribution) [role=group]{padding:3px;border-radius:8px;background:var(--mgo-soft);gap:1px}
@@ -3856,9 +3861,8 @@ window.__ModuleLoader__.load({
               h('div', null, t.byUseMetric(scene.id), h('strong', null, score > 0 ? score : '—')),
               h('div', null, t.byUseEstimate(scene.id), h('strong', null, cost > 0 ? `≈ $${roughly(cost)}` : '—'))),
             h('div', { className: 'mgo-use-footer' },
-              h('div', { className: 'mgo-use-price' },
-                h('span', null, t.byUseUnit),
-                h('div', null, h(PriceCell, { t, facts }), h(ModelDiscount, { t, facts }))),
+              h('div', { className: 'mgo-use-unit' }, h('span', null, t.byUseUnit), h(ModelDiscount, { t, facts })),
+              h(PriceCell, { t, facts }),
               start ? h('button', { type: 'button', className: 'mgo-btn primary', 'aria-label': t.startWithLabel(id), onClick: () => setFailed(start(id) ? undefined : id) }, t.startWith) : null));
         })),
         failed ? h('p', { className: 'mgo-msg bad', role: 'alert' }, t.startFailed(failed)) : null,
