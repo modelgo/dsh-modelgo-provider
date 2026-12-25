@@ -28,6 +28,8 @@ const MODELS = [
   // Recommended and priced by context length: the row with the most beside its name.
   ['claude-opus-5.5', 2.5, 12.5, [5, 25], [], {}, [{ min: 200000, label: '>200K', input: 5, output: 25 }]],
   ['deepseek-custom', 0.25, 1, null, [], { name: 'My model' }],
+  // On the list with no price in the catalog.
+  ['deepseek-unpriced', null, null, null, []],
   ['deepseek-very-long-model-name-instruct-2026-12-24-preview-thinking', 12.3456, 123.4567, [24.6912, 246.9134], peak('2.25')],
 ];
 // Names the gateway really has that are too long, or nearly, for a card beside two others: with a discount, without one, and in its peak hours.
@@ -41,6 +43,7 @@ const RECOMMENDED = ['claude-opus-5.5', 'deepseek-flash', 'deepseek-v4-pro'];
 const mounted = async (lang, time, recommended = RECOMMENDED, listed = MODELS) => {
   const [prices, official, peakNow] = [{}, {}, {}];
   const models = listed.map(([id, input, output, was, rules, more, tiers]) => {
+    if (input === null) return { id, defaultName: id, name: '', shown: true, image: true, contextWindow: 200000, ...more };
     const read = parsePrice({ id, model_id: id, name: id, display_name: id, pricing: { input_per_1m: String(input), output_per_1m: String(output), cache_read_per_1m: String(input / 50), currency: 'USD', mode: 'token', per_call_price: '0' }, pricing_rules: rules });
     const price = { ...(read.price ?? read), ...(tiers ? { tiers } : {}) };
     prices[id] = price;
@@ -78,6 +81,7 @@ for (const situation of ['rest', 'hover', 'touch']) {
     assert.equal(rows.length, Object.keys(pages).length * WIDTHS.length * MODELS.length);
     assert.ok(rows.every((row) => row.name[1] > 0), 'the rows are laid out, not hidden');
     const at = (row) => `${row.case} ${row.width}px ${row.id}`;
+    assert.deepEqual([...new Set(rows.filter((row) => row.priceLine === undefined).map((row) => row.id))], ['deepseek-unpriced'], 'only a model with no price has no price line');
     assert.deepEqual(rows.filter((row) => row.covered.length).map((row) => `${at(row)}: ${row.covered.join('; ')}`), []);
     assert.deepEqual(rows.filter((row) => RECOMMENDED.includes(row.id) && row.name[0] < row.name[1]).map((row) => `${at(row)}: ${row.name.join('/')}`), []);
     assert.deepEqual(rows.filter((row) => row.struck).map(at), []);
@@ -228,6 +232,24 @@ test('the banner, the usage page and the self-check under it in a real Chrome: t
       const emphasis = area.case.endsWith('dearer') ? 0 : 2;
       assert.ok(area.figures.length === 6 && area.figures.slice(1).every((size) => Math.abs(area.figures[0] - size - emphasis) < 0.01), `${at}: ${area.figures}`);
     }
+  }
+});
+
+test('the activity squares in a real Chrome: large enough to pick at every width, and the twelve months where there is room', { skip }, async () => {
+  assert.ok(chrome, 'CI has a Chrome; without one the layout goes unchecked');
+  const now = Date.UTC(2026, 11, 25, 4);
+  const cases = {};
+  let css;
+  for (const lang of ['zh', 'en']) { const page = await insightPage(lang, 'list', { now }); cases[lang] = page.html; css = page.css; }
+  // A chosen day is marked: the markup carries which button is pressed.
+  assert.match(cases.zh, /class="mgo-heat-day [^"]*" [^>]*aria-pressed="false"/);
+  for (const { case: lang, width, cell, covered } of await measurePages(chrome, { css, cases, widths: [360, 480, 820, 821, 895], situation: 'rest' })) {
+    const at = `${lang} ${width}px: ${JSON.stringify(cell)}`;
+    assert.ok(cell.width >= 12 && Math.abs(cell.width - cell.height) < 1, at);
+    // From 2026-01-01 to 2026-12-25 there are 52 Monday weeks, 13 of them (or 14, by the weekday) with records.
+    assert.ok(width <= 820 ? cell.shown === 13 || cell.shown === 14 : cell.shown === 52, at);
+    assert.ok(cell.width <= 28, at);
+    assert.deepEqual(covered, [], at);
   }
 });
 

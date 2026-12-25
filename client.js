@@ -196,7 +196,7 @@ window.__ModuleLoader__.load({
         saveGo: '用 ModelGo 试试', saveBasis: '估算说明',
         saveBasisText: '按其他服务商的 Token 用量，分别以调用时的厂商官方价和 ModelGo 价格估算费用。仅对比已核实官方价的模型，按币种分别统计。实际费用以服务商账单为准。服务商及本地调用依据名称和 DSH 当前配置的地址识别，配置变更可能影响归类。',
         saveSince: (time) => `对照价格自 ${time} 起记录，此前的调用不参与对比。`, saveNoPrices: '暂无历史价格。获取价格后将对比后续调用。', savePricingOff: '费用估算已关闭，暂不提供价格对比。',
-        noFigure: { model: (n) => `官方价未核实 ${n.toLocaleString()} 次`, time: (n) => `缺少历史价格 ${n.toLocaleString()} 次`, rule: (n) => `计价规则不一致 ${n.toLocaleString()} 次`, empty: (n) => `缺少 Token 用量 ${n.toLocaleString()} 次`, local: (n) => `本地或内网调用 ${n.toLocaleString()} 次` },
+        noFigure: { model: (n) => `官方价未核实 ${n.toLocaleString()} 次`, time: (n) => `缺少历史价格 ${n.toLocaleString()} 次`, rule: (n) => `计价规则不一致 ${n.toLocaleString()} 次`, calendar: (n) => `官方高峰日历未覆盖该年 ${n.toLocaleString()} 次`, empty: (n) => `缺少 Token 用量 ${n.toLocaleString()} 次`, local: (n) => `本地或内网调用 ${n.toLocaleString()} 次` },
         excludedCalls: (n) => `${n.toLocaleString()} 次未参与对比`,
         ownCost: (amount, calls) => `同期 ModelGo · 已计价 ${calls.toLocaleString()} 次 · ${amount}`,
         colModel: '模型', colOfficial: '厂商官方价', colModelgo: 'ModelGo', colDifference: '预估差额', colSaved: '节省', colSavedMore: (x) => `增加 ≈ ${x}`,
@@ -580,10 +580,12 @@ window.__ModuleLoader__.load({
       usageChartCost: '估算费用',
       chartTotal: '总 Token',
       chartDirect: '非缓存输入',
+      usageTokenUnit: 'Token',
       usageActivity: 'Token 活动',
       activityModes: (weeks) => ({ daily: '每天', weekly: '每周', cumulative: `${weeks} 周累计` }),
       activityMissing: (weeks) => `此图只显示最近 ${weeks} 周`,
-      activityPeriod: (weeks, from, to, sessions) => `近 ${weeks} 周（${from} 至 ${to}），不随上方时间范围变化。浅灰色的格子是更早的日期，此图不显示；蓝色越明显，${sessions ? '会话' : 'Token'} 越多。`,
+      activityPeriod: (weeks, from, to, sessions) => `近 ${weeks} 周（${from} 至 ${to}），不随上方时间范围变化。蓝色越明显，${sessions ? '会话' : 'Token'} 越多。`,
+      activityOlder: '浅灰色的格子是更早的日期，此图不显示。',
       usageDistribution: '用量分布',
       usageVendors: '模型系列',
       usageModels: '模型',
@@ -625,7 +627,7 @@ window.__ModuleLoader__.load({
       sessionFirst: '平均首字',
       sessionTotal: '平均耗时',
       sessionCompare: '官方价对比',
-      sessionSaveScope: (n, left) => `按本会话全部留存记录统计，${n} 次调用可对比${left ? `，${left} 次缺少可比价格，未纳入对比（包括缓存写比输入贵、又没有官方缓存写价的调用）` : ''}。`,
+      sessionSaveScope: (n, left) => `按本会话全部留存记录统计，${n} 次调用可对比${left ? `，${left} 次没有可对应的官方价，未纳入对比（如模型未核对、上下文或服务档位对不上、缓存写比输入贵又无官方价）` : ''}。`,
       usageSessionsScope: '按所选时段统计',
       sessionTurnNoCompare: '暂无对照',
       sessionTurnsLoaded: '仅统计已加载的轮次。',
@@ -862,7 +864,7 @@ window.__ModuleLoader__.load({
         saveGo: 'Try ModelGo', saveBasis: 'Estimation method',
         saveBasisText: 'Calls to other providers are estimated using verified official and ModelGo prices at the time of each call. Currencies are reported separately. Actual charges may vary. Provider names and current DSH endpoints determine which calls are local or use ModelGo. Configuration changes may affect classification.',
         saveSince: (time) => `Prices to compare with are kept from ${time} on. Earlier calls have no price of their time and are left out.`, saveNoPrices: 'No prices to compare with yet. Once the price list has been read, new calls can be compared.', savePricingOff: 'Cost estimates are off, so there are no prices to compare with and no amount is given.',
-        noFigure: { model: (n) => `${n.toLocaleString()} on models without a checked official price`, time: (n) => `${n.toLocaleString()} without historical prices`, rule: (n) => `${n.toLocaleString()} priced in a way that cannot be compared`, empty: (n) => `${n.toLocaleString()} that reported no tokens`, local: (n) => `${n.toLocaleString()} run on this computer or a private network` },
+        noFigure: { model: (n) => `${n.toLocaleString()} on models without a checked official price`, time: (n) => `${n.toLocaleString()} without historical prices`, rule: (n) => `${n.toLocaleString()} priced in a way that cannot be compared`, calendar: (n) => `${n.toLocaleString()} in a year the official peak-hour calendar does not cover`, empty: (n) => `${n.toLocaleString()} that reported no tokens`, local: (n) => `${n.toLocaleString()} run on this computer or a private network` },
         excludedCalls: (n) => `${n.toLocaleString()} ${n === 1 ? 'call' : 'calls'} excluded`,
         ownCost: (amount, calls) => `ModelGo · ${calls.toLocaleString()} priced ${calls === 1 ? 'call' : 'calls'} · ${amount}`,
         colModel: 'Model', colOfficial: 'Official price', colModelgo: 'ModelGo', colDifference: 'Difference', colSaved: 'Saving', colSavedMore: (x) => `≈ ${x} more`,
@@ -1245,10 +1247,12 @@ window.__ModuleLoader__.load({
       usageChartCost: 'Estimated cost',
       chartTotal: 'Total tokens',
       chartDirect: 'Uncached input',
+      usageTokenUnit: 'tokens',
       usageActivity: 'Token Activity',
       activityModes: (weeks) => ({ daily: 'Daily', weekly: 'Weekly', cumulative: `${weeks}-week total` }),
       activityMissing: (weeks) => `This chart shows only the last ${weeks} weeks`,
-      activityPeriod: (weeks, from, to, sessions) => `Last ${weeks} weeks (${from} to ${to}), independent of the range above. Pale gray marks earlier dates, which this chart does not show. Stronger blues mean more ${sessions ? 'sessions' : 'tokens'}.`,
+      activityPeriod: (weeks, from, to, sessions) => `Last ${weeks} weeks (${from} to ${to}), independent of the range above. Stronger blues mean more ${sessions ? 'sessions' : 'tokens'}.`,
+      activityOlder: 'Pale gray marks earlier dates, which this chart does not show.',
       usageDistribution: 'Usage breakdown',
       usageVendors: 'Model family',
       usageModels: 'Model',
@@ -1290,7 +1294,7 @@ window.__ModuleLoader__.load({
       sessionFirst: 'Avg. first output',
       sessionTotal: 'Avg. total',
       sessionCompare: 'Official pricing',
-      sessionSaveScope: (n, left) => `Across all of this session's kept records, ${n} comparable${left ? ` and ${left} excluded for lack of comparable pricing (including calls whose cache writes cost more than input and have no official price)` : ''}.`,
+      sessionSaveScope: (n, left) => `Across all of this session's kept records, ${n} comparable${left ? ` and ${left} excluded with no matching official price (e.g. an unchecked model, an unmatched context or service tier, or cache writes that cost more than input with no official price)` : ''}.`,
       usageSessionsScope: 'Amounts for the chosen period',
       sessionTurnNoCompare: 'No comparison yet',
       sessionTurnsLoaded: 'Only the turns loaded in the conversation are listed.',
@@ -1487,7 +1491,7 @@ window.__ModuleLoader__.load({
       usageVsOfficialNone: '这些调用没有 ModelGo 价格，无法和官方价对比',
       // A call is left out for want of a checked price, but also for a higher band, an unchecked cache price or no saved estimate: said as such.
       usageVsOfficialSub: (was, now, calls) => calls ? `官方价 ${was} · ModelGo ${now} · ${calls} 次调用` : '暂无可比调用',
-      usageVsOfficialInfo: (calls, left) => `已对比 ${calls} / ${calls + left} 次调用。` + (left ? `${left} 次缺少可比价格，未计入（包括缓存写比输入贵、又没有官方缓存写价的调用）。自 0.10.0 版起记录调用时的对照价。` : '按相同用量下的厂商官方价与 ModelGo 估算费用计算差额。'),
+      usageVsOfficialInfo: (calls, left) => `已对比 ${calls} / ${calls + left} 次调用。` + (left ? `${left} 次没有可对应的官方价，未计入（如模型未核对、上下文或服务档位对不上、缓存写比输入贵又无官方价）。自 0.10.0 版起记录调用时的对照价。` : '按相同用量下的厂商官方价与 ModelGo 估算费用计算差额。'),
     });
     Object.assign(EN, {
       modelDiscount: (d) => `${d.off}% off`,
@@ -1527,7 +1531,7 @@ window.__ModuleLoader__.load({
       usageVsOfficialMore: 'More than official',
       usageVsOfficialNone: 'These calls have no ModelGo price to compare with the official one',
       usageVsOfficialSub: (was, now, calls) => calls ? `Official ${was} · ModelGo ${now} · ${calls} ${calls === 1 ? 'call' : 'calls'}` : 'No comparable calls',
-      usageVsOfficialInfo: (calls, left) => `Compared ${calls} of ${calls + left} calls. ` + (left ? `Excluded ${left} without comparable prices (including calls whose cache writes cost more than input and have no official price). Version 0.10.0 introduced per-call price records for comparisons.` : 'Compares the official price with the estimated ModelGo cost for the same usage.'),
+      usageVsOfficialInfo: (calls, left) => `Compared ${calls} of ${calls + left} calls. ` + (left ? `Excluded ${left} with no matching official price (e.g. an unchecked model, an unmatched context or service tier, or cache writes that cost more than input with no official price). Version 0.10.0 introduced per-call price records for comparisons.` : 'Compares the official price with the estimated ModelGo cost for the same usage.'),
     });
 
     // Strings for the website's offers in the banner, the saving in usage, and a price that may be low.
@@ -1756,15 +1760,25 @@ window.__ModuleLoader__.load({
       .mgo-page .mgo-activity-modes button[aria-pressed=true]{font-weight:650;color:var(--mgo-ink)}
       .mgo-page .mgo-activity-modes button:hover{color:var(--mgo-blue-text)}
       .mgo-activity-modes button:focus-visible{outline:2px solid var(--mgo-blue-text);outline-offset:2px;border-radius:3px}
-      .mgo-activity{--gap:clamp(1px,.36cqw,4px);display:grid;gap:8px;margin-top:4px}
+      .mgo-activity{--weeks:var(--all);--gap:clamp(1px,.36cqw,4px);display:grid;gap:8px;margin-top:4px}
       .mgo-heat,.mgo-months{display:grid;grid-template-columns:repeat(var(--weeks),minmax(0,1fr));gap:var(--gap)}
       .mgo-heat{aspect-ratio:var(--weeks) / 7;width:100%}
       .mgo-heat-week{display:grid;grid-template-rows:repeat(7,minmax(0,1fr));gap:var(--gap);min-width:0}
       .mgo-heat-day{display:block;background:var(--mgo-soft);border-radius:clamp(1px,.42cqw,4px);position:relative}
       .mgo-heat-day:only-child{grid-row:1 / -1}
-      .mgo-heat-day.missing{background:color-mix(in srgb,var(--mgo-soft) 75%,var(--mgo-card))}
+      .mgo-heat-day.missing{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--mgo-ink3) 9%,var(--mgo-soft))}
       .mgo-months{font-size:12px;color:var(--mgo-ink3);white-space:nowrap}
-      @container mgo (max-width:600px){.mgo-months span:nth-child(odd){display:none}.mgo-activity-modes{gap:9px}}
+      .mgo-months span{grid-column:var(--column)}
+      .mgo-months .last{grid-column:-2;justify-self:end}
+      /* Twelve months would leave squares under 12px, too small to pick: only the weeks with records, in larger ones. */
+      @container mgo (max-width:820px){
+        .mgo-activity{--weeks:var(--kept);--gap:3px;max-width:calc(var(--kept) * 28px)}
+        .mgo-heat-week.older,.mgo-months .older,.mgo-heat-older{display:none}
+        .mgo-heat-day{border-radius:3px}
+        .mgo-heat-day.missing{visibility:hidden}
+        .mgo-months span:not(.last){grid-column:max(1,var(--column) - var(--older))}
+      }
+      @container mgo (max-width:600px){.mgo-activity-modes{gap:9px}}
       .mgo-heat-day.l0{background:color-mix(in srgb,var(--mgo-ink3) 9%,var(--mgo-soft))}
       .mgo-heat-day.l1{background:#cbe5ff}
       .mgo-heat-day.l2{background:#68b4ff}
@@ -5288,24 +5302,27 @@ window.__ModuleLoader__.load({
       const modes = t.activityModes(weeks.length);
       if (onDay) { modes.daily = t.insight.daily; modes.sessions = t.insight.dailySessions; }
       const { months, columns, offset } = activityCalendar(bounds.max, t);
+      const older = columns - weeks.length;
+      // Without the older weeks, the first month named is the one they end in, if there is room before the next.
+      const first = months.findIndex(({ column }, i) => column > older || (months[i + 1]?.column ?? columns) > older + 2);
       const periodId = onDay ? 'mgo-insight-period' : 'mgo-activity-period';
-      const missing = weeks.length ? Array.from({ length: columns - weeks.length }, (_, i) =>
-        h('div', { key: i, className: 'mgo-heat-week', 'aria-hidden': true, title: t.activityMissing(weeks.length) },
+      const missing = weeks.length ? Array.from({ length: older }, (_, i) =>
+        h('div', { key: i, className: 'mgo-heat-week older', 'aria-hidden': true, title: t.activityMissing(weeks.length) },
           Array.from({ length: mode === 'weekly' ? 1 : 7 }, (_, day) =>
             h('span', { key: day, className: i === 0 && day < offset && mode !== 'weekly' ? undefined : 'mgo-heat-day missing' })))) : null;
       return h('section', { className: 'mgo-box mgo-box-activity', 'data-insight': onDay ? 'activity' : undefined },
         h('div', { className: 'mgo-section-head' },
           h('div', { className: 'mgo-stat-title mgo-grow' },
             h('h3', { className: 'mgo-box-title' }, title),
-            kept.length ? h(InfoTip, { label: title, id: periodId }, t.activityPeriod(weeks.length, kept[0].day, kept.at(-1).day, sessions)) : null,
+            kept.length ? h(InfoTip, { label: title, id: periodId }, t.activityPeriod(weeks.length, kept[0].day, kept.at(-1).day, sessions), ' ', h('span', { className: 'mgo-heat-older' }, t.activityOlder)) : null,
             pickable ? h('span', { className: 'mgo-note' }, t.insight.dayHint) : null),
           h('div', { className: 'mgo-activity-modes', role: 'group', 'aria-label': title },
             Object.entries(modes).map(([id, name]) => h('button', { type: 'button', key: id, 'aria-pressed': mode === id, onClick: () => setMode(id) }, name)))),
-        weeks.length ? h('div', { className: 'mgo-activity', style: { '--weeks': columns } },
+        weeks.length ? h('div', { className: 'mgo-activity', style: { '--all': columns, '--kept': weeks.length, '--older': older } },
           h('div', { className: 'mgo-heat', role: 'group', 'aria-label': modes[mode], 'aria-describedby': periodId, onKeyDown: step },
             missing, weeks.map((week) => h('div', { className: 'mgo-heat-week', key: week[0].day }, week.map(cell)))),
           h('div', { className: 'mgo-months', 'aria-hidden': true },
-            months.map(({ name, column }, i) => h('span', { key: column, style: { ...(i === months.length - 1 && columns - column < 3 ? { gridColumn: -2, justifySelf: 'end' } : { gridColumn: column }) } }, name)))) : h('p', { className: 'mgo-note' }, t.usageNone));
+            months.map(({ name, column }, i) => h('span', { key: column, className: i < first ? 'older' : i === months.length - 1 && columns - column < 3 ? 'last' : undefined, style: { '--column': column } }, name)))) : h('p', { className: 'mgo-note' }, t.usageNone));
     }
 
     // The input classes (lib/breakdown.js INPUT_PARTS).
@@ -5573,11 +5590,12 @@ window.__ModuleLoader__.load({
       // Prices out of reach: the calls without a saved estimate wait for the catalog, whatever their model.
       const down = data.catalog === 'unavailable';
       const chartMetric = unpriced ? 'tokens' : metric;
-      const tokenPart = (label, value) => h('span', { className: 'mgo-token-part' }, label, ' ', shortTokens(value));
+      // The separator goes with the part after it, so that no line ends in one.
+      const tokenPart = (label, value, next) => h('span', { className: 'mgo-token-part' }, next ? '· ' : null, label, ' ', shortTokens(value));
       const tokensSub = h('span', null,
-        tokenPart(t.usageInput, sum.input), ' · ', tokenPart(t.usageOutput, sum.output),
+        tokenPart(t.usageInput, sum.input), ' ', tokenPart(t.usageOutput, sum.output, true),
         h('br'), tokenPart(t.usageCacheRead, sum.cacheRead),
-        sum.cacheWrite ? ' · ' : null, sum.cacheWrite ? tokenPart(t.usageCacheWrite, sum.cacheWrite) : null);
+        sum.cacheWrite ? ' ' : null, sum.cacheWrite ? tokenPart(t.usageCacheWrite, sum.cacheWrite, true) : null);
       const nothing = h('p', { className: 'mgo-note' }, t.usageNone);
       const whole = data.shareBy === 'cost' ? sum.cost : sum.tokens;
       const shareOf = (row) => (whole ? (data.shareBy === 'cost' ? row.cost : row.tokens) / whole : 0);
@@ -6011,7 +6029,7 @@ window.__ModuleLoader__.load({
       const W = 1000, H = 200;
       const slot = W / Math.max(points.length, 1);
       const bar = Math.min(26, (slot * 0.78) / (1 + lines.length));
-      const say = (p) => [p.to ? `${p.day} – ${p.to}` : p.day ?? name(p), `${shortTokens(p.tokens)} Token`, p.cost.calls ? `${costText(p.cost)}${p.cost.priced < p.cost.calls ? ` (${s.priced(p.cost.priced, p.cost.calls)})` : ''}` : null].filter(Boolean).join(' · ');
+      const say = (p) => [p.to ? `${p.day} – ${p.to}` : p.day ?? name(p), `${shortTokens(p.tokens)} ${t.usageTokenUnit}`, p.cost.calls ? `${costText(p.cost)}${p.cost.priced < p.cost.calls ? ` (${s.priced(p.cost.priced, p.cost.calls)})` : ''}` : null].filter(Boolean).join(' · ');
       const marks = [4, 3, 2, 1, 0];
       const ticks = [...new Set([0, 1, 2, 3, 4].map((k) => Math.round(((points.length - 1) * k) / 4)))].filter((k) => points[k]);
       const p = points[at];
@@ -6036,7 +6054,7 @@ window.__ModuleLoader__.load({
           h('div', { className: 'mgo-in-axis right', 'aria-hidden': true }, marks.map((k) => h('span', { key: k }, lines[0] ? costMark((lines[0].top * k) / 4, lines[0].currency) : '—'))),
           h('div', { className: 'mgo-in-days', 'aria-hidden': true }, ticks.map((k) => h('span', { key: k }, name(points[k]))))),
         h('p', { className: 'mgo-note mgo-in-say', role: 'status' }, p ? say(p) : s.usageHint),
-        h('div', { className: 'mgo-in-keys' }, h('span', null, dot('var(--mgo-blue)'), 'Token'),
+        h('div', { className: 'mgo-in-keys' }, h('span', null, dot('var(--mgo-blue)'), t.usageTokens),
           lines.length ? lines.map((line, k) => h('span', { key: line.currency }, dot(line.color), lines.length > 1 ? s.costKeyIn(line.currency, k ? about(line.high, line.currency) : undefined) : s.costKey)) : h('span', null, dot(COST_COLORS[0]), s.costKeyNone)));
     }
 
@@ -6345,7 +6363,7 @@ window.__ModuleLoader__.load({
       const sized = cats.reduce((n, cat) => n + cat.value, 0);
       const used = data.lastInput ?? sized;
       return insightBox('now', s.now, { icon: 'now', tip: s.nowNote, extra: h('span', { className: 'mgo-note' }, [data.provider, data.model].filter(Boolean).join(' · ')) },
-        sized ? [h('div', { key: 'sum', className: 'mgo-in-used' }, h('b', null, shortTokens(used)), h('span', { className: 'mgo-note mgo-grow' }, data.contextWindow ? s.ofWindow(shortTokens(data.contextWindow)) : 'Token'), data.contextWindow ? [h('b', { key: 'share' }, fraction(used / data.contextWindow)), h('span', { key: 'word', className: 'mgo-note' }, s.used)] : null),
+        sized ? [h('div', { key: 'sum', className: 'mgo-in-used' }, h('b', null, shortTokens(used)), h('span', { className: 'mgo-note mgo-grow' }, data.contextWindow ? s.ofWindow(shortTokens(data.contextWindow)) : t.usageTokenUnit), data.contextWindow ? [h('b', { key: 'share' }, fraction(used / data.contextWindow)), h('span', { key: 'word', className: 'mgo-note' }, s.used)] : null),
           h('div', { key: 'bar' }, catBar(cats, data.contextWindow ? (sized * data.contextWindow) / Math.min(Math.max(used, 1), data.contextWindow) : undefined)), h('div', { key: 'list' }, catList(t, cats))]
           : h('p', { className: 'mgo-note' }, s.noItems));
     };
@@ -6658,7 +6676,7 @@ window.__ModuleLoader__.load({
             shown.map((one) => { const spot = at.get(one.id); const cats = catSums(NOW_CATS, one.context); const sized = cats.reduce((n, cat) => n + cat.value, 0); const full = one.contextTokens && one.contextWindow ? one.contextTokens / one.contextWindow : undefined;
               return h('button', { key: one.id, type: 'button', className: `mgo-in-agent${one === current ? ' me' : ''}${(near ? !near.has(one.id) : idle(one)) ? ' dim' : ''}`, style: { left: spot.x - NODE.w / 2, top: spot.y, width: NODE.w, height: NODE.h, '--c': one.color }, title: one === current ? one.about ?? one.name : s.openHint, onMouseEnter: () => setLit(one.id), onMouseLeave: () => setLit(undefined), onFocus: () => setLit(one.id), onBlur: () => setLit(undefined), onClick: () => (one === current ? undefined : onPick(one.id)) },
                 h('span', { className: 'mgo-in-name' }, face(one), h('b', { className: 'mgo-ellipsis mgo-grow' }, one.name), one === current ? h('span', { className: 'mgo-tag plain' }, s.currentOne) : one.busy ? h('span', { className: 'mgo-tag' }, s.running) : idle(one) ? h('span', { className: 'mgo-tag plain' }, s.stoppedOne) : null),
-                h('span', { className: 'mgo-in-name' }, h('span', { className: 'mgo-grow' }, `${shortTokens(one.tokens)} Token`), h('span', { className: 'mgo-note' }, s.stepsN(one.steps))),
+                h('span', { className: 'mgo-in-name' }, h('span', { className: 'mgo-grow' }, `${shortTokens(one.tokens)} ${t.usageTokenUnit}`), h('span', { className: 'mgo-note' }, s.stepsN(one.steps))),
                 h('span', { className: 'mgo-in-name' }, h('span', { className: 'mgo-in-bar mgo-grow' }, cats.map((cat) => (cat.value ? h('span', { key: cat.key, style: { width: `${(100 * cat.value * Math.min(1, full ?? 1)) / sized}%`, backgroundColor: cat.color } }) : null))), full === undefined ? null : h('small', null, fraction(full)))); }))),
           shown.some(idle) ? h('p', { className: 'mgo-note' }, s.graphAbove(shown.filter(idle).length)) : null);
       };
@@ -6736,7 +6754,7 @@ window.__ModuleLoader__.load({
       const width = Math.max(300, list.length * COL + 12);
       const height = lanes.length * ROW;
       return insightBox('lanes', s.lanes, { icon: 'lanes', note: s.lanesNote(list.length, lanes.length), extra: h('div', { className: 'mgo-in-controls' }, searchBox(s.findAgent, query, setQuery), segment(s.sort, [['first', s.earliest], ['last', s.newest]], order, setOrder)) },
-        list.length ? h('div', { className: 'mgo-in-lanes', tabIndex: 0, role: 'group', 'aria-label': s.lanes }, h('div', { className: 'mgo-in-lanenames' }, lanes.map((one) => h('button', { key: one.id, type: 'button', style: { height: ROW }, title: s.openHint, onClick: () => onAgent(one.id) }, face(one), h('span', { className: 'mgo-grow' }, h('b', { className: 'mgo-ellipsis' }, one.name), h('small', { className: 'mgo-ellipsis' }, [role(one), one.model].filter(Boolean).join(' · ')), h('small', null, `${shortTokens(one.tokens)} Token`))))),
+        list.length ? h('div', { className: 'mgo-in-lanes', tabIndex: 0, role: 'group', 'aria-label': s.lanes }, h('div', { className: 'mgo-in-lanenames' }, lanes.map((one) => h('button', { key: one.id, type: 'button', style: { height: ROW }, title: s.openHint, onClick: () => onAgent(one.id) }, face(one), h('span', { className: 'mgo-grow' }, h('b', { className: 'mgo-ellipsis' }, one.name), h('small', { className: 'mgo-ellipsis' }, [role(one), one.model].filter(Boolean).join(' · ')), h('small', null, `${shortTokens(one.tokens)} ${t.usageTokenUnit}`))))),
           h('div', { style: { width, height, position: 'relative', flex: 'none' } }, h('svg', { width, height, viewBox: `0 0 ${width} ${height}`, 'aria-hidden': true }, lanes.map((one, k) => h('path', { key: one.id, className: 'lane', d: `M0 ${(k + 0.5) * ROW}H${width}` })), list.map((row, k) => {
             const [y1, y2] = [(at.get(row.from) + 0.5) * ROW, (at.get(row.to) + 0.5) * ROW];
             const x = k * COL + 22, d = Math.sign(y2 - y1) || 1, color = agents.find((one) => one.id === row.from).color;
@@ -6798,8 +6816,8 @@ window.__ModuleLoader__.load({
           h(InsightExclusions, { t, sum, unmatched: data.unmatched })),
         agents.length ? h('div', { className: 'mgo-row mgo-note mgo-in-detail' },
           h('button', { type: 'button', className: 'mgo-in-pick', onClick: onTeam }, s.agents(agents.length)),
-          h('span', null, shortTokens(childTokens), ' Token · ', costText(childCost)),
-          h('span', null, s.agentTotal, ' ', h('strong', null, shortTokens(sum.tokens + childTokens), ' Token · ', costText(costsOf([sum.cost, childCost]))))) : null);
+          h('span', null, shortTokens(childTokens), ` ${t.usageTokenUnit} · `, costText(childCost)),
+          h('span', null, s.agentTotal, ' ', h('strong', null, shortTokens(sum.tokens + childTokens), ` ${t.usageTokenUnit} · `, costText(costsOf([sum.cost, childCost]))))) : null);
     }
 
     function executionStats(t, data) {

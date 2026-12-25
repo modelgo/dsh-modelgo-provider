@@ -549,7 +549,7 @@ test('from the price catalog to the page: what a call elsewhere would have cost 
     host.put(log);
     const answer = await until(async () => { const value = await ask(); return !value.progress.running && value.sessions.length ? value : undefined; });
     assert.deepEqual(answer.elsewhere.money, [{ currency: 'USD', calls: 1, official: 6, modelgo: 3, saved: 3 }]);
-    assert.deepEqual(answer.elsewhere.none, { model: 1, time: 0, rule: 0, empty: 0, local: 0 });
+    assert.deepEqual(answer.elsewhere.none, { model: 1, time: 0, rule: 0, calendar: 0, empty: 0, local: 0 });
     assert.ok(answer.pricesSince <= Date.now());
     // No key is set here, and nothing of the sessions goes out: the only requests are the public catalog's.
     assert.ok(mock.seen.every((s) => s.catalog && !s.authorization), JSON.stringify(mock.seen.map((s) => s.route)));

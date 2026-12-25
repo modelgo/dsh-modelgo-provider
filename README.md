@@ -97,7 +97,7 @@ export MODELGO_API_KEY=mgk_...
 <br><sub>按厂商分组，选择要显示的模型，也可以改名</sub>
 </td>
 <td width="50%" align="center">
-<img alt="ModelGo 页面的用量统计页签（近 7 天）：第一格是比官方价省，其后是估算费用、Token、调用次数、缓存命中和缓存省下；下面是Token 活动方格（按 12 个月排列，近 13 周有记录），再下面是用量趋势和模型分布" src="docs/images/screenshot-usage-zh.png" width="100%">
+<img alt="ModelGo 页面的用量统计页签（近 7 天）：第一格是比官方价省，其后是估算费用、Token、调用次数、缓存命中和缓存省下；下面是 Token 活动方格（按 12 个月排列，近 13 周有记录），再下面是用量趋势和模型分布" src="docs/images/screenshot-usage-zh.png" width="100%">
 <br><sub>用量统计页签：花了多少、用在哪</sub>
 </td>
 </tr>

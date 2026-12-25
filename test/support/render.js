@@ -22,7 +22,8 @@ const kebab = (name) => name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCas
 const attribute = (name, value) => {
   if (name === 'style') return ` style="${esc(Object.entries(value).map(([key, v]) => `${key.startsWith('--') ? key : kebab(key)}:${typeof v === 'number' && /width|height|size|gap|margin|padding|top|left|right|bottom/i.test(key) ? `${v}px` : v}`).join(';'))}"`;
   const html = { className: 'class', htmlFor: 'for' }[name] ?? (/^(stroke|fill|clip|stop)[A-Z]/.test(name) ? kebab(name) : name);
-  return ` ${html}="${value === true ? '' : esc(value)}"`;
+  // As React writes them: aria-* says "true" or "false" in words; any other true attribute is bare, a false one left out.
+  return ` ${html}="${value === true && !name.startsWith('aria-') ? '' : esc(value)}"`;
 };
 /** The mounted tree as HTML. */
 export const toHtml = (node) => {
@@ -31,7 +32,7 @@ export const toHtml = (node) => {
   if (typeof node !== 'object') return esc(node);
   if (typeof node.type !== 'string') return toHtml(node.children);
   const { dangerouslySetInnerHTML: raw, children, key, ref, ...props } = node.props;
-  const attributes = Object.entries(props).filter(([, value]) => value != null && value !== false && typeof value !== 'function').map(([name, value]) => attribute(name, value)).join('');
+  const attributes = Object.entries(props).filter(([name, value]) => value != null && (value !== false || name.startsWith('aria-')) && typeof value !== 'function').map(([name, value]) => attribute(name, value)).join('');
   return ['input', 'img', 'br'].includes(node.type) ? `<${node.type}${attributes}>` : `<${node.type}${attributes}>${raw?.__html ?? toHtml(node.children)}</${node.type}>`;
 };
 
@@ -101,7 +102,7 @@ const measure = (widths) => {
         // Side by side or on two lines, the room between Rename and New chat.
         const apart = Math.max(goBox.left - pencil.right, goBox.top - pencil.bottom);
         const reachable = Boolean(goBox?.width) && shows(go) && getComputedStyle(go).pointerEvents !== 'none' && goBox.right <= edge.right + 1;
-        out.push({ case: root.dataset.case, width, id: name.title, height: edge.height, blank, context, wrapped, reachable, pencil: [pencil.width, pencil.height, apart], covered: [...new Set(covered)], name: [label.clientWidth, label.scrollWidth], stacked: getComputedStyle(row.querySelector('.mgo-facts')).display === 'flex', struck, priceLine: row.querySelector('.mgo-now').getBoundingClientRect().height });
+        out.push({ case: root.dataset.case, width, id: name.title, height: edge.height, blank, context, wrapped, reachable, pencil: [pencil.width, pencil.height, apart], covered: [...new Set(covered)], name: [label.clientWidth, label.scrollWidth], stacked: getComputedStyle(row.querySelector('.mgo-facts')).display === 'flex', struck, priceLine: row.querySelector('.mgo-now')?.getBoundingClientRect().height });
       }
     }
   }
@@ -165,6 +166,7 @@ const measureArea = (widths, dark) => {
       const activity = rect('.mgo-box-activity'), trend = rect('.mgo-box-chart'), mix = rect('.mgo-mix');
       const aligned = (a, b) => Math.abs(a - b) < 0.5; // Fractional grid tracks can round to subpixels.
       const day = rect('.mgo-heat .mgo-heat-day[tabindex]');
+      const cell = day && { width: day.width, height: day.height, shown: [...root.querySelectorAll('.mgo-heat-week')].filter((el) => el.checkVisibility()).length };
       const charts = activity && trend && mix ? {
         square: day && day.width > 0 && Math.abs(day.width - day.height) < 1,
         full: activity.bottom <= trend.top && aligned(activity.left, trend.left) && aligned(activity.right, mix.right),
@@ -179,7 +181,7 @@ const measureArea = (widths, dark) => {
           (!badge || (price.right <= badge.left && badge.right <= button.left && aligned(price.top + price.bottom, badge.top + badge.bottom))) &&
           price.top >= button.top && price.bottom <= button.bottom && button.right <= footer.getBoundingClientRect().right + 1 };
       });
-      out.push({ case: root.dataset.case, width, charts, recommendations, ...(dark ? { faint: [...new Set(boxes.map((box) => box.element))].filter((el) => !el.closest(':disabled') && contrast(el) < 3).map((el) => `${el.textContent.trim().slice(0, 40)} ${contrast(el).toFixed(2)}`) } : {}), texts: boxes.map((box) => box.label), covered: [...covered],
+      out.push({ case: root.dataset.case, width, charts, cell, recommendations, ...(dark ? { faint: [...new Set(boxes.map((box) => box.element))].filter((el) => !el.closest(':disabled') && contrast(el) < 3).map((el) => `${el.textContent.trim().slice(0, 40)} ${contrast(el).toFixed(2)}`) } : {}), texts: boxes.map((box) => box.label), covered: [...covered],
         cut: [...root.querySelectorAll('.mgo-ellipsis')].filter((el) => el.checkVisibility() && el.scrollWidth > el.clientWidth + 1).map((el) => `${el.textContent} ${el.clientWidth}/${el.scrollWidth}`), promo,
         figures: [...root.querySelectorAll('.mgo-usage-tiles .mgo-big')].map((el) => parseFloat(getComputedStyle(el.querySelector('.mgo-amt') ?? el).fontSize)),
         first: colours(root.querySelector('.mgo-usage-tiles .mgo-big .mgo-amt') ?? root.querySelector('.mgo-usage-tiles .mgo-big')) });

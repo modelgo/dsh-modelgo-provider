@@ -1235,7 +1235,7 @@ test('Token activity spans the row above trend and model mix, grouping only reta
   const heading = within(activity, (n) => n.type === 'h3')[0];
   assert.deepEqual(heading.children, ['Token 活动']);
   assert.match(textOf(activity), /近 13 周（2026-10-12 至 2027-01-05），不随上方时间范围变化/, 'the time it covers is written out');
-  const columns = within(activity, (n) => n.props.className === 'mgo-heat-week');
+  const columns = within(activity, (n) => /^mgo-heat-week( older)?$/.test(n.props.className ?? ''));
   assert.equal(columns.length, 50, 'Monday columns from February 2026 through January 5, 2027');
   assert.equal(columns.filter((n) => !n.props['aria-hidden']).length, 13);
   assert.equal(within(activity, (n) => n.props.className === 'mgo-months').map(textOf)[0], '2月 3月 4月 5月 6月 7月 8月 9月 10月 11月 12月 1月');
@@ -2324,7 +2324,7 @@ test('usage shows the matched prices together and explains excluded calls in a f
     assert.equal(info.props.tabIndex, 0);
     assert.equal(info.props['aria-describedby'], tip.props.id);
     assert.equal(info.props['aria-label'], lang === 'zh' ? '比官方价省' : 'Saved vs. official');
-    assert.match(textIn(tip), lang === 'zh' ? /已对比 2 \/ 4 次调用。2 次缺少可比价格，未计入（包括缓存写比输入贵、又没有官方缓存写价的调用）。.*0\.10\.0/ : /Compared 2 of 4 calls. Excluded 2 .*cache writes cost more than input.*0\.10\.0/);
+    assert.match(textIn(tip), lang === 'zh' ? /已对比 2 \/ 4 次调用。2 次没有可对应的官方价，未计入（如模型未核对、上下文或服务档位对不上、缓存写比输入贵又无官方价）。.*0\.10\.0/ : /Compared 2 of 4 calls. Excluded 2 .*cache writes that cost more than input.*0\.10\.0/);
   }
   const { page } = await openUsage({ lang: 'zh', answer: usageHost({ usage: { ...USAGE('7d'), vsOfficial: undefined } }) });
   assert.equal(page.find((n) => /^mgo-usage-tiles/.test(n.props.className ?? ''))[0].props.className, 'mgo-usage-tiles', 'five totals (no official comparison) keep the fitting grid');
@@ -3242,8 +3242,8 @@ test('session tab: four primary metrics, official price comparison under estimat
   const saved = answer.vsOfficial.saved;
   assert.ok(Math.abs(saved - 0.033) < 1e-12);
   for (const [lang, lead, turn1, turn3, none] of [
-    ['zh', /^比官方价省 \$0\.0330 同样的用量按官方价是 \$0\.0550，ModelGo 是 \$0\.0220 按本会话全部留存记录统计，2 次调用可对比，1 次缺少可比价格，未纳入对比（包括缓存写比输入贵、又没有官方缓存写价的调用）/, /第 1 轮 gpt-5 · 比官方价省 \$0\.0150/, /第 3 轮 gpt-5 · 比官方价省 \$0\.0180/, /第 2 轮 odd-one · .*暂无对照/],
-    ['en', /^Saved vs\. official \$0\.0330 The same usage at official prices: \$0\.0550; on ModelGo: \$0\.0220 Across all of this session's kept records, 2 comparable and 1 excluded for lack of comparable pricing \(including calls whose cache writes cost more than input and have no official price\)/, /Turn 1 gpt-5 · Saved \$0\.0150 vs\. official/, /Turn 3 gpt-5 · Saved \$0\.0180 vs\. official/, /Turn 2 odd-one · .*No comparison yet/],
+    ['zh', /^比官方价省 \$0\.0330 同样的用量按官方价是 \$0\.0550，ModelGo 是 \$0\.0220 按本会话全部留存记录统计，2 次调用可对比，1 次没有可对应的官方价，未纳入对比（如模型未核对、上下文或服务档位对不上、缓存写比输入贵又无官方价）/, /第 1 轮 gpt-5 · 比官方价省 \$0\.0150/, /第 3 轮 gpt-5 · 比官方价省 \$0\.0180/, /第 2 轮 odd-one · .*暂无对照/],
+    ['en', /^Saved vs\. official \$0\.0330 The same usage at official prices: \$0\.0550; on ModelGo: \$0\.0220 Across all of this session's kept records, 2 comparable and 1 excluded with no matching official price \(e\.g\. an unchecked model, an unmatched context or service tier, or cache writes that cost more than input with no official price\)/, /Turn 1 gpt-5 · Saved \$0\.0150 vs\. official/, /Turn 3 gpt-5 · Saved \$0\.0180 vs\. official/, /Turn 2 odd-one · .*No comparison yet/],
   ]) {
     const client = loadClient({ lang, events: saveEvents(), answer: host({ pricing: TABLE, sessionUsage: answer }) });
     await ticks();

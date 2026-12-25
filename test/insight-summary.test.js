@@ -87,7 +87,7 @@ test('money: what ModelGo\'s own calls cost comes from the usage record, by curr
   log.end();
   const s = summarizeInsight([session(log)], { now: NOW, range: 'today', usage });
   assert.deepEqual(s.modelgo, { calls: 4, unpriced: 1, money: [{ currency: 'CNY', cost: 3 }, { currency: 'USD', cost: compareUnits(0.3) / 1e8 }] });
-  assert.deepEqual(s.elsewhere.none, { model: 1, time: 0, rule: 0, empty: 1, local: 0 });
+  assert.deepEqual(s.elsewhere.none, { model: 1, time: 0, rule: 0, calendar: 0, empty: 1, local: 0 });
   assert.deepEqual(s.elsewhere.models.map((m) => [m.id, m.currency, m.calls]).sort(), [['claude-opus-5.5', 'USD', 1], ['deepseek-v4.1-pro', 'CNY', 1]]);
   const usd = s.elsewhere.money.find((m) => m.currency === 'USD');
   assert.deepEqual([usd.official, usd.modelgo, usd.saved], [5.075, 2.03, 3.045]);
@@ -152,7 +152,7 @@ test('calls through ModelGo\'s gateway under another name are its own; calls to 
   for (const s of [summarizeInsight(list, { now: NOW, kindOf }), sessionInsight('k', list, { sum: list[0].sum }, { now: NOW, kindOf })]) {
     assert.equal(s.elsewhere.calls, 3);
     assert.equal(s.elsewhere.compared, 1);
-    assert.deepEqual(s.elsewhere.none, { model: 0, time: 0, rule: 0, empty: 0, local: 2 });
+    assert.deepEqual(s.elsewhere.none, { model: 0, time: 0, rule: 0, calendar: 0, empty: 0, local: 2 });
     assert.deepEqual(s.elsewhere.money.map((m) => [m.calls, m.official]), [[1, 5.075]]);
     assert.equal(s.total.own, 1e6);
     assert.deepEqual(s.models.filter((m) => m.modelgo).map((m) => m.provider), ['my-gateway']);

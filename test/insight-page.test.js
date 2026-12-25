@@ -54,6 +54,45 @@ test('the ModelGo comparison leads the session overview, followed by metrics, ac
   assert.ok(words(box('sessions')).includes(`模型 · ${name}`));
 });
 
+test('the figures of the overview are those of the answer: calls by side, the two lines of the trend, the shares of the bar', async () => {
+  const { inside, words, page, asked } = await open('en');
+  const { payload } = asked().at(-1);
+  const value = data.answer('insight', payload);
+  const ours = value.providers.filter((row) => row.modelgo).reduce((n, row) => n + row.calls, 0);
+  assert.ok(ours > 0 && ours < value.total.calls && ours !== value.total.calls - ours);
+  const tile = inside((n) => n.props.className === 'mgo-tile').map(words).find((text) => /on ModelGo/.test(text));
+  assert.ok(tile.includes(`${ours.toLocaleString()} on ModelGo · ${(value.total.calls - ours).toLocaleString()} elsewhere`), tile);
+
+  // What the trend says of one point, line by line.
+  const chart = inside((n) => n.props.className === 'mgo-chart')[0];
+  const last = value.series.points.findLast((p) => p.own > 0 && p.tokens - p.own > 0 && p.tokens !== 2 * p.own);
+  chart.children.flat(3).filter((n) => n?.props?.className === 'hit')[value.series.points.indexOf(last)].props.onPointerEnter();
+  await page.settle();
+  const tip = words(inside((n) => /^mgo-trend-tip/.test(n.props.className ?? ''))[0]);
+  assert.match(tip, new RegExp(`ModelGo ${last.own.toLocaleString()} Other providers ${(last.tokens - last.own).toLocaleString()}`));
+
+  const shares = inside((n) => n.props.className === 'mgo-mix-bar')[0].children.flat().filter(Boolean).map((n) => n.props.style.flexGrow);
+  const tokens = value.providers.map((row) => row.tokens);
+  assert.ok(tokens.length > 1 && tokens[0] !== tokens[1]);
+  const known = tokens.slice(0, shares.length - 1);
+  shares.slice(0, -1).forEach((share, i) => assert.ok(Math.abs(share - known[i] / value.total.tokens) < 1e-9, `${share} is not the share of ${known[i]}`));
+  assert.ok(Math.abs(shares.reduce((a, b) => a + b, 0) - 1) < 1e-9, 'the bar is the whole');
+});
+
+test('a session with subagents: what they used, and the total with them, are the sums of the answer', async () => {
+  const short = (n) => (n >= 1e9 ? `${+(n / 1e9).toFixed(2)}B` : n >= 1e6 ? `${+(n / 1e6).toFixed(2)}M` : n >= 1e4 ? `${+(n / 1e3).toFixed(1)}K` : n.toLocaleString());
+  const id = data.sessions.find((one) => data.answer('insightSession', { sessionId: one.id }).agents?.length).id;
+  const value = data.answer('insightSession', { sessionId: id });
+  const children = value.agents.reduce((n, a) => n + a.tokens, 0);
+  assert.ok(children > 0 && value.total.tokens > 0);
+  for (const [lang, unit, total] of [['en', 'tokens', 'Total with subagents'], ['zh', 'Token', '合计（含子 Agent）']]) {
+    const { box, words } = await openSession(lang, (name, payload) => (name === 'insightSession' ? data.answer(name, { ...payload, sessionId: id }) : undefined), 'usage');
+    const text = words(box('stats'));
+    assert.ok(text.includes(`${short(children)} ${unit} · `), text);
+    assert.ok(text.includes(`${total} ${short(value.total.tokens + children)} ${unit} · `), text);
+  }
+});
+
 test('daily session counts remain selectable and weekly token totals do not select a single day', async () => {
   const { inside, press, asked } = await open('zh');
   const days = () => inside((n) => n.type === 'button' && /mgo-heat-day/.test(n.props.className ?? ''));
