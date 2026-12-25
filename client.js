@@ -2684,6 +2684,12 @@ window.__ModuleLoader__.load({
       .mgo-art-price .mgo-pick-price{font-size:13px;font-weight:500;color:var(--mgo-ink);margin:0}
       .mgo-art-price .mgo-pick-price>span{color:var(--mgo-ink2);font-size:12px;font-weight:400;white-space:nowrap}
       .mgo-art-discount{display:flex;justify-content:center;white-space:nowrap}
+      /* The label's parts are cells of the row; behind them it covers all of it, so that pressing anywhere but the badge chooses the model. */
+      .mgo-art-list .mgo-pick{position:relative}
+      .mgo-art-list label{display:contents;cursor:inherit}
+      .mgo-art-list label::before{content:"";position:absolute;inset:0}
+      .mgo-art-list label>*,.mgo-pick .mgo-art-discount{position:relative}
+      .mgo-art-list label>input{order:1}
       .mgo-art-discount .mgo-hover-tip{white-space:normal}
       @media (forced-colors:none){
         .mgo-art-list input[type=radio]{appearance:none;display:grid;place-items:center;border:1.5px solid var(--mgo-off);border-radius:50%!important;background:var(--mgo-card);cursor:inherit}
@@ -4023,7 +4029,8 @@ window.__ModuleLoader__.load({
         const recommended = !missing && id === artRecommendations[example];
         const rate = price?.perCall !== undefined ? unit(price.perCall, price.currency)
           : price && Number.isFinite(price.input) && price.output > 0 ? t.priceCell(unit(price.input, price.currency), unit(price.output, price.currency)) : null;
-        return h('label', { key: id, className: 'mgo-pick' },
+        // The badge has a note of its own to open, so it is beside the label: pressing it must not choose the model.
+        return h('div', { key: id, className: 'mgo-pick' }, h('label', null,
           h('span', { className: 'mgo-art-id' }, h(Logo, { family, id, size: 24 }),
             h('span', null, missing ? t.imageGone(id) : id),
             recommended ? h('span', { className: 'mgo-tag mgo-art-rec' }, t.recommended)
@@ -4031,8 +4038,8 @@ window.__ModuleLoader__.load({
           h('span', { className: 'mgo-art-vendor' }, artVendor(id)),
           h('span', { className: 'mgo-art-price' }, rate ? h('span', { className: 'mgo-pick-price' }, rate, price.from ? h('span', null, t.artFrom) : null,
             price.perCall === undefined ? h('span', { title: price.imageOutput ? t.artUnit : t.imagePerM }, ' / 1M') : h('span', null, t.imagePerImage)) : '—'),
-          h('span', { className: 'mgo-art-discount' }, price && rate ? h(ModelDiscount, { t, facts: { ...facts, price } }) : null),
-          h('input', { type: 'radio', name: 'mgo-image-model', value: id, checked: model === id, disabled: missing, onChange: () => image.pick(id) }));
+          h('input', { type: 'radio', name: 'mgo-image-model', value: id, checked: model === id, disabled: missing, onChange: () => image.pick(id) })),
+          h('span', { className: 'mgo-art-discount' }, price && rate ? h(ModelDiscount, { t, facts: { ...facts, price } }) : null));
       };
       return [
         h('div', { key: 'head', className: 'mgo-row mgo-art-head' },

@@ -2323,7 +2323,7 @@ test('new models: "New" tags on the Models and Images tabs, in the lightweight t
     assert.deepEqual(tagged(rowOf(page, 'gpt-6.3-astra')), [word], lang);
     assert.deepEqual(tagged(rowOf(page, 'glm-5.4')), [], lang);
     assert.match(page.find((n) => /mgo-tag-new/.test(n.props.className ?? ''))[0].props.className, /^mgo-tag mgo-tag-new$/);
-    const picks = within(panel(page, 'image'), (n) => n.type === 'label' && n.props.className === 'mgo-pick');
+    const picks = within(panel(page, 'image'), (n) => n.props.className === 'mgo-pick');
     const flux = picks.find((n) => within(n, (m) => m.props.value === 'flux-3-1-image').length);
     assert.equal(within(flux, (n) => /mgo-tag-new/.test(n.props.className ?? '')).length, 1, lang);
     const plain = picks.find((n) => within(n, (m) => m.props.value === 'gpt-image-2').length);
