@@ -11,7 +11,7 @@ import { parsePrice } from '../lib/pricing.js';
 import { summarize } from '../lib/usage.js';
 import { loadClient } from './support/browser.js';
 import { insightPage } from './support/insight-data.js';
-import { chromePath, measureCards, measureKeys, measureNotes, measurePages, measurePicks, measureRows, measureTips, toHtml } from './support/render.js';
+import { chromePath, measureCards, measureDays, measureKeys, measureNotes, measurePages, measurePicks, measureRows, measureTips, toHtml } from './support/render.js';
 
 const WIDTHS = [420, 560, 659, 660, 661, 700, 760, 761, 800, 820, 821, 830, 860, 880, 895, 900, 901, 920, 940, 980, 981, 1040, 1100];
 /** Up to here the facts go under the name, and Rename and New chat always show; a desktop settings page keeps the columns. */
@@ -249,6 +249,29 @@ test('the activity squares in a real Chrome: large enough to pick at every width
     assert.ok(cell.width <= 28, at);
     assert.deepEqual(covered, [], at);
   }
+});
+
+test('the note of every activity square in a real Chrome stays inside the panel, pointed at and reached with the keys', { skip }, async () => {
+  assert.ok(chrome, 'CI has a Chrome; without one the layout goes unchecked');
+  const now = Date.UTC(2026, 11, 25, 4);
+  const cases = {};
+  let css;
+  for (const lang of ['zh', 'en']) {
+    cases[`${lang} insight`] = (await insightPage(lang, 'list', { now })).html;
+    const usage = await usagePage(lang, { folded: true });
+    cases[`${lang} usage`] = usage.html;
+    css = usage.css;
+  }
+  const widths = [360, 480, 820, 895];
+  // Besides its own words, the longest there are: a week, with large figures.
+  const label = '2026-12-21 – 2026-12-27 · 1,234 sessions · 1,234,567,890 tokens · 123,456 calls';
+  const notes = (await Promise.all(Object.entries(cases).map(([name, html]) => measureDays(chrome, { css, cases: { [name]: html }, widths, label })))).flat();
+  for (const page of Object.keys(cases)) for (const width of widths) for (const by of ['pointer', 'keys']) {
+    assert.ok(notes.filter((one) => one.page === page && one.width === width && one.by === by).length >= (by === 'keys' ? 2 : 1) * 80, `${page} ${width}px ${by}: every day`);
+  }
+  assert.deepEqual(notes.filter((one) => !one.shown).slice(0, 5), [], 'every note shows');
+  const out = notes.filter((one) => one.left < 0 || one.right < 0);
+  assert.deepEqual(out.slice(0, 5), [], `${out.length} of ${notes.length} stick out`);
 });
 
 /** The session tab of a session that is large in every figure, some of its calls not compared. */

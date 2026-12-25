@@ -1721,7 +1721,10 @@ window.__ModuleLoader__.load({
       .mgo-usage-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
       .mgo-tile{display:flex;flex-direction:column;gap:2px;min-width:0}
       .mgo-tile .mgo-note{overflow-wrap:anywhere}
-      .mgo-token-part{display:inline-block;max-width:100%}
+      /* The dot stands in the gap before a part. Before the first of a line that is outside the box, and cut off. */
+      .mgo-token-line{display:flex;flex-wrap:wrap;column-gap:1em;overflow-x:clip}
+      .mgo-token-part{position:relative;max-width:100%}
+      .mgo-token-part::before{content:"·";position:absolute;right:100%;width:1em;text-align:center}
       /* Label, figure, note: each tile spans three rows of the row it sits in, so a label that wraps
          lowers every figure of that row alike and the figures stay on one line. */
       @supports (grid-template-rows:subgrid){
@@ -1784,12 +1787,15 @@ window.__ModuleLoader__.load({
       .mgo-heat-day.l2{background:#68b4ff}
       .mgo-heat-day.l3{background:#0987ff}
       .mgo-heat-day.l4{background:#00519b}
+      body[data-ds-dark-theme] .mgo-heat-day.missing{background:var(--mgo-card)}
       body[data-ds-dark-theme] .mgo-heat-day.l1{background:#184473}
       body[data-ds-dark-theme] .mgo-heat-day.l2{background:#2269aa}
       body[data-ds-dark-theme] .mgo-heat-day.l3{background:#2997ff}
       body[data-ds-dark-theme] .mgo-heat-day.l4{background:#87caff}
       .mgo-heat-day[tabindex]:is(:hover,:focus-visible){outline:1px solid var(--mgo-ink2);outline-offset:1px;z-index:1}
       .mgo-heat-day[tabindex]:is(:hover,:focus-visible)::after{content:attr(aria-label);pointer-events:none;position:absolute;bottom:calc(100% + 6px);right:0;background:var(--mgo-ink);color:var(--mgo-card);font-size:12px;line-height:1.5;width:max-content;max-width:min(65cqw,420px);padding:6px 10px;border-radius:7px}
+      /* The weeks start at the left edge here: a square's note leans right in the first, left in the last and in proportion between, so it stays over the squares. */
+      @container mgo (max-width:820px){.mgo-heat-day[tabindex]:is(:hover,:focus-visible)::after{right:auto;left:calc(var(--at) * 100%);transform:translateX(calc(var(--at) * -100%));max-width:min(65cqw,360px)}}
       .mgo-share{height:6px;margin-top:6px;border-radius:99px;background:var(--mgo-soft);overflow:hidden}
       .mgo-share>span{display:block;height:100%;border-radius:99px;background:var(--mgo-blue)}
       .mgo-input-head{display:flex;align-items:center;flex-wrap:wrap;gap:6px 16px}
@@ -5355,7 +5361,7 @@ window.__ModuleLoader__.load({
             Object.entries(modes).map(([id, name]) => h('button', { type: 'button', key: id, 'aria-pressed': mode === id, onClick: () => setMode(id) }, name)))),
         weeks.length ? h('div', { className: 'mgo-activity', style: { '--all': columns, '--kept': weeks.length, '--older': older } },
           h('div', { className: 'mgo-heat', role: 'group', 'aria-label': modes[mode], 'aria-describedby': periodId, onKeyDown: step },
-            missing, weeks.map((week) => h('div', { className: 'mgo-heat-week', key: week[0].day }, week.map(cell)))),
+            missing, weeks.map((week, i) => h('div', { className: 'mgo-heat-week', key: week[0].day, style: { '--at': weeks.length > 1 ? i / (weeks.length - 1) : 0 } }, week.map(cell)))),
           h('div', { className: 'mgo-months', 'aria-hidden': true },
             months.map(({ name, column }, i) => h('span', { key: column, className: i < first ? 'older' : i === months.length - 1 && columns - column < 3 ? 'last' : undefined, style: { '--column': column } }, name)))) : h('p', { className: 'mgo-note' }, t.usageNone));
     }
@@ -5625,12 +5631,12 @@ window.__ModuleLoader__.load({
       // Prices out of reach: the calls without a saved estimate wait for the catalog, whatever their model.
       const down = data.catalog === 'unavailable';
       const chartMetric = unpriced ? 'tokens' : metric;
-      // The separator goes with the part after it, so that no line ends in one.
-      const tokenPart = (label, value, next) => h('span', { className: 'mgo-token-part' }, next ? '· ' : null, label, ' ', shortTokens(value));
+      // The dot between two parts is drawn by the styles: no line starts or ends in one, wherever it wraps.
+      const tokenPart = (label, value) => h('span', { className: 'mgo-token-part' }, label, ' ', shortTokens(value));
       const tokensSub = h('span', null,
-        tokenPart(t.usageInput, sum.input), ' ', tokenPart(t.usageOutput, sum.output, true),
-        h('br'), tokenPart(t.usageCacheRead, sum.cacheRead),
-        sum.cacheWrite ? ' ' : null, sum.cacheWrite ? tokenPart(t.usageCacheWrite, sum.cacheWrite, true) : null);
+        h('span', { className: 'mgo-token-line' }, tokenPart(t.usageInput, sum.input), ' ', tokenPart(t.usageOutput, sum.output)),
+        h('span', { className: 'mgo-token-line' }, tokenPart(t.usageCacheRead, sum.cacheRead),
+          sum.cacheWrite ? ' ' : null, sum.cacheWrite ? tokenPart(t.usageCacheWrite, sum.cacheWrite) : null));
       const nothing = h('p', { className: 'mgo-note' }, t.usageNone);
       const whole = data.shareBy === 'cost' ? sum.cost : sum.tokens;
       const shareOf = (row) => (whole ? (data.shareBy === 'cost' ? row.cost : row.tokens) / whole : 0);

@@ -70,6 +70,11 @@ test('the figures of the overview are those of the answer: calls by side, the tw
   await page.settle();
   const tip = words(inside((n) => /^mgo-trend-tip/.test(n.props.className ?? ''))[0]);
   assert.match(tip, new RegExp(`ModelGo ${last.own.toLocaleString()} Other providers ${(last.tokens - last.own).toLocaleString()}`));
+  // The same for a screen reader, in the chart's own label: every point that has calls.
+  const short = (n) => (n >= 1e9 ? `${+(n / 1e9).toFixed(2)}B` : n >= 1e6 ? `${+(n / 1e6).toFixed(2)}M` : n >= 1e4 ? `${+(n / 1e3).toFixed(1)}K` : n.toLocaleString());
+  const spoken = value.series.points.filter((p) => p.calls).map((p) => `ModelGo ${short(p.own)} · Other providers ${short(p.tokens - p.own)}`);
+  assert.ok(spoken.length > 1);
+  assert.deepEqual(chart.props['aria-label'].match(/ModelGo \S+ · Other providers [^\s,]+(?:,\d{3})*/g), spoken);
 
   const shares = inside((n) => n.props.className === 'mgo-mix-bar')[0].children.flat().filter(Boolean).map((n) => n.props.style.flexGrow);
   const tokens = value.providers.map((row) => row.tokens);

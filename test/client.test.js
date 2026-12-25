@@ -1201,7 +1201,7 @@ test('the usage page: totals, a chart and activity, vendors and models with logo
   assert.equal(within(page.find((n) => n.props.className === 'mgo-details')[0], (n) => n.props.className === 'mgo-est').length, 0);
   assert.match(text, /非会话调用/);
   assert.match(text, /20 万以上/);
-  assert.match(text, /· 缓存写 1,200/, 'cache writes are named in the token tile when there are any');
+  assert.match(text, /缓存读 26\.4K 缓存写 1,200/, 'cache writes are named in the token tile when there are any');
   assert.doesNotMatch(text, /over 200K/);
   assert.match(text, /高峰时段 09:00–12:00/);
   assert.match(text, /无价格/);
@@ -1273,6 +1273,8 @@ test('the Token activity tooltip holds in both themes: more use is the lighter b
   for (const lang of LANGS) {
     const { page } = await openUsage({ lang, answer: usageHost() });
     const note = textOf(page.find((n) => n.props.className === 'mgo-box mgo-box-activity')[0]);
+    // The pale squares are dates the chart leaves out; nothing is known of their use.
+    assert.ok(note.includes(lang === 'zh' ? '浅灰色的格子是更早的日期，此图不显示。' : 'Pale gray marks earlier dates, which this chart does not show.'), note);
     assert.match(note, lang === 'zh' ? /蓝色越明显，Token 越多/ : /Stronger blues mean more tokens/);
     assert.doesNotMatch(note, /越深|越浅|dark|light/i);
   }

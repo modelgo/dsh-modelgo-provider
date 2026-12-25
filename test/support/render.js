@@ -316,6 +316,40 @@ export const measureTips = (chrome, { selector, ...page }) => withPage(chrome, p
   return out;
 });
 
+/**
+ * How far the note of each activity square (its `::after`) stands from the panel's sides, at every width, pointed at and
+ * reached from the keyboard, and from the keyboard with `label` for its words: [{ page, width, by, day, left, right }], negative when it sticks out.
+ */
+export const measureDays = (chrome, { css, cases, widths, label }) => withPage(chrome, { css, width: Math.max(...widths), body: Object.entries(cases).map(([name, html]) => `<div data-case="${esc(name)}" hidden style="padding-top:120px"><div class="mgo-page" data-mgo-panel>${html}</div></div>`).join('') }, async ({ evaluate, move, tab, rested }) => {
+  const out = [];
+  await evaluate(`window.look = (el, by) => {
+    const note = getComputedStyle(el, '::after'), cell = el.getBoundingClientRect(), panel = el.closest('.mgo-page').getBoundingClientRect();
+    const px = (name) => parseFloat(note[name]) || 0;
+    const wide = px('width') + (note.boxSizing === 'border-box' ? 0 : px('paddingLeft') + px('paddingRight'));
+    const from = cell.left + px('left') + new DOMMatrix(note.transform === 'none' ? '' : note.transform).e;
+    return { shown: note.content !== 'none' && el.matches(by === 'pointer' ? ':hover' : ':focus-visible'), day: el.getAttribute('aria-label'), left: from - panel.left, right: panel.right - from - wide };
+  }`);
+  for (const page of Object.keys(cases)) for (const width of widths) {
+    const count = await evaluate(`(() => { for (const root of document.querySelectorAll('[data-case]')) { root.hidden = root.dataset.case !== ${JSON.stringify(page)}; root.style.width = '${width}px'; }
+      window.days = [...document.querySelectorAll('[data-case]:not([hidden]) .mgo-heat-day[tabindex]')].filter((el) => el.checkVisibility()); days[0].scrollIntoView({ block: 'center' }); return days.length; })()`);
+    for (const own of [true, false]) {
+      // A move of the pointer takes Chrome a frame, and both ways share one rule: the longer words are looked at with the keys alone.
+      if (!own) await evaluate(`days.forEach((el) => el.setAttribute('aria-label', ${JSON.stringify(label)}))`);
+      await rested();
+      const at = await evaluate('days.map((el) => { const box = el.getBoundingClientRect(); return [box.left + box.width / 2, box.top + box.height / 2]; })');
+      for (let i = 0; own && i < count; i += 1) {
+        await move(...at[i]);
+        out.push({ page, width, by: 'pointer', ...await evaluate(`look(days[${i}], 'pointer')`) });
+      }
+      await rested();
+      // A key first, so that what is focused next shows its focus.
+      await tab();
+      out.push(...(await evaluate(`days.map((el) => { el.focus({ preventScroll: true }); return look(el, 'keys'); })`)).map((one) => ({ page, width, by: 'keys', ...one })));
+    }
+  }
+  return out;
+});
+
 /** client.js's own code for where a note goes, to run in a page that has only its markup. */
 const placing = () => {
   const source = fs.readFileSync(new URL('../../client.js', import.meta.url), 'utf8').match(/^ {4}const seenAround = [\s\S]*?^ {4}function placeTip\([\s\S]*?^ {4}\}$/m)?.[0];
