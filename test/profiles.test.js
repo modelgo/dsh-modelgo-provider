@@ -164,16 +164,30 @@ test('models added on 2026-12-24 offer the levels their vendors document, sized 
 });
 
 // Read on 2026-12-25, not tried on the site:
-//   https://platform.kimi.ai/docs/guide/kimi-k3-2-flash-quickstart.md  always thinks; top-level reasoning_effort, low to max, default max
+//   https://platform.kimi.ai/docs/guide/kimi-k3-2-flash-quickstart.md  always thinks; top-level reasoning_effort, low to max, default max; return assistant messages whole
 //   https://platform.kimi.ai/docs/api/models-overview.md               the K3 models before it have low, high and max only; `thinking` is not supported
-test('kimi-k3.2-flash offers five levels and no Off, and is otherwise sent as the K3 models before it', () => {
-  const { model } = resolveModel(site, { id: 'kimi-k3.2-flash', contextWindow: 1048576, maxTokens: 131072, input: ['text', 'image', 'video'] });
-  assert.deepEqual(levels(model), ['low', 'medium', 'high', 'xhigh', 'max']);
-  for (const level of levels(model)) assert.equal(model.thinkingLevelMap[level], level);
-  assert.deepEqual([model.api, model.contextWindow, model.maxTokens, model.input], ['openai-completions', 1048576, 131072, ['text', 'image']]);
-  const before = resolveModel(site, { id: 'kimi-k3.1-pro' }).model;
-  assert.deepEqual(levels(before), ['low', 'high', 'max']);
-  assert.deepEqual(model.compat, before.compat);
+//   https://platform.kimi.ai/docs/api/messages.md                      output_config.effort: low, high or max; written for the K3 models before it, kimi-k3.2-flash is not named
+test('the Kimi K3 series offers the levels its vendor documents, by name on every protocol, and no Off', () => {
+  const three = ['low', 'high', 'max'];
+  const offered = { 'kimi-k3': three, 'kimi-k3.1-pro': three, 'kimi-k3.1-pro-highspeed': three, 'kimi-k3.2-flash': ['low', 'medium', 'high', 'xhigh', 'max'] };
+  for (const [id, expected] of Object.entries(offered)) {
+    const { model } = resolveModel(site, { id, contextWindow: 1048576, maxTokens: 131072, input: ['text', 'image', 'video'] });
+    assert.deepEqual(levels(model), expected, id);
+    for (const level of expected) assert.equal(model.thinkingLevelMap[level], level, id);
+    assert.deepEqual([model.api, model.contextWindow, model.maxTokens, model.input], ['openai-completions', 1048576, 131072, ['text', 'image']], id);
+    assert.deepEqual(model.compat, {
+      supportsDeveloperRole: false,
+      supportsReasoningEffort: true,
+      supportsStore: false,
+      maxTokensField: 'max_tokens',
+      supportsStrictMode: false,
+      thinkingFormat: 'openai',
+      requiresReasoningContentOnAssistantMessages: true,
+      deferredToolsMode: 'kimi',
+      forceAdaptiveThinking: true,
+    }, id);
+  }
+  assert.deepEqual(['contextWindow', 'maxTokens', 'input'].filter((field) => field in shippedProfiles()['kimi-k3.2-flash']), [], 'sized by the site');
 });
 
 test('a manual entry adds a model, or corrects single fields of an imported one', () => {
