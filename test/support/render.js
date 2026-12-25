@@ -189,6 +189,30 @@ const measureArea = (widths, dark) => {
   document.body.append(Object.assign(document.createElement('pre'), { id: 'measured', textContent: encodeURIComponent(JSON.stringify(out)) }));
 };
 
+/** Runs in Chrome: where the parts of each recommendation card stand. */
+const measureUse = (widths) => {
+  const out = [];
+  for (const root of document.querySelectorAll('[data-case]')) {
+    for (const width of widths) {
+      root.style.width = `${width}px`;
+      const plain = (rect) => ({ left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom });
+      // The text itself: its element may be wider or taller.
+      const text = (el) => { const range = document.createRange(); range.selectNodeContents([...el.childNodes].find((node) => node.nodeType === 3 && node.data.trim())); return plain(range.getBoundingClientRect()); };
+      const cards = [...root.querySelectorAll('.mgo-use-item')].map((card) => {
+        const box = (selector) => { const el = card.querySelector(selector); return el ? plain(el.getBoundingClientRect()) : undefined; };
+        const [style, outer, id] = [getComputedStyle(card), card.getBoundingClientRect(), card.querySelector('.mgo-use-name b')];
+        const inside = { left: outer.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft), right: outer.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight) };
+        return { card: plain(outer), inside, id: { ...box('.mgo-use-name b'), text: id.textContent, title: id.title, cut: id.scrollWidth > id.clientWidth, dots: getComputedStyle(id).textOverflow === 'ellipsis' }, position: box('.mgo-use-pos'), name: box('.mgo-use-name'), figures: box('.mgo-use-metrics'), footer: box('.mgo-use-footer'), unit: text(card.querySelector('.mgo-use-unit')), price: text(card.querySelector('.mgo-now')), button: box('.mgo-btn'), badge: box('.mgo-rate') };
+      });
+      out.push({ case: root.dataset.case, width, cards });
+    }
+  }
+  document.body.textContent = '';
+  document.body.append(Object.assign(document.createElement('pre'), { id: 'measured', textContent: encodeURIComponent(JSON.stringify(out)) }));
+};
+
+/** The recommendation cards at every width: [{ case, width, cards }], each card's parts as { left, right, top, bottom }; `inside`: the card without its border and padding; `id`: the model's name, `cut` where it has no room; `badge` only where there is one. */
+export const measureCards = (chrome, options) => run(chrome, measureUse, options);
 /** Every model row of every case at every width: [{ case, width, id, height, blank, context, wrapped, covered, name: [shown, full], stacked, struck, reachable, pencil: [width, height, room to New chat] }]. */
 export const measureRows = (chrome, options) => run(chrome, measure, options);
 /** Every case, a whole page, at every width: [{ case, width, texts, covered, cut, lead, promo, figures, first }]. `first`: the first figure's colours. `dark` draws DSH's dark theme, and adds `faint`: the texts too close in colour to what is behind them. */

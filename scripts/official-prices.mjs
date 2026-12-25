@@ -35,7 +35,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SOURCES, band, buildFile, compare, discount, guard, officialFor, aboveListings } from './official-prices-lib.mjs';
-import { listProblems } from '../lib/official.js';
+import { HOLIDAY_YEARS, listProblems } from '../lib/official.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..');
@@ -111,6 +111,19 @@ function report(rows, overstatedIds = new Set()) {
   return lines.join('\n');
 }
 
+/** The models with a peak schedule of the vendor's own: kept as they are, whatever the listings say, so each run names them for a person to check. */
+function handChecks(scheduled, rows) {
+  const ids = Object.keys(scheduled);
+  if (!ids.length) return [];
+  return ['', 'needs checking by hand (需人工核对): peak-schedule prices, kept as they are and never updated by this script. Compare each with the vendor page, then set checked_on:',
+    ...ids.map((id) => {
+      const [entry, row] = [scheduled[id], rows.find((r) => r.id === id)];
+      const seen = (row?.obs ?? []).map((x) => `${x.source}:${x.ref} ${fmt(x)}`).join('; ');
+      return `  ${id}: kept ${fmt(entry)}, checked on ${entry.checked_on ?? 'no date'}, ${entry.source ?? 'no source'}; ${row ? `catalog ${fmt(row.list)}; ${seen || 'no listing'}` : 'not in the catalog'}`;
+    }),
+    `  public holidays (off-peak) are known for ${HOLIDAY_YEARS.join(', ')}: add the next year to CN_HOLIDAYS in lib/official.js once it is announced. Peak-hour calls of other years are not compared.`];
+}
+
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   const out = path.resolve(opts.out ?? path.join(root, 'data', 'official-prices.json'));
@@ -146,15 +159,17 @@ async function main() {
   if (unreadable) console.error(`${path.relative(root, out)} cannot be read (${unreadable}); its catalog_overstated is unknown.`);
   const kept = Array.isArray(last?.catalog_overstated) ? last.catalog_overstated.filter((id) => typeof id === 'string' && id) : [];
   console.log(report(rows, new Set(kept)));
+  // Aggregators can report either the peak or off-peak price. Keep directly
+  // verified schedules separate from flat catalog matches and pending supplements.
+  const scheduled = Object.fromEntries(Object.entries(last?.models ?? {}).filter(([, entry]) => entry.peak_rule));
+  const byHand = handChecks(scheduled, rows);
+  if (byHand.length) console.log(byHand.join('\n'));
   if (opts.json) fs.writeFileSync(opts.json, `${JSON.stringify(rows, null, 1)}\n`);
   if (!opts.write) return 0;
   if (unreadable) { console.error('Nothing written: fix or restore the file first (git checkout), then run again.'); return 2; }
 
   const date = opts.date ?? new Date().toISOString().slice(0, 10);
   const next = buildFile(rows, { date, overstated: kept });
-  // Aggregators can report either the peak or off-peak price. Keep directly
-  // verified schedules separate from flat catalog matches and pending supplements.
-  const scheduled = Object.fromEntries(Object.entries(last?.models ?? {}).filter(([, entry]) => entry.peak_rule));
   for (const id of Object.keys(scheduled)) {
     delete next.catalog_verified[id];
     delete next.models[id];

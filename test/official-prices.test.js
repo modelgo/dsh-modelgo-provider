@@ -218,6 +218,7 @@ test('the script checks offline, writes, and keeps the old file when the guard o
   const check = run([]);
   assert.equal(check.status, 0, check.stderr);
   assert.match(check.stdout, /match: 2/);
+  assert.doesNotMatch(check.stdout, /needs checking by hand/, 'no peak-schedule price: nothing to say');
   assert.match(check.stdout, /gem-half: catalog 2\/10 \(pricing\).*→ supplement/);
   assert.match(check.stdout, /to check by hand[^\n]*\n  qwen-x: catalog 1\.791\/5\.3731/);
   assert.equal(fs.existsSync(path.join(dir, 'out.json')), false);
@@ -240,6 +241,9 @@ test('the script checks offline, writes, and keeps the old file when the guard o
     const out = JSON.parse(fs.readFileSync(path.join(dir, 'out.json'), 'utf8'));
     assert.deepEqual(out.models.ds, scheduled);
     assert.equal(out.catalog_verified.ds, undefined);
+    // Never skipped in silence: a price only a person can check is named on every run.
+    assert.match(write.stdout, /needs checking by hand \(需人工核对\)[^\n]*\n  ds: kept 0\.15\/0\.6, checked on 2026-12-25/);
+    assert.match(write.stdout, /public holidays[^\n]*2026, 2027/);
   }
   fs.writeFileSync(path.join(dir, 'out.json'), written);
   const pendingFile = () => JSON.parse(fs.readFileSync(path.join(dir, 'pending.json'), 'utf8'));

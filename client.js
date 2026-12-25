@@ -193,7 +193,7 @@ window.__ModuleLoader__.load({
         save: '改用 ModelGo 预计节省', saveMore: '改用 ModelGo 预计增加的费用', saveNone: 'ModelGo 费用对比',
         saveLine: (a, b) => `厂商官方价 ≈ ${a} · ModelGo ≈ ${b}`, saveCalls: (n) => `${n.toLocaleString()} 次调用`,
         saveAllOwn: '所选时段的调用均来自 ModelGo，暂无其他服务商可供对比。', saveNoCalls: '所选时段暂无其他服务商的调用。', saveNothing: '暂无可对比的调用。',
-        saveGo: '管理 API 密钥', saveBasis: '估算说明',
+        saveGo: '用 ModelGo 试试', saveBasis: '估算说明',
         saveBasisText: '按其他服务商的 Token 用量，分别以调用时的厂商官方价和 ModelGo 价格估算费用。仅对比已核实官方价的模型，按币种分别统计。实际费用以服务商账单为准。服务商及本地调用依据名称和 DSH 当前配置的地址识别，配置变更可能影响归类。',
         saveSince: (time) => `对照价格自 ${time} 起记录，此前的调用不参与对比。`, saveNoPrices: '暂无历史价格。获取价格后将对比后续调用。', savePricingOff: '费用估算已关闭，暂不提供价格对比。',
         noFigure: { model: (n) => `官方价未核实 ${n.toLocaleString()} 次`, time: (n) => `缺少历史价格 ${n.toLocaleString()} 次`, rule: (n) => `计价规则不一致 ${n.toLocaleString()} 次`, empty: (n) => `缺少 Token 用量 ${n.toLocaleString()} 次`, local: (n) => `本地或内网调用 ${n.toLocaleString()} 次` },
@@ -582,8 +582,8 @@ window.__ModuleLoader__.load({
       chartDirect: '非缓存输入',
       usageActivity: 'Token 活动',
       activityModes: (weeks) => ({ daily: '每天', weekly: '每周', cumulative: `${weeks} 周累计` }),
-      activityMissing: '无可用记录',
-      activityPeriod: (weeks, from, to, sessions) => `近 ${weeks} 周（${from} 至 ${to}），不随上方时间范围变化。浅灰色表示无可用记录，蓝色越明显，${sessions ? '会话' : 'Token'} 越多。`,
+      activityMissing: (weeks) => `此图只显示最近 ${weeks} 周`,
+      activityPeriod: (weeks, from, to, sessions) => `近 ${weeks} 周（${from} 至 ${to}），不随上方时间范围变化。浅灰色的格子是更早的日期，此图不显示；蓝色越明显，${sessions ? '会话' : 'Token'} 越多。`,
       usageDistribution: '用量分布',
       usageVendors: '模型系列',
       usageModels: '模型',
@@ -859,7 +859,7 @@ window.__ModuleLoader__.load({
         save: 'Estimated savings with ModelGo', saveMore: 'Estimated increase with ModelGo', saveNone: 'ModelGo cost comparison',
         saveLine: (a, b) => `Official price ≈ ${a}, ModelGo ≈ ${b}`, saveCalls: (n) => `${n.toLocaleString()} ${n === 1 ? 'call' : 'calls'}`,
         saveAllOwn: 'Every model call in this period went through ModelGo, so there is nothing to compare.', saveNoCalls: 'No calls to other providers in this period.', saveNothing: 'No comparable calls for this period.',
-        saveGo: 'Manage API keys', saveBasis: 'Estimation method',
+        saveGo: 'Try ModelGo', saveBasis: 'Estimation method',
         saveBasisText: 'Calls to other providers are estimated using verified official and ModelGo prices at the time of each call. Currencies are reported separately. Actual charges may vary. Provider names and current DSH endpoints determine which calls are local or use ModelGo. Configuration changes may affect classification.',
         saveSince: (time) => `Prices to compare with are kept from ${time} on. Earlier calls have no price of their time and are left out.`, saveNoPrices: 'No prices to compare with yet. Once the price list has been read, new calls can be compared.', savePricingOff: 'Cost estimates are off, so there are no prices to compare with and no amount is given.',
         noFigure: { model: (n) => `${n.toLocaleString()} on models without a checked official price`, time: (n) => `${n.toLocaleString()} without historical prices`, rule: (n) => `${n.toLocaleString()} priced in a way that cannot be compared`, empty: (n) => `${n.toLocaleString()} that reported no tokens`, local: (n) => `${n.toLocaleString()} run on this computer or a private network` },
@@ -1247,8 +1247,8 @@ window.__ModuleLoader__.load({
       chartDirect: 'Uncached input',
       usageActivity: 'Token Activity',
       activityModes: (weeks) => ({ daily: 'Daily', weekly: 'Weekly', cumulative: `${weeks}-week total` }),
-      activityMissing: 'No records available',
-      activityPeriod: (weeks, from, to, sessions) => `Last ${weeks} weeks (${from} to ${to}), independent of the range above. Pale gray marks unavailable records. Stronger blues mean more ${sessions ? 'sessions' : 'tokens'}.`,
+      activityMissing: (weeks) => `This chart shows only the last ${weeks} weeks`,
+      activityPeriod: (weeks, from, to, sessions) => `Last ${weeks} weeks (${from} to ${to}), independent of the range above. Pale gray marks earlier dates, which this chart does not show. Stronger blues mean more ${sessions ? 'sessions' : 'tokens'}.`,
       usageDistribution: 'Usage breakdown',
       usageVendors: 'Model family',
       usageModels: 'Model',
@@ -1445,10 +1445,10 @@ window.__ModuleLoader__.load({
     // Strings for the price list's official prices and discounts, the usage line
     // against official prices, and starting a conversation with a model.
     Object.assign(ZH, {
-      modelDiscount: (d, promo, short) => {
+      modelDiscount: (d, promo) => {
         // Match the marketplace's 限时82折 / 限时5折 notation without changing the price calculation.
         const rate = d.tenths >= 1 ? String(d.tenths).replace('.', '') : d.tenths;
-        return `${promo && !short ? '限时' : ''}${rate}折`;
+        return `${promo ? '限时' : ''}${rate}折`;
       },
       modelDiscountLabel: (badge, d) => `${badge} · ${d.official ? '官方价' : '标价'}`,
       comparisonPrice: (d, price) => `${d.official ? '官方价' : '标价'} ${price}`,
@@ -1471,7 +1471,7 @@ window.__ModuleLoader__.load({
       ],
       priceListUpdated: (day) => `厂商官方价核对日期 ${day}`,
       priceOfficial: (i, o) => `官方 ${i} / ${o}`,
-      priceFromList: (o) => [`${o.vendor ?? ''} ${o.vendorModel ?? ''}`.trim(), '官方价', o.source ? `来源：${o.source}` : ''].filter(Boolean).join(' · '),
+      priceFromList: (o) => [`${o.vendor ?? ''} ${o.vendorModel ?? ''}`.trim(), '官方价', o.checkedOn ? `核对于 ${o.checkedOn}` : '', o.source ? `来源：${o.source}` : ''].filter(Boolean).join(' · '),
       priceFromCatalog: (o) => (o.official ? `官方价：厂商公开价，${o.checkedOn ? `核对于 ${o.checkedOn}，` : ''}ModelGo 价格目录的折前价与它一致` : '标价：ModelGo 价格目录里的折前价'),
       pricePeakNow: '高峰价',
       priceInPeak: (cell) => `现在是高峰时段：${cell}`,
@@ -1490,7 +1490,7 @@ window.__ModuleLoader__.load({
       usageVsOfficialInfo: (calls, left) => `已对比 ${calls} / ${calls + left} 次调用。` + (left ? `${left} 次缺少可比价格，未计入（包括缓存写比输入贵、又没有官方缓存写价的调用）。自 0.10.0 版起记录调用时的对照价。` : '按相同用量下的厂商官方价与 ModelGo 估算费用计算差额。'),
     });
     Object.assign(EN, {
-      modelDiscount: (d, promo, short) => short ? `−${d.off}%` : `${d.off}% off`,
+      modelDiscount: (d) => `${d.off}% off`,
       modelDiscountLabel: (_, d) => `${d.off}% below the ${d.official ? 'official' : 'list'} price`,
       comparisonPrice: (d, price) => `${d.official ? 'Official price' : 'List price'} ${price}`,
       discText: (d) => `${d.off}% off`,
@@ -1512,7 +1512,7 @@ window.__ModuleLoader__.load({
       ],
       priceListUpdated: (day) => `Official prices checked on ${day}`,
       priceOfficial: (i, o) => `Official ${i} / ${o}`,
-      priceFromList: (o) => [`${o.vendor ?? ''} ${o.vendorModel ?? ''}`.trim(), 'official price', o.source ? `source: ${o.source}` : ''].filter(Boolean).join(' · '),
+      priceFromList: (o) => [`${o.vendor ?? ''} ${o.vendorModel ?? ''}`.trim(), 'official price', o.checkedOn ? `checked on ${o.checkedOn}` : '', o.source ? `source: ${o.source}` : ''].filter(Boolean).join(' · '),
       priceFromCatalog: (o) => (o.official ? `Official price: the vendor's published price${o.checkedOn ? `, checked on ${o.checkedOn}` : ''}; the pre-promotion price in the ModelGo price catalog agrees with it` : 'List price: the pre-promotion price in the ModelGo price catalog'),
       pricePeakNow: 'peak',
       priceInPeak: (cell) => `Peak hours now: ${cell}`,
@@ -1764,7 +1764,6 @@ window.__ModuleLoader__.load({
       .mgo-heat-day:only-child{grid-row:1 / -1}
       .mgo-heat-day.missing{background:color-mix(in srgb,var(--mgo-soft) 75%,var(--mgo-card))}
       .mgo-months{font-size:12px;color:var(--mgo-ink3);white-space:nowrap}
-      .mgo-months span:last-child{justify-self:end}
       @container mgo (max-width:600px){.mgo-months span:nth-child(odd){display:none}.mgo-activity-modes{gap:9px}}
       .mgo-heat-day.l0{background:color-mix(in srgb,var(--mgo-ink3) 9%,var(--mgo-soft))}
       .mgo-heat-day.l1{background:#cbe5ff}
@@ -2348,6 +2347,8 @@ window.__ModuleLoader__.load({
         .mgo-item-main .mgo-tag{padding-inline:3px}
         body [data-mgo-panel] .mgo-item-main .mgo-go{padding-inline:5px}
         .mgo-facts{grid-template-columns:68px 118px 78px 34px 40px;gap:5px}
+        /* No room for the chip beside the price; above it, it would push the price off the row's line. The line under the row says the same. */
+        .mgo-facts .mgo-peak-chip{display:none}
         @media (hover:none){.mgo-facts{grid-template-columns:68px 118px 78px 40px}}
       }
       /* Too narrow for the columns beside a readable name: the name on its own line, the facts under it, no context. */
@@ -2523,7 +2524,7 @@ window.__ModuleLoader__.load({
       .mgo-use-unit{grid-column:1/-1;display:flex;align-items:center;gap:6px;min-height:20px;font-size:11px;color:var(--mgo-ink2)}
       .mgo-use-price{display:flex;align-items:center;gap:5px;min-width:0}
       .mgo-use-footer .mgo-pcell{align-items:flex-start}
-      .mgo-use-footer .mgo-now{justify-content:flex-start;font-size:13px;white-space:normal;overflow-wrap:anywhere}
+      .mgo-use-footer .mgo-now{justify-content:flex-start;font-size:13px;line-height:1.15;white-space:normal;overflow-wrap:anywhere}
       body [data-mgo-panel] .mgo-use-footer .mgo-btn{height:30px;min-height:30px;font-size:12px;padding:0 10px;margin-left:auto}
       .mgo-use-basis{margin-top:6px;padding-top:10px;border-top:1px solid var(--mgo-hair)}
       .mgo-use-basis .mgo-saving-info{vertical-align:middle}
@@ -2542,26 +2543,28 @@ window.__ModuleLoader__.load({
       .mgo-rate:focus-visible,.mgo-saving-info:focus-visible{outline:2px solid var(--mgo-blue-text);outline-offset:2px}
       body [data-mgo-panel] .mgo-rate .mgo-disc.compact{padding:1px 6px;border:0;border-radius:5px;cursor:inherit;line-height:18px;font-size:11.5px;font-weight:550;background:var(--mgo-ok-soft);color:var(--mgo-ok);font-variant-numeric:tabular-nums}
       .mgo-hover-tip{position:absolute;bottom:calc(100% + 7px);left:calc(50% + var(--tip-shift,0px));transform:translateX(-50%);display:none;flex-direction:column;gap:4px;z-index:10;width:min(234px,85vw);padding:12px;background:var(--mgo-card);box-shadow:0 4px 18px #0002;border:1px solid var(--mgo-line);border-radius:9px;white-space:normal;overflow-wrap:anywhere;font-size:11px;line-height:1.5;text-align:left;color:var(--mgo-ink2)}
-      .mgo-rate-tip.compact{width:max-content;max-width:85vw;padding:6px 10px;font-size:12px;color:var(--mgo-ink)}
       .mgo-rate-tip strong,.mgo-rate-tip .mgo-was{font-size:12px;color:var(--mgo-ink);text-decoration:none}
       :is(.mgo-rate,.mgo-vis):is(:hover,:focus):not([data-dismissed])>.mgo-hover-tip,
       .mgo-saving-info:is(:hover,:focus-visible):not([data-dismissed])>.mgo-hover-tip{display:flex}
       .mgo-hover-tip::after{content:"";position:absolute;inset:100% 0 auto;height:9px}
       [data-below]>.mgo-hover-tip{bottom:auto;top:calc(100% + 7px)}
       [data-below]>.mgo-hover-tip::after{inset:auto 0 100%}
-      @container mgo (min-width:761px) and (max-width:884px){
+      /* Price, discount and button on one line, with the discount written as in the list below. */
+      @container mgo (min-width:761px) and (max-width:980px){
         .mgo-use-name{gap:5px}
         .mgo-use-name b{font-size:13px}
         .mgo-use-pos{padding-inline:5px}
         .mgo-use-item{padding-inline:8px}
-        .mgo-use-footer,.mgo-use-price{column-gap:4px}
+        .mgo-use-footer,.mgo-use-price{column-gap:3px}
+        .mgo-use-unit{gap:3px;white-space:nowrap}
+        .mgo-use-unit .mgo-peak-chip{padding-inline:3px}
         .mgo-use-footer .mgo-now{font-size:12px;word-spacing:-2px}
-        body [data-mgo-panel] .mgo-use-price .mgo-rate .mgo-disc.compact{font-size:11px;padding-inline:4px}
+        body [data-mgo-panel] .mgo-use-price .mgo-rate .mgo-disc.compact{font-size:11px;padding-inline:3px}
         body [data-mgo-panel] .mgo-use-footer .mgo-btn{padding-inline:6px}
       }
       @container mgo (max-width:760px){
         .mgo-use>.mgo-group{grid-auto-flow:row;gap:8px}
-        .mgo-use-item{display:grid;grid-template-columns:1fr 1.2fr;align-items:center;gap:12px}
+        .mgo-use-item{display:grid;grid-template-columns:1fr 1.2fr;align-items:start;gap:12px}
         .mgo-use-name{grid-column:1/-1}
         .mgo-use-footer{border-top:0;padding-top:0;margin:0}
         .mgo-use-metrics strong{font-size:16px}
@@ -3115,7 +3118,7 @@ window.__ModuleLoader__.load({
       @media (prefers-reduced-motion:reduce){.mgo-in-wait i{animation:none}.mgo-in-chev,.mgo-in-donut circle,.mgo-in-stage :is(g,button){transition:none}}
       @container mgo (max-width:960px){.mgo-insight .mgo-in-cards{grid-template-columns:repeat(2,minmax(0,1fr))}.mgo-insight .mgo-in-pair .mgo-in-shares{gap:6px 10px}.mgo-in-ringed{gap:12px}.mgo-in-pair.wide-left{grid-template-columns:minmax(0,1fr)}}
       @container mgo (max-width:840px){.mgo-in-pair{grid-template-columns:minmax(0,1fr)}}
-      @container mgo (max-width:620px){.mgo-in-four,.mgo-insight .mgo-in-cards,.mgo-in-commands,.mgo-in-inspect{grid-template-columns:minmax(0,1fr)}.mgo-in-team .mgo-in-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.mgo-in-ringed{grid-template-columns:minmax(0,1fr);justify-items:center}.mgo-insight .mgo-in-shares{width:100%}.mgo-in-grow{grid-template-columns:minmax(0,1fr)}.mgo-in-grown .mgo-in-marks,.mgo-in-grown>.mgo-in-scale{margin-left:0}.mgo-in-parties{grid-template-columns:minmax(0,1fr)}.mgo-in-parties>[aria-hidden=true]:not(.mgo-in-face){display:none}.mgo-in-fold>*{flex-wrap:wrap}.mgo-in-fold>*>.mgo-grow{flex:1 1 60%}.mgo-in-lanenames{width:128px}}
+      @container mgo (max-width:620px){.mgo-in-four,.mgo-insight .mgo-in-cards,.mgo-in-commands,.mgo-in-inspect{grid-template-columns:minmax(0,1fr)}.mgo-in-team .mgo-in-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.mgo-in-ringed{grid-template-columns:minmax(0,1fr);justify-items:center}.mgo-insight .mgo-in-shares{width:100%}.mgo-in-grow{grid-template-columns:minmax(0,1fr)}.mgo-in-grown .mgo-in-marks,.mgo-in-grown>.mgo-in-scale{margin-left:0}.mgo-in-parties{grid-template-columns:minmax(0,1fr)}.mgo-in-parties>[aria-hidden=true]:not(.mgo-in-face){display:none}.mgo-in-fold>*{flex-wrap:wrap}.mgo-in-fold>*>.mgo-grow{flex:1 1 45%}.mgo-in-lanenames{width:128px}}
     `;
 
     const REDUCED = '(prefers-reduced-motion: reduce)';
@@ -3724,23 +3727,22 @@ window.__ModuleLoader__.load({
       onKeyDown: (event) => { if (event.key === 'Escape') event.currentTarget.setAttribute('data-dismissed', ''); },
     };
 
-    function ModelDiscount({ t, facts: { price, off, discount }, short = false, showSource = false }) {
+    function ModelDiscount({ t, facts: { price, off, discount }, full = false }) {
       if (!discount || !price || !off) return null;
       const comparison = off.perCall !== undefined ? unit(off.perCall, price.currency)
         : t.priceCell(unit(off.input, price.currency), unit(off.output, price.currency));
-      const badge = t.modelDiscount(discount, off.from === 'catalog' || Boolean(price.original), short);
+      const badge = t.modelDiscount(discount, off.from === 'catalog' || Boolean(price.original));
       const label = t.modelDiscountLabel(badge, discount);
-      const source = showSource && (off.from === 'catalog' ? t.priceFromCatalog(off) : t.priceFromList(off));
+      const source = off.from === 'catalog' ? t.priceFromCatalog(off) : t.priceFromList(off);
       return h('span', {
         className: 'mgo-rate', tabIndex: 0, role: 'img', 'aria-label': [label, comparison, source].filter(Boolean).join(' · '),
         ...tipEvents,
       },
         h('span', { className: `mgo-disc compact ${discount.tier}`, 'aria-label': label }, badge),
-        showSource ? h('span', { className: 'mgo-hover-tip mgo-rate-tip', role: 'tooltip' },
-          h('strong', null, label),
-          h('span', { className: 'mgo-was', title: source }, comparison),
-          h('span', null, source))
-          : h('span', { className: 'mgo-hover-tip mgo-rate-tip compact', role: 'tooltip' }, t.comparisonPrice(discount, comparison)));
+        h('span', { className: 'mgo-hover-tip mgo-rate-tip', role: 'tooltip' },
+          full ? h('strong', null, label) : null,
+          full ? h('span', { className: 'mgo-was', title: source }, comparison) : h('strong', null, t.comparisonPrice(discount, comparison)),
+          h('span', null, source)));
     }
 
     function PeakChip({ t, facts: { price, peakNow } }) {
@@ -3992,7 +3994,7 @@ window.__ModuleLoader__.load({
               h('div', { className: 'mgo-use-unit' }, t.byUseUnit, h(PeakChip, { t, facts })),
               h('div', { className: 'mgo-use-price' },
                 h(PriceCell, { t, facts, showPeak: false }),
-                h(ModelDiscount, { t, facts, short: true })),
+                h(ModelDiscount, { t, facts })),
               start ? h('button', { type: 'button', className: 'mgo-btn primary', 'aria-label': t.startWithLabel(id), onClick: () => setFailed(start(id) ? undefined : id) }, t.startWith) : null));
         })),
         failed ? h('p', { className: 'mgo-msg bad', role: 'alert' }, t.startFailed(failed)) : null,
@@ -4388,7 +4390,7 @@ window.__ModuleLoader__.load({
           h('span', { className: 'mgo-art-price' }, rate ? h('span', { className: 'mgo-pick-price' }, rate, price.from ? h('span', null, t.artFrom) : null,
             price.perCall === undefined ? h('span', { title: price.imageOutput ? t.artUnit : t.imagePerM }, ' / 1M') : h('span', null, t.imagePerImage)) : '—'),
           h('input', { type: 'radio', name: 'mgo-image-model', value: id, checked: model === id, disabled: missing, onChange: () => image.pick(id) })),
-          h('span', { className: 'mgo-art-discount' }, price && rate ? h(ModelDiscount, { t, facts: { ...facts, price }, showSource: true }) : null));
+          h('span', { className: 'mgo-art-discount' }, price && rate ? h(ModelDiscount, { t, facts: { ...facts, price }, full: true }) : null));
       };
       return [
         h('div', { key: 'head', className: 'mgo-row mgo-art-head' },
@@ -5236,7 +5238,7 @@ window.__ModuleLoader__.load({
     }
 
     // Lay out the last twelve calendar months. UTC arithmetic preserves the Host's local date keys across DST.
-    // Only the trailing weeks contain records. Earlier cells are placeholders, never zero usage.
+    // Only the trailing weeks are drawn. Earlier cells are placeholders: Insight may well have records of those days, so they are never called empty.
     function activityCalendar(through, t) {
       const end = new Date(through);
       const start = new Date(end);
@@ -5282,7 +5284,7 @@ window.__ModuleLoader__.load({
       const { months, columns, offset } = activityCalendar(bounds.max, t);
       const periodId = onDay ? 'mgo-insight-period' : 'mgo-activity-period';
       const missing = weeks.length ? Array.from({ length: columns - weeks.length }, (_, i) =>
-        h('div', { key: i, className: 'mgo-heat-week', 'aria-hidden': true, title: t.activityMissing },
+        h('div', { key: i, className: 'mgo-heat-week', 'aria-hidden': true, title: t.activityMissing(weeks.length) },
           Array.from({ length: mode === 'weekly' ? 1 : 7 }, (_, day) =>
             h('span', { key: day, className: i === 0 && day < offset && mode !== 'weekly' ? undefined : 'mgo-heat-day missing' })))) : null;
       return h('section', { className: 'mgo-box mgo-box-activity', 'data-insight': onDay ? 'activity' : undefined },
@@ -5297,7 +5299,7 @@ window.__ModuleLoader__.load({
           h('div', { className: 'mgo-heat', role: 'group', 'aria-label': modes[mode], 'aria-describedby': periodId, onKeyDown: step },
             missing, weeks.map((week) => h('div', { className: 'mgo-heat-week', key: week[0].day }, week.map(cell)))),
           h('div', { className: 'mgo-months', 'aria-hidden': true },
-            months.map(({ name, column }, i) => h('span', { key: column, style: { gridColumn: i === months.length - 1 ? -2 : column } }, name)))) : h('p', { className: 'mgo-note' }, t.usageNone));
+            months.map(({ name, column }, i) => h('span', { key: column, style: { ...(i === months.length - 1 && columns - column < 3 ? { gridColumn: -2, justifySelf: 'end' } : { gridColumn: column }) } }, name)))) : h('p', { className: 'mgo-note' }, t.usageNone));
     }
 
     // The input classes (lib/breakdown.js INPUT_PARTS).
@@ -5884,7 +5886,7 @@ window.__ModuleLoader__.load({
         h('div', { className: 'mgo-section-head' },
           h('div', { className: 'mgo-stat-title mgo-grow' }, h('h3', { className: 'mgo-box-title' }, title),
             h(InfoTip, { label: s.saveBasis, id: scoped ? 'mgo-in-basis-session' : 'mgo-in-basis' }, h('span', null, s.saveBasisText))),
-          e.calls && !scoped ? h(ConsoleLink, { t, place: 'insight', className: 'mgo-btn quiet' }, s.saveGo) : null),
+          e.calls && !scoped ? h(ConsoleLink, { t, place: 'insight', className: 'mgo-btn primary' }, s.saveGo) : null),
         e.money.length ? h('div', { className: 'mgo-in-sums' }, e.money.map((m) => h('div', { key: m.currency },
           h('div', { className: `mgo-in-sum${m.saved < 0 ? ' more' : !scoped && m.saved > 0 ? ' saving' : ''}` }, !more && !less && m.saved !== 0 ? difference(s, m) : about(Math.abs(m.saved), m.currency)),
           h('div', { className: 'mgo-note' }, `${s.saveLine(money(m.official, m.currency), money(m.modelgo, m.currency))} · ${s.saveCalls(m.calls)}`))))
