@@ -74,7 +74,7 @@ const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'mgo-launch-'));
 test.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
 const fake = path.join(scratch, 'chrome');
 // SIGTERM is ignored, as by a Chrome that hangs. `--fake-end` ends it by itself; 
-// `--fake-busy` has its profile written to without a pause until 0.3 seconds after it was killed: a real one takes a moment to die, all threads writing.
+// `--fake-busy` adds a helper that writes to the profile every 0.1 seconds until it is killed, making the folder again if need be.
 fs.writeFileSync(fake, `#!${process.execPath}
 const args = process.argv.slice(2);
 process.on('SIGTERM', () => {});
@@ -83,14 +83,12 @@ const profile = args.find((arg) => arg.startsWith('--user-data-dir=')).slice('--
 const fs = require('node:fs');
 fs.mkdirSync(profile, { recursive: true });
 const pids = [process.pid, helper.pid];
-// In a group of its own, so that the kill does not reach it.
 if (args.includes('--fake-busy')) pids.push(require('node:child_process').spawn(process.execPath, ['-e', \`
   const fs = require('node:fs');
-  const [profile, parent] = [process.argv[1], Number(process.argv[2])];
-  for (let i = 0, end = 20_000; performance.now() < end; i = (i + 1) % 100) {
-    try { fs.mkdirSync(profile, { recursive: true }); fs.writeFileSync(profile + '/' + i, 'x'); } catch {}
-    if (end === 20_000 && process.ppid !== parent) end = performance.now() + 300;
-  }\`, profile, String(process.pid)], { stdio: 'ignore', detached: true }).pid);
+  let i = 0;
+  const write = () => { fs.mkdirSync(process.argv[1], { recursive: true }); fs.writeFileSync(process.argv[1] + '/' + i++, 'x'); };
+  write();
+  setInterval(write, 100);\`, profile], { stdio: 'ignore' }).pid);
 // Its caller may act on this line at once, so the writing has begun by then.
 if (args.includes('--fake-busy')) while (!fs.existsSync(profile + '/0'));
 fs.writeSync(1, JSON.stringify({ args, home: process.env.HOME, profile, pids }) + '\\n');
@@ -104,10 +102,10 @@ const runs = (pid) => {
   try { return !/^\d+ \([^]*\) Z/.test(fs.readFileSync(`/proc/${pid}/stat`, 'utf8')); } catch { return process.platform !== 'linux'; }
 };
 /** The stand-in, its helper and its folder are gone (a killed process stays listed for a moment). */
-const assertGone = async ({ pids, home }) => {
+const assertGone = async ({ pids, home }, how = 'it was closed') => {
   for (let i = 0; i < 500 && (pids.some(runs) || fs.existsSync(home)); i += 1) await new Promise((done) => setTimeout(done, 10));
-  assert.deepEqual(pids.filter(runs), [], 'processes left');
-  assert.equal(fs.existsSync(home), false, 'folder left');
+  assert.deepEqual(pids.filter(runs), [], `processes left after ${how}`);
+  assert.equal(fs.existsSync(home), false, `folder left after ${how}`);
 };
 const firstLine = async (stream) => { let text = ''; for await (const chunk of stream) { text += chunk; if (text.includes('\n')) break; } return JSON.parse(text); };
 
@@ -141,9 +139,18 @@ test('close() ends Chrome when the caller throws, and leaves no listener behind'
   assert.deepEqual(listeners(), before);
 });
 
-test('Chrome does not outlive a process that exits, throws or is stopped before closing it, nor does its folder, written to until the end', posix, async () => {
+test('Chrome does not outlive a process that exits, throws or is stopped before closing it, nor does its folder, written to until the end, however long the kill takes', posix, async () => {
   const script = path.join(scratch, 'caller.mjs');
-  fs.writeFileSync(script, `import { startChrome } from ${JSON.stringify(new URL('../scripts/chrome.mjs', import.meta.url).href)};
+  // On a busy machine a killed process goes on for a while. Here every kill of Chrome's group takes 0.3 seconds, and the folder
+  // is written to in between, so one that is removed before the group has ended comes back each time.
+  fs.writeFileSync(script, `import { spawn } from 'node:child_process';
+import { startChrome } from ${JSON.stringify(new URL('../scripts/chrome.mjs', import.meta.url).href)};
+const kill = process.kill.bind(process);
+process.kill = (pid, signal) => {
+  if (pid > 0 || signal !== 'SIGKILL') return kill(pid, signal);
+  spawn(process.execPath, ['-e', \`setTimeout(() => process.kill(\${pid}, 'SIGKILL'), 300)\`], { stdio: 'ignore', detached: true });
+  return true;
+};
 const { child } = startChrome(${JSON.stringify(fake)}, ['--fake-busy'], { stdio: ['ignore', 'pipe', 'ignore'] });
 child.stdout.once('data', (line) => process.stdout.write(line, () => {
   if (process.argv[2] === 'exit') process.exit(3);
@@ -156,6 +163,6 @@ child.stdout.once('data', (line) => process.stdout.write(line, () => {
     const seen = await firstLine(caller.stdout);
     if (how.startsWith('SIG')) caller.kill(how);
     assert.deepEqual(await end, [code, signal], how);
-    await assertGone(seen);
+    await assertGone(seen, how);
   }
 });

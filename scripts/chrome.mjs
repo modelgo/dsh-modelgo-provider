@@ -32,18 +32,27 @@ const stopAll = () => {
   for (const { remove } of open) try { remove(); } catch { /* nothing more to do here; the system clears its temporary folder */ }
 };
 const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+/** Whether a process of this group may still do anything. One that ended, but that its parent has not asked about yet, may not. */
+const groupRuns = (group) => {
+  // Everywhere but on Linux a group of ended processes only cannot be signalled.
+  try { process.kill(-group, 0); } catch { return false; }
+  if (process.platform !== 'linux') return true;
+  return fs.readdirSync('/proc').some((pid) => {
+    if (!/^\d+$/.test(pid)) return false;
+    let stat;
+    try { stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'); } catch { return false; } // gone meanwhile
+    // After the name, in brackets: state, parent, group, ... and as the 18th the number of threads. The first thread may end (Z) before the others.
+    const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
+    return Number(fields[2]) === group && (!/[ZX]/.test(fields[0]) || Number(fields[17]) > 1);
+  });
+};
 /**
- * Remove a folder a Chrome just killed may still write to for a moment: again until it stays away, for up to 3 seconds.
- * Without the event loop, which an exiting process no longer has.
+ * Wait until a killed group has really ended, for up to 3 seconds: a kill returns before that, and on a busy machine
+ * long before. Without the event loop, which an exiting process no longer has.
  */
-const removeFolder = (dir) => {
-  for (const until = performance.now() + 3000; ;) {
-    let failed;
-    try { fs.rmSync(dir, { recursive: true, force: true }); } catch (error) { failed = error; }
-    pause(25);
-    if (!fs.existsSync(dir)) return;
-    if (performance.now() > until) throw failed ?? new Error(`${dir} keeps coming back`);
-  }
+const groupEnded = (group) => {
+  for (const until = performance.now() + 3000; groupRuns(group); pause(5)) if (performance.now() > until) return false;
+  return true;
 };
 const onSignal = (signal) => {
   stopAll();
@@ -64,11 +73,16 @@ const watch = (on) => {
  */
 export function startChrome(chrome, args, { stdio = 'ignore' } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mgo-chrome-'));
-  const remove = () => removeFolder(dir);
   const profile = path.join(dir, 'profile');
   // A process group of its own (not on Windows), so that its helper processes can be ended with it.
   const grouped = process.platform !== 'win32';
   let child;
+  /** Only once nothing is left that could write to it: a folder removed earlier may come back at any time. */
+  const remove = () => {
+    const ended = !grouped || !child?.pid || groupEnded(child.pid);
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    if (!ended) throw new Error(`Chrome (process group ${child.pid}) is still running after it was killed; ${dir} may come back`);
+  };
   try {
     child = spawn(chrome, [...CHROME_FLAGS, `--user-data-dir=${profile}`, ...args], { env: { ...process.env, HOME: dir }, stdio, detached: grouped });
   } catch (error) { remove(); throw error; }
