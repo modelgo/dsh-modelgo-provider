@@ -44,7 +44,12 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-insight-en-dark.png">
-  <img alt="Insight タブ（直近 7 日、サンプルデータ）。トークン、モデル呼び出し、キャッシュヒット、セッション、ターン、ツール呼び出し、作業時間、最初の出力の八つの数字。On ModelGo you would save about に、三つのモデルの呼び出し回数、公式価格、ModelGo の価格、差額と、対象外の呼び出しを表示。その下にプロバイダー別のトークン推移と直近 13 週のトークンアクティビティ" src="images/screenshot-insight-en-light.png" width="100%">
+  <img alt="Insight タブの概要（直近 30 日、サンプルデータ）。一番上の On ModelGo you would save about に、三つのモデルの呼び出し回数、公式価格、ModelGo の価格、差額と、対象外の呼び出しを表示。続いてセッション、トークン、推定費用、キャッシュヒット、ツール呼び出し、稼働時間の六つの数字。その下に日ごとのトークンと費用、アクティビティ図、トークンと時間の内訳の円グラフ" src="images/screenshot-insight-en-light.png" width="100%">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-insight-session-en-dark.png">
+  <img alt="Insight の 1 つのセッション（サンプルデータ）。トークンと時間の内訳は、それぞれ円グラフと時間順の帯で表示。左は現在のコンテキスト（42% 使用）とコンテキストのタイムラインで、ターン 4 のステップ 3 を選び、その呼び出しの使用量、所要時間、最後のメッセージを表示。右のコンテキストブラウザーは送った内容を種類ごとに並べ、システムプロンプトをプレフィックス、ルール、サフィックスに開いて割合を示す" src="images/screenshot-insight-session-en-light.png" width="100%">
 </picture>
 
 種類ごとの割合は内容の大きさから推定したものです。合計はプロバイダーが報告したトークン数です。読み取る内容と保存する内容は[ネットワークとプライバシー](privacy.ja.md#insight-が読み取る内容と保存する内容)を参照してください。

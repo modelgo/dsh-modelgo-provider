@@ -44,7 +44,12 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-insight-en-dark.png">
-  <img alt="Insight 탭(최근 7일, 샘플 데이터). 토큰, 모델 호출, 캐시 적중, 세션, 턴, 도구 호출, 작업 시간, 첫 출력의 여덟 가지 수치. On ModelGo you would save about에 세 모델의 호출 수, 공식 가격, ModelGo 가격, 차액과 집계에서 빠진 호출을 표시. 그 아래에 제공업체별 토큰 추이와 최근 13주의 토큰 활동" src="images/screenshot-insight-en-light.png" width="100%">
+  <img alt="Insight 탭의 개요(최근 30일, 샘플 데이터). 맨 위 On ModelGo you would save about에 세 모델의 호출 수, 공식 가격, ModelGo 가격, 차액과 집계에서 빠진 호출을 표시. 이어서 세션, 토큰, 추정 비용, 캐시 적중, 도구 호출, 활동 시간의 여섯 가지 수치. 그 아래에 날짜별 토큰과 비용, 활동 차트, 토큰과 시간 구성의 고리 차트" src="images/screenshot-insight-en-light.png" width="100%">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-insight-session-en-dark.png">
+  <img alt="Insight의 세션 하나(샘플 데이터). 토큰과 시간의 구성을 각각 고리 차트와 시간순 띠로 표시. 왼쪽은 현재 컨텍스트(42% 사용)와 컨텍스트 타임라인으로, 턴 4의 스텝 3을 골라 그 호출의 사용량, 소요 시간, 마지막 메시지를 표시. 오른쪽 컨텍스트 브라우저는 보낸 내용을 종류별로 나열하고, 시스템 프롬프트를 접두부, 규칙, 접미부로 펼쳐 비율을 보여 줌" src="images/screenshot-insight-session-en-light.png" width="100%">
 </picture>
 
 종류별 비율은 내용의 크기로 추정한 값이고, 합계는 제공업체가 보고한 토큰 수입니다. 읽고 저장하는 내용은 [네트워크와 개인정보 보호](privacy.ko.md#insight가-읽고-저장하는-내용)를 참고하세요.

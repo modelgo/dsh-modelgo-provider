@@ -11,9 +11,16 @@
 - ⚡ The ModelGo page and the session usage are now white cards with thin lines, without gradients. The balance, what the key can still spend and the top-up link share one line that opens for details.
 - ⚡ **Self-check** is no longer a tab of its own: it is now **Self-check and updates**, at the foot of the **Usage** tab, and checks when you open it.
 - ⚡ The estimated cost of each turn moved next to **Usage** in the toolbar under the reply; open it for the details of the turn and the session total.
+- ⚡ The **Models** tab is more compact: a renamed model has its original ID right after the name, icons show whether it can read images (hover over them for the words), and prices line up in a column in wide windows.
+- ⚡ The model list, the picks and the image model list show only ModelGo's price, without a struck-out one. The price it is compared with, and where that comes from, are in the tip of the discount badge: hover over it or tap it.
+- ⚡ In wide windows the rename pencil and **New chat** appear when you point at a row; in narrow windows and on touch screens they are always there.
+- ⚡ In the **Usage** tab, the usage trend and the model mix are side by side, and the latest calls start with 15 rows and open to 30.
+- 🆕 An icon next to what the key can still spend explains which budgets affect it.
 - 🆕 In the model picker, every ModelGo model has its vendor's logo in front, and ModelGo in the sidebar now has its own logo.
-- 🆕 New **Insight** tab: tokens, time, tools and projects of every DSH session on this computer, whatever the provider. Open a session to see how its context changed. Read on this computer only, never uploaded.
-- 🆕 **Insight** also estimates what calls to other providers would save on ModelGo. It compares only models whose official price has been checked, at the prices of the time of the call.
+- 🆕 New **Insight** tab for every DSH session on this computer, whatever the provider: tokens, estimated cost, cache hits and active time, with rankings of projects, skills, tools and commands.
+- 🆕 Open a session in **Insight** to see what each call was sent, how it differs from the one before, the context events, the files touched and the commands run. Sessions that used subagents also have a **Fleet** page.
+- 🆕 At the top, **Insight** estimates what calls to other providers would save on ModelGo. It compares only models whose official price has been checked, at the prices of the time of the call.
+- 🆕 The text of messages, prompts and commands in **Insight** is read from the logs on this computer when you look at it; it is never uploaded or written to a file. At the foot of the page you can choose **Clear Insight figures** or **Turn Insight off**.
 - 🆕 Image generation works with Gemini image models. The **Images** tab lets you search models, start from example prompts and see the images kept on this computer.
 - 🆕 You can choose a **reasoning level** for gpt-6.3-astra, claude-opus-5.6, claude-sonnet-5.6, step-5, minimax-m4, glm-5.4 and qwen4-35b-a3b.
 - 🐞 In peak hours a model's price is no longer covered by the notice under it, and in narrower windows names and prices no longer run into each other.
@@ -27,6 +34,8 @@
 - 🐞 The **Usage** tab says that the comparison with official prices has been recorded since 0.10.0; it does not start again with every update.
 - 👉 After updating, reload DSH pages that are already open; the logos in the model picker appear only then.
 - 👉 To see what you would save, open **Insight** once. Prices to compare with are noted only from the first time the site's prices are read after the update; earlier calls get no amount.
+- 👉 **Insight** shows commands and their output as they are, including any key in them. Mind that before you take a screenshot or share your screen.
+- 👉 The first time you open **Insight** after updating, it reads the session logs once; with many logs this takes a while, and the page shows how far it is. If you tried a preview build, they are read again.
 
 ## 0.13.0
 

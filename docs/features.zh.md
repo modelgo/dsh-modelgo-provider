@@ -44,7 +44,12 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/modelgo/dsh-modelgo-provider/HEAD/docs/images/screenshot-insight-zh-dark.png">
-  <img alt="洞察页签（近 7 天，示例数据）：Token、模型调用、缓存命中、会话、对话轮数、工具调用、工作时长和首字等待八个数字；「换成 ModelGo 大约能省」列出三个模型的调用次数、厂商官方价、ModelGo 价和差额，并写明哪些调用没有计入；下面是按服务商的 Token 趋势和近 13 周的 Token 活动方格" src="images/screenshot-insight-zh-light.png" width="100%">
+  <img alt="洞察页签的总览（近 30 天，示例数据）：最上面「换成 ModelGo 大约能省」列出三个模型的调用次数、厂商官方价、ModelGo 价和差额，并写明哪些调用没有计入；其后是全部会话、Token 用量、预估费用、缓存命中、工具调用和活跃时长六个数字；下面是每天的 Token 和费用、活跃度图、Token 统计和耗时统计两个环形图" src="images/screenshot-insight-zh-light.png" width="100%">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/modelgo/dsh-modelgo-provider/HEAD/docs/images/screenshot-insight-session-zh-dark.png">
+  <img alt="洞察里的单个会话（示例数据）：Token 统计和耗时统计各有一个环形图和一条按先后排列的色带；左边是当前上下文（已用 42%）和上下文时间线，选中第 4 轮第 3 步，写明这次调用的用量、耗时和最后一条消息；右边的上下文浏览器列出这次调用发出的各类内容，系统提示词展开成前缀、规则和后缀三段，各写占比" src="images/screenshot-insight-session-zh-light.png" width="100%">
 </picture>
 
 各类内容的占比是按内容大小估算的，总数以服务商报告的 Token 数为准。读取和保存的内容见[网络与隐私](privacy.zh.md#洞察读什么存什么)。

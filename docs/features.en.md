@@ -44,7 +44,12 @@ The **Insight** tab adds up every DSH session on this computer, whatever the pro
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-insight-en-dark.png">
-  <img alt="The Insight tab (last 7 days, sample data): eight figures for tokens, model calls, cache hits, sessions, turns, tool calls, working time and first output; On ModelGo you would save about lists three models with their calls, official price, ModelGo price and the difference, and says which calls are not counted; below, the token trend by provider and the token activity of the last 13 weeks" src="images/screenshot-insight-en-light.png" width="100%">
+  <img alt="The overview of the Insight tab (last 30 days, sample data): at the top, On ModelGo you would save about lists three models with their calls, official price, ModelGo price and the difference, and says which calls are not counted; then six figures for sessions, tokens, estimated cost, cache hits, tool calls and active time; below, tokens and cost by day, the activity chart, and rings for the token and time breakdown" src="images/screenshot-insight-en-light.png" width="100%">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-insight-session-en-dark.png">
+  <img alt="One session in Insight (sample data): the token and time breakdowns, each with a ring and a band in order of time; on the left the current context, 42% used, and the context timeline with turn 4, step 3 chosen, giving that call's usage, duration and last message; on the right the context browser lists what the call was sent, with the system prompt opened into prefix, rules and suffix and the share of each" src="images/screenshot-insight-session-en-light.png" width="100%">
 </picture>
 
 The shares of each class are estimated from the size of the content; the totals are the token counts the provider reported. For what is read and kept, see [Network and privacy](privacy.en.md#what-insight-reads-and-keeps).
