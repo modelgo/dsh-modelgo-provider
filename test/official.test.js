@@ -104,7 +104,8 @@ test('the price list the page reads carries the official price and discount of e
   assert.equal(value.official.models['gpt-5'].discount.tenths, 5);
   assert.equal(value.official.models['gpt-5'].input, 2.5);
   assert.deepEqual([value.official.models['peak-demo'].discount.tenths, value.official.models['peak-demo'].discount.peak], [1.7, undefined], 'at the usual price, even inside the peak window');
-  assert.deepEqual(value.peakNow, { 'peak-demo': { input: 1, output: 4, cacheRead: 0.02, rate: 2 } }, 'a discounted model in its peak window also gets the price it costs right now');
+  assert.equal('peakNow' in value, false, 'whether it is peak now is for the page to say, by its own clock, for as long as the answer is on screen (#57)');
+  assert.deepEqual(value.prices['peak-demo'].peaks.map((w) => [w.start, w.end, w.timeZone, w.rate]), [[540, 720, 'Asia/Shanghai', 2], [840, 1080, 'Asia/Shanghai', 2]], 'the windows it needs for that');
   // The same list without the official prices, at a fixed time inside and outside the peak window (never the system clock).
   const listless = (time) => createPanel({
     site: () => ({ id: 'modelgo', models: [] }),
@@ -115,8 +116,7 @@ test('the price list the page reads carries the official price and discount of e
   const none = await listless(PEAK);
   assert.deepEqual([none.official.models['gpt-5'].from, none.official.models['gpt-5'].official, none.official.models['gpt-5'].discount.tenths, none.official.models['gpt-5'].discount.official], ['catalog', false, 5, false], 'without a list the catalog\'s struck-out price still gives the discount, as the list price');
   assert.equal(value.official.models['gpt-5'].discount.official, true, 'the discount says which price it is against');
-  assert.deepEqual(none.peakNow, { 'peak-demo': { input: 1, output: 4, cacheRead: 0.02, rate: 2 } }, 'in its peak window with no discount, the list gets the peak price');
-  assert.deepEqual((await listless(CALM)).peakNow, {}, 'outside the window nothing is in peak');
+  assert.deepEqual(await listless(CALM), none, 'the same list at any hour');
   const calm = await createPanel({
     site: () => ({ id: 'modelgo', models: [] }),
     requireKey: async () => { throw Object.assign(new Error('no key'), { code: 'MISSING_CREDENTIAL' }); },
@@ -124,8 +124,7 @@ test('the price list the page reads carries the official price and discount of e
     peakHint: { enabled: () => true, now: () => CALM },
     official: () => list,
   }).pricing({});
-  assert.deepEqual(calm.peakNow, {}, 'with the list, outside the window: nothing is in peak');
-  assert.equal(calm.official.models['peak-demo'].discount.tenths, 1.7, 'and the discount is the same as inside it');
+  assert.equal(calm.official.models['peak-demo'].discount.tenths, 1.7, 'the discount is the same as inside it');
 });
 
 test('a picture model\'s struck-out catalog price gives it a discount on the page, never a price for estimates', async () => {
