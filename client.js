@@ -2256,6 +2256,8 @@ window.__ModuleLoader__.load({
         .mgo-item:not(:hover) .mgo-rename:not(:focus-visible),
         .mgo-item:not(:hover) .mgo-go:not(:focus-visible){opacity:0;pointer-events:none}
       }
+      /* Wide enough for a finger, and clear of New chat beside it. */
+      @media (hover:none){.mgo-item-main .mgo-rename{width:32px;height:32px;margin:0 2px 0 0}}
       /* A long list holds one row per model: a backdrop blur per row (button, tile) makes Chrome drop
          paint tiles while scrolling, so rows keep the glass gradients without sampling the backdrop. */
       .mgo-item :is(.mgo-btn,.mgo-glass-tile,.mgo-disc,.mgo-tag-btn){-webkit-backdrop-filter:none;backdrop-filter:none}
@@ -2288,6 +2290,12 @@ window.__ModuleLoader__.load({
         .mgo-item-main{gap:6px}
         .mgo-item-main .mgo-name{gap:8px}
       }
+      /* A touch screen always shows Rename and New chat: just above the stacked layout the context makes room for the name. */
+      @media (hover:none){@container mgo (max-width:940px){
+        .mgo-facts{grid-template-columns:68px 142px 78px 40px;gap:7px}
+        .mgo-facts>.mgo-context{display:none}
+        .mgo-item-main{row-gap:8px}
+      }}
       /* Too narrow for the columns beside a readable name: the name on its own line, the facts under it, no context. */
       @container mgo (max-width:820px){
         .mgo-facts>.mgo-context{display:none}

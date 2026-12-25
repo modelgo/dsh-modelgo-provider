@@ -74,6 +74,7 @@ for (const situation of ['rest', 'hover', 'keyboard', 'touch']) {
     assert.deepEqual(rows.filter((row) => RECOMMENDED.includes(row.id) && row.name[0] < row.name[1]).map((row) => `${at(row)}: ${row.name.join('/')}`), []);
     assert.deepEqual(rows.filter((row) => row.struck).map(at), []);
     assert.deepEqual(rows.filter((row) => row.reachable !== (situation !== 'rest')).map(at), []);
+    if (situation === 'touch') assert.deepEqual(rows.filter(({ pencil: [w, h, apart] }) => w < 32 || h < 32 || apart < 8).map((row) => `${at(row)}: Rename ${row.pencil.join('/')}`), []);
     assert.deepEqual(rows.filter((row) => row.stacked !== (row.width <= STACKED)).map(at), []);
   });
 }

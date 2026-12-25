@@ -43,7 +43,7 @@ export const toHtml = (node) => {
 const inSituation = (css, situation) => {
   const swap = (text, from, to) => { if (!text.includes(from)) throw new Error(`client.js has no "${from}" any more; test/support/render.js relies on it`); return text.replaceAll(from, to); };
   const touch = situation === 'touch';
-  const media = swap(css, '@media (hover:hover)', touch ? '@media not all' : '@media all');
+  const media = swap(swap(css, '@media (hover:none)', touch ? '@media all' : '@media not all'), '@media (hover:hover)', touch ? '@media not all' : '@media all');
   // A background headless window can focus a button without matching :focus-visible.
   if (situation === 'keyboard') return swap(media, '.mgo-go:not(:focus-visible)', '.mgo-go:not(:focus-visible,[data-keyboard-focus])');
   return situation === 'hover' ? swap(media, '.mgo-item:not(:hover)', '.mgo-item:not(*)') : media;
@@ -96,8 +96,11 @@ const measure = (widths, situation) => {
         const struck = Boolean(row.querySelector('.mgo-pcell .mgo-was'));
         const go = row.querySelector('.mgo-go');
         const goBox = go?.getBoundingClientRect();
+        const pencil = row.querySelector('.mgo-rename').getBoundingClientRect();
+        // Side by side or on two lines, the room between Rename and New chat.
+        const apart = Math.max(goBox.left - pencil.right, goBox.top - pencil.bottom);
         const reachable = Boolean(goBox?.width) && shows(go) && getComputedStyle(go).pointerEvents !== 'none' && goBox.right <= edge.right + 1;
-        out.push({ case: root.dataset.case, width, id: name.title, reachable, covered: [...new Set(covered)], name: [label.clientWidth, label.scrollWidth], stacked: getComputedStyle(row.querySelector('.mgo-facts')).display === 'flex', struck });
+        out.push({ case: root.dataset.case, width, id: name.title, reachable, pencil: [pencil.width, pencil.height, apart], covered: [...new Set(covered)], name: [label.clientWidth, label.scrollWidth], stacked: getComputedStyle(row.querySelector('.mgo-facts')).display === 'flex', struck });
       }
     }
   }
@@ -170,7 +173,7 @@ const measureArea = (widths) => {
   document.body.append(Object.assign(document.createElement('pre'), { id: 'measured', textContent: encodeURIComponent(JSON.stringify(out)) }));
 };
 
-/** Every model row of every case at every width: [{ case, width, id, covered, name: [shown, full], stacked, struck, reachable }]. */
+/** Every model row of every case at every width: [{ case, width, id, covered, name: [shown, full], stacked, struck, reachable, pencil: [width, height, room to New chat] }]. */
 export const measureRows = (chrome, options) => run(chrome, measure, options);
 /** Every case, a whole page, at every width: [{ case, width, texts, covered, cut, lead, promo, figures, first }]. `first`: the first figure's colours. `dark` draws DSH's dark theme. */
 export const measurePages = (chrome, options) => run(chrome, measureArea, options);
