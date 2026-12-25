@@ -1532,6 +1532,29 @@
         "deferredToolsMode": "kimi"
       }
     },
+    "kimi-k3.2-flash": {
+      "api": "openai-completions",
+      "reasoning": true,
+      "thinkingLevelMap": {
+        "off": null,
+        "minimal": null,
+        "low": "low",
+        "medium": "medium",
+        "high": "high",
+        "xhigh": "xhigh",
+        "max": "max"
+      },
+      "compat": {
+        "supportsDeveloperRole": false,
+        "supportsReasoningEffort": true,
+        "supportsStore": false,
+        "maxTokensField": "max_tokens",
+        "supportsStrictMode": false,
+        "thinkingFormat": "openai",
+        "requiresReasoningContentOnAssistantMessages": true,
+        "deferredToolsMode": "kimi"
+      }
+    },
     "mimo-v2-6-flash": {
       "api": "openai-completions",
       "reasoning": true,
