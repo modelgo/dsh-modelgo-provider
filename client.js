@@ -279,6 +279,7 @@ window.__ModuleLoader__.load({
       setupConsole: 'ModelGo 控制台',
       setupSteps: (link) => [['在 ', link, ' 创建一个 API 密钥（以 mgk_ 开头）。'], '粘贴到下面，点“验证并保存”。', '回到对话，在模型选择器里选 ModelGo 的模型。'],
       promo: ['最高省 70%（相对厂商官方价）', '一个 Key 用 100+ 模型', '兼容 OpenAI · Anthropic · Gemini 等协议', 'SLA 99.5%'],
+      promoLabel: 'ModelGo 的优势',
       loading: '正在读取…',
       retry: '重试',
       needKey: '保存 API 密钥后可用。',
@@ -921,6 +922,7 @@ window.__ModuleLoader__.load({
       setupConsole: 'ModelGo console',
       setupSteps: (link) => [['Create an API key in the ', link, ' (it starts with mgk_).'], 'Paste it below and choose “Verify and save”.', 'Back in a conversation, pick a ModelGo model in the model picker.'],
       promo: ['Save up to 70% (vs. vendors\' official prices)', '100+ models with one key', 'OpenAI, Anthropic, Gemini & more APIs', '99.5% SLA'],
+      promoLabel: 'Why ModelGo',
       loading: 'Loading…',
       retry: 'Try again',
       needKey: 'Available once an API key is saved.',
@@ -1869,9 +1871,13 @@ window.__ModuleLoader__.load({
       .mgo-keyval small{font-family:inherit}
       .mgo-setup{display:flex;flex-direction:column;gap:10px;padding:18px 20px;border-color:var(--mgo-line);background:var(--mgo-card)}
       .mgo-page .mgo-steps{display:flex;flex-direction:column;gap:4px;padding-left:20px;list-style:decimal;color:var(--mgo-ink2)}
-      .mgo-page .mgo-promo ul{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:12px;line-height:1.5;color:var(--mgo-ink2)}
-      .mgo-promo li::before{content:"";flex:none;width:4px;height:4px;border-radius:50%;background:var(--mgo-ink3)}
-      .mgo-promo li{display:flex;align-items:center;gap:6px}
+      .mgo-promo{display:flex;flex-direction:column;gap:10px;padding:12px 16px;border:1px solid var(--mgo-line);border-radius:12px;background:var(--mgo-card)}
+      .mgo-page .mgo-promo ul{display:flex;flex-wrap:wrap;align-items:center;gap:6px 20px;font-size:13px;line-height:1.5;color:var(--mgo-ink2)}
+      .mgo-promo li{display:flex;align-items:center;gap:7px}
+      .mgo-promo li:not(.mgo-promo-lead)::before{content:"";flex:none;width:4px;height:4px;border-radius:50%;background:var(--mgo-blue-text)}
+      /* The saving is what the banner is for: the largest line on the page's top, in ModelGo blue. */
+      .mgo-page .mgo-promo .mgo-promo-lead{margin-right:6px;font-size:19px;font-weight:700;line-height:1.4;letter-spacing:-.2px;color:var(--mgo-blue-text)}
+      @container mgo (max-width:760px){.mgo-page .mgo-promo .mgo-promo-lead{flex-basis:100%;margin:0;font-size:17px}}
       .mgo-page .mgo-fresh-go{height:24px;padding:0 7px;color:var(--mgo-blue-text)}
       .mgo-pick .mgo-tag-new{display:inline-block;margin-left:8px;vertical-align:1px}
       .mgo-fresh-mark{flex:none;display:inline-flex;align-items:center;height:18px;padding:0 6px;border-radius:99px;font-size:11px;font-weight:500;line-height:1;color:#fff;background:var(--mgo-blue,#2f5bff);white-space:nowrap}
@@ -4321,6 +4327,17 @@ window.__ModuleLoader__.load({
         h(KeyForm, { t, k, id: 'mgo-key' }));
     }
 
+    /**
+     * The long-standing reasons to use ModelGo, under the top block, the saving first and largest. Always there: it has
+     * no close button, and what older versions stored when it was closed (`modelgo.promo`) is no longer read.
+     * The website's current offers, when there are any, are a line below.
+     */
+    function Promo({ t, call, listed, onModel }) {
+      return h('aside', { className: 'mgo-promo', 'aria-label': t.promoLabel },
+        h('ul', { className: 'mgo-grow' }, t.promo.map((point, i) => h('li', { key: i, className: i ? undefined : 'mgo-promo-lead' }, point))),
+        call ? h(Announcements, { key: 'news', t, call, listed, onModel }) : null);
+    }
+
     function Announcements({ t, call, listed, onModel }) {
       // Only the Host decides which offers, links and dates are valid.
       const news = useLoad(call, 'announcements', 0);
@@ -4463,8 +4480,6 @@ window.__ModuleLoader__.load({
           k.configured ? h('button', { ref: opener, type: 'button', className: 'mgo-btn', 'aria-expanded': open, onClick: () => { k.forget(); setEditing(!open); } }, t.replaceKey)
             : setup && onSetup ? h('button', { type: 'button', className: 'mgo-btn', onClick: onSetup }, t.enterKey) : null,
           h(ConsoleLink, { t, place: setup ? 'heroKey' : 'console', className: 'mgo-btn' }, setup ? t.getKey : t.console)),
-        h('aside', { className: 'mgo-promo' },
-          h('ul', null, t.promo.map((point, i) => h('li', { key: i }, point)))),
         open ? h('div', { key: 'key', className: 'mgo-glass mgo-key' },
           h('label', { className: 'mgo-label', htmlFor: 'mgo-key' }, t.label),
           h(KeyForm, { t, k, id: 'mgo-key', autoFocus: editing === true, onDone: () => setEditing(false), onCancel: k.configured ? () => { k.forget(); setEditing(false); } : undefined })) : null,
@@ -4618,7 +4633,7 @@ window.__ModuleLoader__.load({
         key: 'hero', t, k, account, models: { ...models, retry: () => setVersion((n) => n + 1) }, image, onImageOn: () => setTab('image'), onCheck: call ? openCheck : undefined,
         onSetup: call ? () => { setTab('setup'); document.getElementById('mgo-key')?.focus(); } : undefined,
       });
-      if (!call) return h('div', { className: 'mgo-page', 'data-mgo-panel': true }, hero);
+      if (!call) return h('div', { className: 'mgo-page', 'data-mgo-panel': true }, hero, h(Promo, { key: 'promo', t }));
 
       // A DSH without a tool registry has nothing to switch on.
       const tabs = [
@@ -4644,8 +4659,8 @@ window.__ModuleLoader__.load({
       };
       return h('div', { className: 'mgo-page', 'data-mgo-panel': true },
         hero,
-        h(Announcements, {
-          key: 'announcements', t, call,
+        h(Promo, {
+          key: 'promo', t, call,
           listed: new Set(models.data?.models.map((m) => m.id)),
           onModel: showModel,
         }),
