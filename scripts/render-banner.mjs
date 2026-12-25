@@ -21,7 +21,7 @@
  * Every image is written to a temporary directory first. Only when all the
  * asked-for languages rendered and encoded are the committed images replaced,
  * all or none: the files about to be overwritten are backed up first and put
- * back if any replacement fails. A failed or interrupted run (SIGINT, SIGTERM, SIGHUP,
+ * back if any replacement fails. A failed or interrupted run (SIGINT, SIGTERM, SIGHUP, SIGQUIT,
  * Chrome or its tab going away, a DevTools command timing out) replaces
  * nothing. Chrome, the encoders and the temporary directory are cleaned up
  * however the run ends, and the last line says what was written.
@@ -93,7 +93,7 @@ process.on('exit', () => {
   for (const c of children) { try { c.kill('SIGKILL'); } catch {} }
   rmSync(work, { recursive: true, force: true });
 });
-for (const [sig, code] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]]) {
+for (const [sig, code] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129], ['SIGQUIT', 131]]) {
   process.on(sig, () => {
     if (finished) return; // the images were already in place; nothing to undo
     if (cancelled) { console.error(`${sig} again: quitting now; no image was replaced`); process.exit(code); }

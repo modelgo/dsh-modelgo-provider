@@ -21,30 +21,44 @@ const watchedField = (object, name, value) => {
   return seen;
 };
 
+const MB = 1024 * 1024;
+/**
+ * The breakdown, held to taking next to no memory: a copy of the bytes, or a list made as long as the one refused,
+ * is at least 32 MB here, and is seen even where only a length or the raw bytes were read.
+ */
+const lean = (options) => {
+  const used = () => { const { heapUsed, external } = process.memoryUsage(); return heapUsed + external; };
+  const before = used();
+  const value = inputBreakdown(options);
+  const taken = used() - before;
+  assert.ok(taken < 8 * MB, `${Math.round(taken / MB)} MB taken`);
+  return value;
+};
+
 test('round 2: the budget is checked before the work, in one pass', () => {
   const sparse = watchedList(new Array(9_000_000));
-  assert.equal(inputBreakdown({ messages: [{ role: 'assistant', content: sparse.list }] }), undefined);
+  assert.equal(lean({ messages: [{ role: 'assistant', content: sparse.list }] }), undefined);
   assert.equal(sparse.looks, 0, 'a huge sparse list of assistant blocks');
   // Given up at the message that goes past the budget, before a block of any message is read.
   const blocks = watchedList(Array(30_000).fill(text('x')));
   const same = watchedList(Array(400).fill({ role: 'assistant', content: blocks.list }));
-  assert.equal(inputBreakdown({ messages: same.list }), undefined);
+  assert.equal(lean({ messages: same.list }), undefined);
   assert.equal(blocks.looks, 0, 'the same blocks over and over');
   assert.equal(same.looks, Math.floor(BREAKDOWN_LIMITS.blocks / 30_000) + 1, 'each message looked at once, up to the budget');
   // Binary in a tool schema ends the count there: neither what it holds nor what follows is walked.
-  for (const [name, binary] of Object.entries({ 'an ArrayBuffer': new ArrayBuffer(1024 * 1024), 'a DataView': new DataView(new ArrayBuffer(8)) })) {
+  for (const [name, binary] of Object.entries({ 'an ArrayBuffer': new ArrayBuffer(32 * MB), 'a DataView': new DataView(new ArrayBuffer(32 * MB)) })) {
     const inside = watchedField(binary, 'extra', 'x');
     const after = watchedField({ data: inside.object }, 'later', 'x');
-    assert.equal(inputBreakdown({ tools: [{ name: 't', parameters: after.object }] }), undefined, name);
+    assert.equal(lean({ tools: [{ name: 't', parameters: after.object }] }), undefined, name);
     assert.deepEqual([inside.looks, after.looks], [0, 0], `${name} in a tool schema`);
   }
   // A block type this plugin does not know is its framing only: binary in it is never walked.
-  const unknown = watchedField({ type: 'binary' }, 'data', Buffer.alloc(2 * 1024 * 1024));
-  assert.deepEqual(inputBreakdown({ messages: [{ role: 'tool', content: [unknown.object] }] }), { tr: 4, un: 4 });
+  const unknown = watchedField({ type: 'binary' }, 'data', Buffer.alloc(32 * MB));
+  assert.deepEqual(lean({ messages: [{ role: 'tool', content: [unknown.object] }] }), { tr: 4, un: 4 });
   assert.equal(unknown.looks, 0, 'unknown binary block');
   // A file attachment is read for its name only: bytes in it are never walked.
-  const attached = watchedField({ name: 'a' }, 'data', new Uint8Array(1024 * 1024));
-  assert.deepEqual(inputBreakdown({ messages: [{ role: 'tool', content: [{ type: 'file', attachment: attached.object }] }] }), { tr: 25 });
+  const attached = watchedField({ name: 'a' }, 'data', new Uint8Array(32 * MB));
+  assert.deepEqual(lean({ messages: [{ role: 'tool', content: [{ type: 'file', attachment: attached.object }] }] }), { tr: 25 });
   assert.equal(attached.looks, 0, 'file with bytes');
   // A file block is its handle: the name and a fixed few tokens, whatever else the attachment holds.
   const file = inputBreakdown({ messages: [{ role: 'user', content: [{ type: 'file', attachment: { attachmentId: 'x', name: 'report.pdf', bytes: 9e9, extra: { deep: 'x'.repeat(10_000) } } }] }] });
