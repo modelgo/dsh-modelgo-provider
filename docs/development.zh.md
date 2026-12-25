@@ -13,6 +13,8 @@ node scripts/official-prices.mjs   # 手动核对价格目录的折前价和厂�
 
 `scripts/official-prices.mjs` 是发版前手动跑的核对工具，不在 CI 里，也没有定时任务。它从 models.dev 和 LiteLLM 读厂商公开价，和 ModelGo 价格目录对比后打印结果；加 `--write` 会更新 `data/official-prices.json`：`catalog_verified` 是核对一致、页面叫“官方价”的模型，`catalog_overstated` 是折前价高于所有厂商公开价、页面不显示折扣的模型。比目录高的补充价还没有逐个和厂商官网核实，`--write` 只把它们写进 `scripts/official-prices-pending.json`（插件不读、不进安装包），核实后再用 `--with-supplements` 写进发布的清单。连不上 IPv6 时先设 `NODE_OPTIONS=--network-family-autoselection-attempt-timeout=500`。
 
+每次运行都会在最后列出“需人工核对”的项目：`models` 里手填的官方价（目前是 DeepSeek 的两个模型）要对着厂商页面看价格和高峰时段，核对后改 `checked_on`；节假日表 `CN_HOLIDAYS`（`lib/official.js`）**每年都要维护**：国务院公布下一年放假安排后（一般在年底前）加上那一年，没加的年份，DeepSeek 高峰时段的调用不和官方价对照。
+
 `smoke:e2e` 需要 `PATH` 里有 `dsh`（或设置 `DSH_BIN`）。它把打包产物装进隔离的 `DSH_HOME`，不使用真实密钥。
 
 ## 验证过的 DSH 版本

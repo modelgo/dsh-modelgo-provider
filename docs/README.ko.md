@@ -44,7 +44,7 @@ DSH 0.2.1-rc.1 이상, 0.5.0 미만이 필요합니다(0.5.0과 그 사전 출�
 <td width="50%" align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-key-en-dark.png">
-  <img alt="왼쪽 사이드바 ModelGo 페이지의 Get started 탭. 키는 설정되지 않음(Not set). 배너의 첫 항목은 최대 70% 절약(공급사 공식 가격 대비)이고, 이어서 키 하나로 100+ 모델, OpenAI·Anthropic·Gemini 등의 API, SLA 99.5%. 탭은 Get started, Usage, Insight, Models, Images. Connect ModelGo 아래에 세 단계, API key 입력란, Verify and save 버튼" src="images/screenshot-key-en-light.png" width="100%">
+  <img alt="왼쪽 사이드바 ModelGo 페이지의 Get started 탭. 키는 설정되지 않음(Not set). 제목 아래 작은 회색 글씨 한 줄로 최대 70% 절약(공급사 공식 가격 대비), 키 하나로 100+ 모델, OpenAI·Anthropic·Gemini 등의 API, SLA 99.5%. 탭은 Get started, Usage, Insight, Models, Images. Connect ModelGo 아래에 세 단계, API key 입력란, Verify and save 버튼" src="images/screenshot-key-en-light.png" width="100%">
 </picture>
 <br><sub>② 여기에 키를 붙여넣고 Verify and save 클릭(키를 붙여넣기 전 화면)</sub>
 </td>
@@ -97,7 +97,7 @@ export MODELGO_API_KEY=mgk_...
 <br><sub>공급사별로 묶인 모델: 표시할 모델을 고르고 이름도 바꿀 수 있습니다</sub>
 </td>
 <td width="50%" align="center">
-<img alt="ModelGo 페이지의 Usage 탭(최근 7일). 맨 앞의 가장 큰 수치는 공식 가격 대비 절약액. 이어서 추정 비용, 토큰, 호출 수, 캐시 적중, 캐시로 절약한 금액. 그 아래에 13주간의 Token Activity 격자, 이어서 사용량 추이와 모델별 비중" src="images/screenshot-usage-en.png" width="100%">
+<img alt="ModelGo 페이지의 Usage 탭(최근 7일). 첫 항목은 공식 가격 대비 절약액. 이어서 추정 비용, 토큰, 호출 수, 캐시 적중, 캐시로 절약한 금액. 그 아래에 Token Activity 격자(12개월로 배열, 기록은 최근 13주), 이어서 사용량 추이와 모델별 비중" src="images/screenshot-usage-en.png" width="100%">
 <br><sub>Usage 탭: 얼마를 어디에 썼는지</sub>
 </td>
 </tr>

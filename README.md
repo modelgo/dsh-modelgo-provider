@@ -44,7 +44,7 @@ dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.14.0
 <td width="50%" align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/modelgo/dsh-modelgo-provider/HEAD/docs/images/screenshot-key-zh-dark.png">
-  <img alt="左侧栏 ModelGo 页面的「开始使用」页签：密钥未设置；横幅第一条是最高省 70%（相对厂商官方价），其后是一个 Key 用 100+ 模型、兼容 OpenAI · Anthropic · Gemini 等协议、SLA 99.5%；页签依次是开始使用、用量统计、洞察、模型管理、图像生成；下面是「连接 ModelGo」的三步说明、API 密钥输入框和「验证并保存」按钮" src="docs/images/screenshot-key-zh-light.png" width="100%">
+  <img alt="左侧栏 ModelGo 页面的「开始使用」页签：密钥未设置；标题下一行灰色小字：最高省 70%（相对厂商官方价）、一个 Key 用 100+ 模型、兼容 OpenAI · Anthropic · Gemini 等协议、SLA 99.5%；页签依次是开始使用、用量统计、会话洞察、模型管理、图像生成；下面是「连接 ModelGo」的三步说明、API 密钥输入框和「验证并保存」按钮" src="docs/images/screenshot-key-zh-light.png" width="100%">
 </picture>
 <br><sub>② 在这里粘贴 Key，点「验证并保存」（图为粘贴 Key 之前的界面）</sub>
 </td>
@@ -97,7 +97,7 @@ export MODELGO_API_KEY=mgk_...
 <br><sub>按厂商分组，选择要显示的模型，也可以改名</sub>
 </td>
 <td width="50%" align="center">
-<img alt="ModelGo 页面的用量统计页签（近 7 天）：第一格、最大的数字是比官方价省，其后是估算费用、Token、调用次数、缓存命中和缓存省下；下面是近 13 周的 Token 活动方格，再下面是用量趋势和模型分布" src="docs/images/screenshot-usage-zh.png" width="100%">
+<img alt="ModelGo 页面的用量统计页签（近 7 天）：第一格是比官方价省，其后是估算费用、Token、调用次数、缓存命中和缓存省下；下面是Token 活动方格（按 12 个月排列，近 13 周有记录），再下面是用量趋势和模型分布" src="docs/images/screenshot-usage-zh.png" width="100%">
 <br><sub>用量统计页签：花了多少、用在哪</sub>
 </td>
 </tr>

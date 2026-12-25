@@ -44,7 +44,7 @@ Requires DSH 0.2.1-rc.1 or later and below 0.5.0, but not 0.5.0 or its prereleas
 <td width="50%" align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-key-en-dark.png">
-  <img alt="The Get started tab of the ModelGo page in the left sidebar, with the key not set; the banner leads with save up to 70% (vs. vendors' official prices), then 100+ models with one key, OpenAI, Anthropic, Gemini & more APIs and 99.5% SLA; the tabs Get started, Usage, Insight, Models and Images; under Connect ModelGo, three steps, the API key field and the Verify and save button" src="images/screenshot-key-en-light.png" width="100%">
+  <img alt="The Get started tab of the ModelGo page in the left sidebar, with the key not set; a line of small gray text under the title says save up to 70% (vs. vendors' official prices), 100+ models with one key, OpenAI, Anthropic, Gemini & more APIs and 99.5% SLA; the tabs Get started, Usage, Insight, Models and Images; under Connect ModelGo, three steps, the API key field and the Verify and save button" src="images/screenshot-key-en-light.png" width="100%">
 </picture>
 <br><sub>② Paste the key here, then Verify and save (shown before a key is pasted)</sub>
 </td>
@@ -97,7 +97,7 @@ export MODELGO_API_KEY=mgk_...
 <br><sub>Models grouped by vendor: choose which appear, and rename them</sub>
 </td>
 <td width="50%" align="center">
-<img alt="The Usage tab of the ModelGo page, last 7 days: the saving against official prices first and largest, then estimated cost, tokens, calls, cache hits and what the cache saved; below, 13 weeks of Token Activity cells, then the usage trend and the split by model" src="images/screenshot-usage-en.png" width="100%">
+<img alt="The Usage tab of the ModelGo page, last 7 days: the saving against official prices first, then estimated cost, tokens, calls, cache hits and what the cache saved; below, the Token Activity cells, laid out over 12 months with records for the last 13 weeks, then the usage trend and the split by model" src="images/screenshot-usage-en.png" width="100%">
 <br><sub>The Usage tab: what you spent, and on what</sub>
 </td>
 </tr>
