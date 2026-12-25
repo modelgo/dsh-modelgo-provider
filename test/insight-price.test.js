@@ -65,7 +65,7 @@ test('a gap in the readings is not bridged, even at the same prices', () => {
   assert.equal(compare(row('claude-opus-5.5', T + 5 * PRICE_GRACE_MS)).mg, 12e8);
 });
 
-test('a price the two sides do not both have gives no figure: a long-context band, an unchecked cache write, service tiers', () => {
+test('a price the two sides do not both have gives no figure: a long-context band, a dearer cache write nobody checked, service tiers', () => {
   const h = history();
   const banded = parsePrice({ model_id: 'claude-opus-5.5', pricing: {} }).price;
   assert.equal(banded, undefined);
@@ -73,7 +73,11 @@ test('a price the two sides do not both have gives no figure: a long-context ban
   const compare = comparer(h.load());
   assert.deepEqual(compare(row('claude-opus-5.5')), { why: 'rule' });
   assert.equal(compare(row('claude-opus-5.5', T, { i: 1000, o: 1000 })).oc, Math.round(0.024 * 1e8));
-  assert.deepEqual(compare(row('claude-opus-5.5', T, { i: 1000, cw: 10 })), { why: 'rule' });
+  // Cache writes at the input price are compared as input; dearer ones are not.
+  assert.equal(compare(row('claude-opus-5.5', T, { i: 1000, o: 1000, cw: 10 })).oc, compare(row('claude-opus-5.5', T, { i: 1010, o: 1000 })).oc);
+  const dear = history();
+  dear.note(table(T, { 'claude-opus-5.5': price([2, 10], [4, 20], { cacheWrite: 2.5 }) }), list);
+  assert.deepEqual(comparer(dear.load())(row('claude-opus-5.5', T, { i: 1000, cw: 10 })), { why: 'rule' });
 });
 
 test('peak hours: the call\'s own time decides ModelGo\'s price, at both ends of a window and on weekends', () => {

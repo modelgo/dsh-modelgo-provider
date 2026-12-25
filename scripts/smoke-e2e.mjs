@@ -37,7 +37,7 @@ import { pack } from './pack.mjs';
 
 const exec = promisify(execFile);
 const [dshBin, ...dshArgs] = (process.env.DSH_BIN ?? 'dsh').split(' ');
-const mock = await startMockGateway({ thinkMs: 60 });
+const mock = await startMockGateway({ thinkMs: 60, usage: { input: 5, cached: 7, written: 40, output: 9, reasoning: 2 } });
 const { origin, seen } = mock;
 
 const root = await mkdtemp(path.join(os.tmpdir(), 'dsh-modelgo-e2e-'));
@@ -97,6 +97,9 @@ try {
   const usageText = await readFile(path.join(env.DSH_HOME, 'plugin-data', 'dsh-modelgo-provider', 'usage-modelgo.jsonl'), 'utf8');
   const usage = usageText.split('\n').filter((line) => line.trim()).map((line) => JSON.parse(line));
   for (const c of cases) assert.ok(usage.some((row) => row.m === c.model && row.i > 0 && row.o > 0), `${c.model}: no usage record`);
+  // Cache writes and thinking tokens on both protocols, which this DSH and its pi-ai do not all pass on (lib/adapter.js).
+  assert.ok(usage.every((row) => row.i === 5 && row.cr === 7 && row.cw === 40 && row.o === 9), `the token counts are not the ones reported: ${usageText}`);
+  assert.ok(usage.every((row) => row.rk === 2), `thinking tokens are missing: ${usageText}`);
   assert.ok(usage.every((row) => typeof row.s === 'string' && row.s), 'a usage record has no session id');
   assert.doesNotMatch(usageText, /pong|ping|mgk_/, 'a usage record holds conversation text or the key');
   // Timing (0.7.0): measured around the real host's stream; a normal end records no failure kind.

@@ -112,7 +112,8 @@ const IMAGE_PROTOCOL = { 'gpt-image-2': ['openai_images', 'openai_images_edits']
  * @param options.hidden - items the catalog lists only to a coding tool that asks for hidden ones
  *   (`coding_tool` and `include_hidden=true`), as the website does; `null` answers that read with 503.
  * @param options.hiddenDelayMs - how much longer than the catalog that read takes.
- * @param options.usage - tokens each chat reports: `{ input, cached, output }` (input excludes cached).
+ * @param options.usage - tokens each chat reports: `{ input, cached, written, output, reasoning }` (input excludes cache reads and
+ *   writes; output includes reasoning). Chat Completions names the writes `cached_creation_tokens`, as the site does.
  * @param options.thinkMs - pause inside the Messages reply's thinking and its text, so their times can be told apart.
  * @param options.keyInfo - () => `[status, body, headers]` for `GET /v1/key`.
  * @param options.gemini - the whole answer to a Gemini image request, instead of one with a picture.
@@ -208,18 +209,19 @@ export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-so
         ]);
       }
       const chunk = (delta, finish = null) => `data: ${JSON.stringify({ id: 'chatcmpl-smoke', object: 'chat.completion.chunk', created: 1, model: 'gpt-5', choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
+      const prompt = usage.input + (usage.cached ?? 0) + (usage.written ?? 0);
       return sse(res, [
         chunk({ role: 'assistant', content: '' }),
         chunk({ content: answered ? 'image-done' : 'pong-chat' }),
         chunk({}, 'stop'),
-        `data: ${JSON.stringify({ id: 'chatcmpl-smoke', object: 'chat.completion.chunk', created: 1, model: 'gpt-5', choices: [], usage: { prompt_tokens: usage.input + usage.cached, completion_tokens: usage.output, total_tokens: usage.input + usage.cached + usage.output, ...(usage.cached ? { prompt_tokens_details: { cached_tokens: usage.cached } } : {}) } })}\n\n`,
+        `data: ${JSON.stringify({ id: 'chatcmpl-smoke', object: 'chat.completion.chunk', created: 1, model: 'gpt-5', choices: [], usage: { prompt_tokens: prompt, completion_tokens: usage.output, total_tokens: prompt + usage.output, ...(usage.cached || usage.written ? { prompt_tokens_details: { cached_tokens: usage.cached ?? 0, ...(usage.written ? { cached_creation_tokens: usage.written } : {}) } } : {}), ...(usage.reasoning ? { completion_tokens_details: { reasoning_tokens: usage.reasoning } } : {}) } })}\n\n`,
         'data: [DONE]\n\n',
       ]);
     }
     if (req.method === 'POST' && route === '/v1/messages') {
       const event = (type, data) => `event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`;
       return sse(res, [
-        event('message_start', { message: { id: 'msg_smoke', type: 'message', role: 'assistant', model: 'claude-sonnet-5', content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: usage.input, ...(usage.cached ? { cache_read_input_tokens: usage.cached } : {}), output_tokens: 1 } } }),
+        event('message_start', { message: { id: 'msg_smoke', type: 'message', role: 'assistant', model: 'claude-sonnet-5', content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: usage.input, ...(usage.cached ? { cache_read_input_tokens: usage.cached } : {}), ...(usage.written ? { cache_creation_input_tokens: usage.written } : {}), output_tokens: 1 } } }),
         // A short thinking block first, as reasoning models answer: the usage record splits thinking from text.
         event('content_block_start', { index: 0, content_block: { type: 'thinking', thinking: '', signature: '' } }),
         event('content_block_delta', { index: 0, delta: { type: 'thinking_delta', thinking: 'The user wants ' } }),
@@ -232,7 +234,7 @@ export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-so
         thinkMs,
         event('content_block_delta', { index: 1, delta: { type: 'text_delta', text: 'messages' } }),
         event('content_block_stop', { index: 1 }),
-        event('message_delta', { delta: { stop_reason: 'end_turn', stop_sequence: null }, usage: { output_tokens: usage.output } }),
+        event('message_delta', { delta: { stop_reason: 'end_turn', stop_sequence: null }, usage: { output_tokens: usage.output, ...(usage.reasoning ? { output_tokens_details: { thinking_tokens: usage.reasoning } } : {}) } }),
         event('message_stop', {}),
       ]);
     }

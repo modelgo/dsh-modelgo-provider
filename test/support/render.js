@@ -198,11 +198,12 @@ export const measurePages = (chrome, options) => run(chrome, measureArea, option
  * A page in a Chrome that is really pointed at, typed in and touched: `use({ evaluate, move, click, tap, tab, rested })`.
  * It has the styles and the markup, not the page's scripts. Focus is as in a window in front, so `:focus-visible` is Chrome's own.
  */
-async function withPage(chrome, { css, html, width }, use) {
+async function withPage(chrome, { css, html, width, body }, use) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'modelgo-page-'));
   const file = path.join(dir, 'page.html');
   // As the styles are written: this Chrome has a mouse, so nothing is swapped but what a machine may say about it.
-  fs.writeFileSync(file, `${documentOf(css, { page: html }, 'rest')}<style>[data-case]{width:${width}px;padding-top:200px}</style>`);
+  // `body`: the whole of the page, for what is not inside the settings panel.
+  fs.writeFileSync(file, body === undefined ? `${documentOf(css, { page: html }, 'rest')}<style>[data-case]{width:${width}px;padding-top:200px}</style>` : `${documentOf(css, {}, 'rest')}${body}`);
   const { child, close } = startChrome(chrome, ['--remote-debugging-pipe', 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
   const waiting = new Map();
   const gone = new Promise((done) => { child.once('close', done); child.once('error', done); });
@@ -285,6 +286,40 @@ export const measureTips = (chrome, { selector, ...page }) => withPage(chrome, p
     await tap(x, y);
     seen.tap = await soon(sees);
     out.push(seen);
+  }
+  return out;
+});
+
+/** client.js's own code for where a note goes, to run in a page that has only its markup. */
+const placing = () => {
+  const source = fs.readFileSync(new URL('../../client.js', import.meta.url), 'utf8').match(/^ {4}const seenAround = [\s\S]*?^ {4}function placeTip\([\s\S]*?^ {4}\}$/m)?.[0];
+  if (!source) throw new Error('client.js has no seenAround and placeTip any more; test/support/render.js relies on them');
+  return source;
+};
+
+/**
+ * The note at `selector` when pointed at, in a box that scrolls under a header, as DSH shows the session tab:
+ * [{ case, width, head, height, shows, above, below, left, right }], the last four the room left between the note and
+ * what cuts it off (less than 0: that much is missing). `frames`: `[header height, box height]`.
+ */
+export const measureNotes = (chrome, { css, cases, widths, frames, selector }) => withPage(chrome, {
+  css, width: Math.max(...widths),
+  body: Object.entries(cases).map(([name, html]) => `<div data-frame="${esc(name)}" style="position:absolute;left:0;display:none">${html}</div>`).join(''),
+}, async ({ evaluate, move, rested }) => {
+  await evaluate(`(() => { ${placing()}; for (const el of document.querySelectorAll('.mgo-saving-info')) el.addEventListener('mouseenter', placeTip); })()`);
+  const out = [];
+  for (const name of Object.keys(cases)) for (const width of widths) for (const [head, height] of frames) {
+    await rested();
+    const el = `document.querySelector('[data-frame=${JSON.stringify(name)}] ${selector}')`;
+    const [x, y] = await evaluate(`(() => {
+      for (const frame of document.querySelectorAll('[data-frame]')) frame.style.display = 'none';
+      Object.assign(${el}.closest('[data-frame]').style, { display: 'block', top: '${head}px', width: '${width}px', height: '${height}px' });
+      const box = ${el}.getBoundingClientRect(); return [box.left + box.width / 2, box.top + box.height / 2]; })()`);
+    await move(x, y);
+    out.push({ case: name, width, head, height, shows: await evaluate(noteShows(el)), ...await evaluate(`(() => {
+      const note = ${el}.querySelector('.mgo-hover-tip').getBoundingClientRect();
+      const frame = ${el}.closest('[data-frame]').firstElementChild.getBoundingClientRect();
+      return { above: note.top - frame.top, below: frame.bottom - note.bottom, left: note.left - frame.left, right: frame.right - note.right }; })()`) });
   }
   return out;
 });

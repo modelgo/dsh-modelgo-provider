@@ -4,6 +4,10 @@
 
 🆕 New · ⚡ Changed · 🐞 Fixed · 👉 For you to do after updating
 
+## Unreleased
+
+- 🐞 OpenAI protocol: cache writes are priced at their own rate, not input's, so amazon.ergo-1.0 etc. no longer read too low; reasoning tokens are recorded. Calls with cache writes dearer than input stay out of **Saved vs. official**. Earlier records stay as is.
+
 ## 0.14.0
 
 `2026-12-25`

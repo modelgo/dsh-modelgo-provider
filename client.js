@@ -625,7 +625,7 @@ window.__ModuleLoader__.load({
       sessionFirst: '平均首字',
       sessionTotal: '平均耗时',
       sessionCompare: '官方价对比',
-      sessionSaveScope: (n, left) => `按本会话全部留存记录统计，${n} 次调用可对比${left ? `，${left} 次缺少可比价格，未纳入对比` : ''}。`,
+      sessionSaveScope: (n, left) => `按本会话全部留存记录统计，${n} 次调用可对比${left ? `，${left} 次缺少可比价格，未纳入对比（包括缓存写比输入贵、又没有官方缓存写价的调用）` : ''}。`,
       usageSessionsScope: '按所选时段统计',
       sessionTurnNoCompare: '暂无对照',
       sessionTurnsLoaded: '仅统计已加载的轮次。',
@@ -1290,7 +1290,7 @@ window.__ModuleLoader__.load({
       sessionFirst: 'Avg. first output',
       sessionTotal: 'Avg. total',
       sessionCompare: 'Official pricing',
-      sessionSaveScope: (n, left) => `Across all of this session's kept records, ${n} comparable${left ? ` and ${left} excluded for lack of comparable pricing` : ''}.`,
+      sessionSaveScope: (n, left) => `Across all of this session's kept records, ${n} comparable${left ? ` and ${left} excluded for lack of comparable pricing (including calls whose cache writes cost more than input and have no official price)` : ''}.`,
       usageSessionsScope: 'Amounts for the chosen period',
       sessionTurnNoCompare: 'No comparison yet',
       sessionTurnsLoaded: 'Only the turns loaded in the conversation are listed.',
@@ -1487,7 +1487,7 @@ window.__ModuleLoader__.load({
       usageVsOfficialNone: '这些调用没有 ModelGo 价格，无法和官方价对比',
       // A call is left out for want of a checked price, but also for a higher band, an unchecked cache price or no saved estimate: said as such.
       usageVsOfficialSub: (was, now, calls) => calls ? `官方价 ${was} · ModelGo ${now} · ${calls} 次调用` : '暂无可比调用',
-      usageVsOfficialInfo: (calls, left) => `已对比 ${calls} / ${calls + left} 次调用。` + (left ? `${left} 次缺少可比价格，未计入。自 0.10.0 版起记录调用时的对照价。` : '按相同用量下的厂商官方价与 ModelGo 估算费用计算差额。'),
+      usageVsOfficialInfo: (calls, left) => `已对比 ${calls} / ${calls + left} 次调用。` + (left ? `${left} 次缺少可比价格，未计入（包括缓存写比输入贵、又没有官方缓存写价的调用）。自 0.10.0 版起记录调用时的对照价。` : '按相同用量下的厂商官方价与 ModelGo 估算费用计算差额。'),
     });
     Object.assign(EN, {
       modelDiscount: (d, promo, short) => short ? `−${d.off}%` : `${d.off}% off`,
@@ -1527,7 +1527,7 @@ window.__ModuleLoader__.load({
       usageVsOfficialMore: 'More than official',
       usageVsOfficialNone: 'These calls have no ModelGo price to compare with the official one',
       usageVsOfficialSub: (was, now, calls) => calls ? `Official ${was} · ModelGo ${now} · ${calls} ${calls === 1 ? 'call' : 'calls'}` : 'No comparable calls',
-      usageVsOfficialInfo: (calls, left) => `Compared ${calls} of ${calls + left} calls. ` + (left ? `Excluded ${left} without comparable prices. Version 0.10.0 introduced per-call price records for comparisons.` : 'Compares the official price with the estimated ModelGo cost for the same usage.'),
+      usageVsOfficialInfo: (calls, left) => `Compared ${calls} of ${calls + left} calls. ` + (left ? `Excluded ${left} without comparable prices (including calls whose cache writes cost more than input and have no official price). Version 0.10.0 introduced per-call price records for comparisons.` : 'Compares the official price with the estimated ModelGo cost for the same usage.'),
     });
 
     // Strings for the website's offers in the banner, the saving in usage, and a price that may be low.
@@ -3694,6 +3694,16 @@ window.__ModuleLoader__.load({
       ...(price.peaks ?? []).map((r) => `${t.costPeak} ${ruleLabel(t, r)}${t.costPeakZone(zoneName(t, r.timeZone), r.days)}${t.colon}${t.priceCell(unit(r.input, price.currency), unit(r.output, price.currency))}`),
     ];
 
+    /** From where to where a note at `anchor` can be seen: the window, less what every scrolling or clipping box around it cuts off. */
+    const seenAround = (anchor) => {
+      let [top, bottom] = [0, window.innerHeight];
+      for (let up = anchor.parentElement; up; up = up.parentElement) {
+        if (getComputedStyle(up).overflowY === 'visible') continue;
+        const box = up.getBoundingClientRect();
+        [top, bottom] = [Math.max(top, box.top), Math.min(bottom, box.bottom)];
+      }
+      return { top, bottom };
+    };
     // Keep the floating note inside the plugin panel, including when the sidebar is open.
     function placeTip({ currentTarget: anchor }) {
       anchor.removeAttribute('data-dismissed');
@@ -3704,7 +3714,10 @@ window.__ModuleLoader__.load({
       const center = rect.left + rect.width / 2;
       const shift = Math.max(panel.left + half - center, Math.min(0, panel.right - half - center));
       tip.style.setProperty('--tip-shift', `${shift}px`);
-      anchor.toggleAttribute('data-below', rect.top < tip.offsetHeight + 16 && rect.top < window.innerHeight / 2);
+      // Above, unless it would be cut off there and there is more room below. The session tab scrolls under DSH's own header, so its top is not the window's.
+      const seen = seenAround(anchor);
+      const above = rect.top - seen.top;
+      anchor.toggleAttribute('data-below', above < tip.offsetHeight + 16 && above < seen.bottom - rect.bottom);
     }
     const tipEvents = {
       onMouseEnter: placeTip, onFocus: placeTip,
