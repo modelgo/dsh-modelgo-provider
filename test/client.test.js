@@ -1868,7 +1868,11 @@ const movingClock = (start) => {
   const pending = new Map();
   return {
     now: () => now,
-    timers: { setTimeout: (run, ms) => { id += 1; pending.set(id, { run, at: now + ms }); return id; }, clearTimeout: (key) => pending.delete(key) },
+    timers: { setTimeout: (run, ms) => { id += 1; pending.set(id, { run, ms, at: now + ms }); return id; }, clearTimeout: (key) => pending.delete(key) },
+    /** The computer sleeps until then: time passes and nothing runs. */
+    sleep(to) { now = to; },
+    /** The waits, in ms, of what is scheduled and not yet run. */
+    waits: () => [...pending.values()].map((timer) => timer.ms),
     async until(to, dock) {
       for (;;) {
         const [key, next] = [...pending].filter(([, timer]) => timer.at <= to).sort((a, b) => a[1].at - b[1].at)[0] ?? [];
@@ -1974,6 +1978,8 @@ test('the peak hint, session by session: closing hides it here, "not again" ever
 const { loadOfficial, officialCost, officialFor, discountFor } = await import('../lib/official.js');
 const OFFICIAL_LIST = loadOfficial(new URL('./fixtures/official-prices.sample.json', import.meta.url));
 const CALM = Date.parse('2026-12-21T13:00:00+08:00');
+/** A Monday, inside peak-demo's morning window. */
+const BUSY = Date.parse('2026-12-21T10:00:00+08:00');
 const WITH_OFFICIAL = {
   ...TABLE,
   official: {
@@ -1988,10 +1994,12 @@ const WITH_OFFICIAL = {
 };
 
 test('a model row without a discount keeps the usual price in its peak window, marked as peak', async () => {
-  const { page } = await openModels({ lang: 'zh', answer: pricedHost({ ...WITH_OFFICIAL, peakNow: { 'claude-sonnet-5': { input: 6, output: 30 } } }) });
-  const row = textOf(rowOf(page, 'claude-sonnet-5'));
-  assert.match(row, /高峰 \$3 \/ \$15/, 'the usual price, as in every other row');
-  assert.doesNotMatch(row, /\$6/);
+  const sonnet = WITH_OFFICIAL.prices['claude-sonnet-5'];
+  // A window with prices of its own, not a multiplier.
+  const { rate: _rate, ...window } = TABLE.prices['peak-demo'].peaks[0];
+  const { page } = await openModels({ lang: 'zh', clock: () => BUSY, answer: pricedHost({ ...WITH_OFFICIAL, prices: { ...WITH_OFFICIAL.prices, 'claude-sonnet-5': { ...sonnet, peaks: [{ ...window, input: 6, output: 30 }] } } }) });
+  const cell = textOf(within(rowOf(page, 'claude-sonnet-5'), (n) => n.props.className === 'mgo-now')[0]);
+  assert.equal(cell, '高峰 $3 / $15', 'the usual price, as in every other row');
   assert.equal(within(rowOf(page, 'claude-sonnet-5'), (n) => /mgo-was|mgo-disc /.test(n.props.className ?? '')).length, 0, 'still no struck-out price or badge');
   assert.doesNotMatch(textOf(rowOf(page, 'gpt-5')), /高峰/, 'other rows unchanged');
 });
@@ -2001,19 +2009,18 @@ const discountTip = (row) => within(row, (n) => n.props.role === 'tooltip' && n.
 const tipLines = (row) => discountTip(row).children.filter(Boolean).map(textOf);
 
 const NO_PEAK_DEMO_OFFICIAL = { ...WITH_OFFICIAL, official: { ...WITH_OFFICIAL.official, models: Object.fromEntries(Object.entries(WITH_OFFICIAL.official.models).filter(([id]) => id !== 'peak-demo')) } };
-const PEAK_DEMO_NOW = { 'peak-demo': { input: 1, output: 4, cacheRead: 0.02, rate: 2 } };
 const PEAK_RULE_ZH = '工作日 09:00–12:00、14:00–18:00 高峰 ×2（北京时间）';
 const PEAK_RULE_EN = 'Peak hours weekdays 09:00–12:00, 14:00–18:00: ×2 (Beijing time, UTC+8)';
 
 test('a discounted model in its peak window keeps the usual price, the comparison price and the badge, and says what it costs now', async () => {
-  const { page } = await openModels({ lang: 'zh', answer: pricedHost({ ...WITH_OFFICIAL, peakNow: PEAK_DEMO_NOW }) });
+  const { page } = await openModels({ lang: 'zh', clock: () => BUSY, answer: pricedHost(WITH_OFFICIAL) });
   const row = rowOf(page, 'peak-demo');
   assert.ok(discountTip(row), 'the official price stays in the tooltip');
   assert.ok(within(row, (n) => /mgo-disc /.test(n.props.className ?? '')).length, 'the badge stays');
   assert.match(textOf(within(row, (n) => n.props.className === 'mgo-now')[0]), /^高峰 ×2 \$0\.5 \/ \$2$/, 'the usual price stays the main price, marked as peak now');
   assert.equal(textOf(within(row, (n) => n.props.className === 'mgo-peak-now')[0]), '现在是高峰时段：$1 / $4');
   assert.equal(textOf(within(row, (n) => n.props.className === 'mgo-item-sub')[0]), `${PEAK_RULE_ZH} 现在是高峰时段：$1 / $4`);
-  const en = await openModels({ lang: 'en', answer: pricedHost({ ...WITH_OFFICIAL, peakNow: PEAK_DEMO_NOW }) });
+  const en = await openModels({ lang: 'en', clock: () => BUSY, answer: pricedHost(WITH_OFFICIAL) });
   assert.equal(textOf(within(rowOf(en.page, 'peak-demo'), (n) => n.props.className === 'mgo-peak-now')[0]), 'Peak hours now: $1 / $4');
   assert.equal(textOf(within(rowOf(en.page, 'peak-demo'), (n) => n.props.className === 'mgo-item-sub')[0]), `${PEAK_RULE_EN} Peak hours now: $1 / $4`);
   assert.match(textOf(within(rowOf(en.page, 'peak-demo'), (n) => n.props.className === 'mgo-now')[0]), /^peak ×2 /);
@@ -2021,7 +2028,7 @@ test('a discounted model in its peak window keeps the usual price, the compariso
 
 test('a discounted model outside its peak window shows the discount and its peak hours in a small line', async () => {
   for (const [lang, rule] of [['zh', PEAK_RULE_ZH], ['en', PEAK_RULE_EN]]) {
-    const { page } = await openModels({ lang, answer: pricedHost(WITH_OFFICIAL) });
+    const { page } = await openModels({ lang, clock: () => CALM, answer: pricedHost(WITH_OFFICIAL) });
     const row = rowOf(page, 'peak-demo');
     assert.ok(within(row, (n) => /mgo-disc /.test(n.props.className ?? '')).length);
     assert.ok(discountTip(row));
@@ -2033,13 +2040,13 @@ test('a discounted model outside its peak window shows the discount and its peak
 
 test('a model with peak hours and no discount: the usual price in its window and outside, with the peak price said apart in it', async () => {
   for (const [lang, rule, mark, now] of [['zh', PEAK_RULE_ZH, '高峰 ×2', '现在是高峰时段：$1 / $4'], ['en', PEAK_RULE_EN, 'peak ×2', 'Peak hours now: $1 / $4']]) {
-    const inPeak = await openModels({ lang, answer: pricedHost({ ...NO_PEAK_DEMO_OFFICIAL, peakNow: PEAK_DEMO_NOW }) });
+    const inPeak = await openModels({ lang, clock: () => BUSY, answer: pricedHost(NO_PEAK_DEMO_OFFICIAL) });
     const row = rowOf(inPeak.page, 'peak-demo');
     assert.equal(textOf(within(row, (n) => n.props.className === 'mgo-now')[0]), `${mark} $0.5 / $2`);
     assert.match(within(row, (n) => n.props.className === 'mgo-pcell')[0].props.title, /\$0\.5\D.*\$2\D/, 'the hint gives the price the cell shows');
     assert.equal(within(row, (n) => /mgo-disc |mgo-was/.test(n.props.className ?? '')).length, 0);
     assert.equal(textOf(within(row, (n) => n.props.className === 'mgo-item-sub')[0]), `${rule} ${now}`);
-    const calm = await openModels({ lang, answer: pricedHost(NO_PEAK_DEMO_OFFICIAL) });
+    const calm = await openModels({ lang, clock: () => CALM, answer: pricedHost(NO_PEAK_DEMO_OFFICIAL) });
     const quiet = rowOf(calm.page, 'peak-demo');
     assert.match(textOf(within(quiet, (n) => n.props.className === 'mgo-now')[0]), /^\$0\.5 \/ \$2$/);
     assert.equal(textOf(within(quiet, (n) => n.props.className === 'mgo-item-sub')[0]), rule);
@@ -2051,20 +2058,225 @@ test('in peak hours every row shows the same kind of price: the usual one, disco
   const hiddenId = 'deepseek-v4.1-flash';
   const window = (start, end) => ({ ...TABLE.prices['peak-demo'].peaks[0], start, end, rate: 2, input: 0.1344, output: 0.5374 });
   const prices = { ...WITH_OFFICIAL.prices, [hiddenId]: { currency: 'USD', input: 0.0672, output: 0.2687, cacheRead: 0.0013, cacheWrite: 0.0672, peaks: [window(540, 720), window(840, 1080)] } };
-  const peakNow = { ...PEAK_DEMO_NOW, [hiddenId]: { input: 0.1344, output: 0.5374, cacheRead: 0.0026, rate: 2 } };
-  const pricing = { ...WITH_OFFICIAL, prices, peakNow, hidden: { ids: [hiddenId], at: Date.now(), expiresAt: Date.now() + 3600_000 } };
+  const pricing = { ...WITH_OFFICIAL, prices, hidden: { ids: [hiddenId], at: BUSY, expiresAt: BUSY + 24 * 3600_000 } };
   const models = { models: Object.keys(prices).map((id) => model(id, { price: prices[id], ...(id === hiddenId ? { unlisted: true } : {}) })), showNew: true, untouched: true, pinned: 0, writable: true };
   for (const [lang, chip, line] of [['zh', '高峰 ×2', '现在是高峰时段：'], ['en', 'peak ×2', 'Peak hours now: ']]) {
-    const { page } = await openModels({ lang, answer: host({ pricing, models }) });
+    const { page } = await openModels({ lang, clock: () => BUSY, answer: host({ pricing, models }) });
     for (const [id, usual, now] of [['peak-demo', '$0.5 / $2', '$1 / $4'], [hiddenId, '$0.0672 / $0.2687', '$0.1344 / $0.5374']]) {
       const row = rowOf(page, id);
       assert.equal(textOf(within(row, (n) => n.props.className === 'mgo-now')[0]), `${chip} ${usual}`, `${lang} ${id}`);
       assert.equal(textOf(within(row, (n) => n.props.className === 'mgo-peak-now')[0]), `${line}${now}`, `${lang} ${id}`);
     }
     // Outside the window nothing but the chip and the line about now changes.
-    const calm = await openModels({ lang, answer: host({ pricing: { ...pricing, peakNow: {} }, models }) });
+    const calm = await openModels({ lang, clock: () => CALM, answer: host({ pricing, models }) });
     assert.equal(textOf(within(rowOf(calm.page, hiddenId), (n) => n.props.className === 'mgo-now')[0]), '$0.0672 / $0.2687');
   }
+});
+
+/** "2026-12-25 17:59" in Beijing, as epoch ms. */
+const beijing = (text) => Date.parse(`${text.replace(' ', 'T')}:00+08:00`);
+/** Everything on the page that says it is peak now. */
+const saysPeak = (view) => view.find((n) => /mgo-peak-now|mgo-peak-chip/.test(n.props.className ?? '')).map(textOf);
+/** From just before an edge of peak-demo's hours to a minute after it, with the page left open: [before, after, whether it is peak after]. */
+const EDGES = [
+  ['2026-12-25 17:59', '2026-12-25 18:01', false], // Friday evening, as in #57
+  ['2026-12-25 08:59', '2026-12-25 09:01', true],
+  ['2026-12-25 11:59', '2026-12-25 12:01', false],
+  ['2026-12-25 13:59', '2026-12-25 14:01', true],
+  ['2026-12-28 08:59', '2026-12-28 09:01', true], // Monday morning
+];
+/** Runs with the computer in each of these time zones. */
+const inZones = async (run) => {
+  const own = process.env.TZ;
+  try {
+    for (const zone of ['Asia/Shanghai', 'America/New_York', 'Pacific/Auckland']) { process.env.TZ = zone; await run(zone); }
+  } finally { if (own === undefined) delete process.env.TZ; else process.env.TZ = own; }
+};
+
+test('a models page left open follows the peak hours within a minute, in rows and recommendations, whatever the time zone of the computer (#57)', () => inZones(async (zone) => {
+  const byUse = { checked: '2026-12-23', scenes: [{ id: 'code', models: [{ id: 'peak-demo', position: 'best', figures: { score: 70, cost: 1.2, topScore: 70, topCost: 3 }, facts: [{ peak: 2 }] }] }] };
+  for (const [before, after, peak] of EDGES) {
+    const at = movingClock(beijing(before));
+    const { page, calls } = await openModels({ lang: 'zh', clock: at.now, timers: at.timers, answer: pricedHost({ ...WITH_OFFICIAL, byUse }) });
+    const said = ['高峰 ×2', '高峰 ×2', '现在是高峰时段：$1 / $4']; // the card, the row, and the line under it
+    const badges = () => page.find((n) => /mgo-disc /.test(n.props.className ?? '')).map(textOf);
+    const discounts = badges();
+    const reads = calls.filter((c) => c.method === 'modelgo.pricing').length;
+    assert.deepEqual(saysPeak(page), peak ? [] : said, `${zone} ${before}`);
+    await at.until(beijing(after), page);
+    assert.deepEqual(saysPeak(page), peak ? said : [], `${zone} ${after}`);
+    assert.deepEqual(badges(), discounts, 'the discount is the same in and out of peak hours');
+    assert.equal(calls.filter((c) => c.method === 'modelgo.pricing').length, reads, 'without reading the prices again');
+  }
+}));
+
+test('on a models page left open, the badge and the price of now on a card and in a row change within 20 seconds of an edge, both ways', async () => {
+  const byUse = { checked: '2026-12-23', scenes: [{ id: 'code', models: [{ id: 'peak-demo', position: 'best', figures: { score: 70, cost: 1.2, topScore: 70, topCost: 3 }, facts: [] }] }] };
+  for (const [lang, now] of [['zh', '现在是高峰时段：$1 / $4'], ['en', 'Peak hours now: $1 / $4']]) {
+    const at = movingClock(beijing('2026-12-25 08:59'));
+    const { page, calls } = await openModels({ lang, clock: at.now, timers: at.timers, answer: pricedHost({ ...WITH_OFFICIAL, byUse }) });
+    // Drawn only when the page asks for it: settle() would draw it whether or not the edge was noticed.
+    const drawn = { settle: page.react };
+    const part = (test_) => { const found = []; const walk = (n) => { if (Array.isArray(n)) n.forEach(walk); else if (n && typeof n === 'object') { if (/mgo-peak-(chip|now)/.test(n.props.className ?? '')) found.push(n); walk(n.children); } }; walk(page.find(test_)); return found; };
+    const card = () => part((n) => n.props.className === 'mgo-use-item');
+    const row = () => part((n) => /(^| )mgo-item( |$)/.test(n.props.className ?? '') && textOf(n).includes('peak-demo'));
+    const usual = () => page.find((n) => n.props.className === 'mgo-now').map((n) => textOf(n.children.filter((one) => !/mgo-peak-chip/.test(one?.props?.className ?? ''))));
+    const prices = usual();
+    const reads = calls.filter((c) => c.method === 'modelgo.pricing').length;
+    const says = (peak, when) => {
+      assert.deepEqual([card().length, row().length], peak ? [1, 2] : [0, 0], `${lang} ${when}`);
+      // The card's badge and the row's each say the price of now when pointed at; the row says it under its line too.
+      if (peak) { for (const chip of [card()[0], row()[0]]) { assert.match(textOf(chip), /×2$/); assert.match(chip.props.title, /\$1\b.*\$4\b/); } assert.equal(textOf(row()[1]), now); }
+      assert.deepEqual(usual(), prices, 'the column keeps the usual price');
+    };
+    says(false, 'before');
+    for (const [edge, peak] of [['2026-12-25 09:00', true], ['2026-12-25 12:00', false], ['2026-12-25 14:00', true], ['2026-12-25 18:00', false]]) {
+      at.sleep(beijing(edge) - 30_000); // Not every look of the hours in between.
+      await at.until(beijing(edge) - 1000, drawn);
+      says(!peak, `just before ${edge}`);
+      await at.until(beijing(edge) + 20_000, drawn);
+      says(peak, `20 seconds after ${edge}`);
+    }
+    assert.equal(calls.filter((c) => c.method === 'modelgo.pricing').length, reads, 'without reading the prices again');
+  }
+});
+
+test('a models page left open over the weekend: nothing on Saturday, peak again on Monday, at once when the computer wakes to it', async () => {
+  const at = movingClock(beijing('2026-12-25 17:59'));
+  const { page, visible } = await openModels({ lang: 'zh', clock: at.now, timers: at.timers, answer: pricedHost(WITH_OFFICIAL) });
+  assert.equal(saysPeak(page).length, 2);
+  await at.until(beijing('2026-12-25 18:01'), page);
+  for (const [time, count] of [['2026-12-26 10:00', 0], ['2026-12-27 15:00', 0], ['2026-12-28 08:59', 0], ['2026-12-28 09:00', 2]]) {
+    at.sleep(beijing(time));
+    visible();
+    await page.settle();
+    assert.equal(saysPeak(page).length, count, time);
+  }
+});
+
+test('the models page itself asks to be drawn again at an edge and when it comes back into view, and stops looking once closed', async () => {
+  const PEAK_LOOK_MS = 20_000;
+  const from = beijing('2026-12-25 17:59') + 50_000;
+  const opened = async () => {
+    const at = movingClock(from);
+    return { at, ...await openModels({ lang: 'zh', clock: at.now, timers: at.timers, answer: pricedHost(WITH_OFFICIAL) }) };
+  };
+  // Drawn only when the page asks for it, and before anything else on it is due.
+  const left = await opened();
+  assert.equal(saysPeak(left.page).length, 2);
+  await left.at.until(from + 25_000, { settle: left.page.react });
+  assert.deepEqual(saysPeak(left.page), []);
+
+  const woken = await opened();
+  woken.at.sleep(from + 15_000);
+  await woken.page.react();
+  assert.equal(saysPeak(woken.page).length, 2, 'no timer ran: still as it was drawn');
+  woken.visible();
+  await woken.page.react();
+  assert.deepEqual(saysPeak(woken.page), [], 'at once, with no timer run');
+
+  const looks = () => woken.at.waits().filter((ms) => ms === PEAK_LOOK_MS).length;
+  assert.equal(looks(), 1, 'one look scheduled, however often it was drawn');
+  woken.page.unmount();
+  assert.equal(looks(), 0);
+  assert.equal(woken.pageListeners().visibilitychange, undefined);
+});
+
+test('the prices shown without a key follow the peak hours too', async () => {
+  const at = movingClock(beijing('2026-12-25 17:59'));
+  const missing = { ok: false, error: { code: 'modelgo/MISSING_CREDENTIAL', message: 'no key' } };
+  const plain = host({ pricing: { ...WITH_OFFICIAL, keyed: false } });
+  const { page } = await open({ lang: 'zh', clock: at.now, timers: at.timers, answer: async (name, payload) => (name === 'models' ? missing : plain(name, payload)) });
+  assert.deepEqual(saysPeak(page), ['高峰 ×2', '现在是高峰时段：$1 / $4']);
+  await at.until(beijing('2026-12-25 18:01'), page);
+  assert.deepEqual(saysPeak(page), []);
+});
+
+test('the hint above the message box follows the peak hours within a minute, both ways, and asks no more often than before in between', () => inZones(async (zone) => {
+  const { peakHint, windowsAt } = await import('../lib/peak.js');
+  const prices = TABLE.prices;
+  const from = (now) => ({ enabled: true, ...peakHint({ prices, model: 'peak-demo', now }), windows: windowsAt([prices['peak-demo']], now) });
+  for (const [before, after, peak] of EDGES) {
+    const at = movingClock(beijing(before));
+    const live = await liveDock({ selection: { lastUsed: on('peak-demo'), next: on('peak-demo') }, hints: () => ({ 'peak-demo': from(at.now()) }), timers: at.timers, clock: at.now });
+    assert.equal(/高峰 ×2/.test(live.dock.text()), !peak, `${zone} ${before}`);
+    await at.until(beijing(after), live.dock);
+    assert.equal(/高峰 ×2/.test(live.dock.text()), peak, `${zone} ${after}`);
+    const asked = live.calls().length;
+    await at.until(beijing(after) + 8 * 60_000, live.dock);
+    assert.equal(live.calls().length, asked, 'nothing to ask between two edges');
+  }
+  // DSH's clock a minute behind this page's: asked again until it agrees.
+  const at = movingClock(beijing('2026-12-25 08:59'));
+  const late = await liveDock({ selection: { lastUsed: on('peak-demo'), next: on('peak-demo') }, hints: () => ({ 'peak-demo': from(at.now() - 60_000) }), timers: at.timers, clock: at.now });
+  await at.until(beijing('2026-12-25 09:02'), late.dock);
+  assert.match(late.dock.text(), /高峰 ×2/);
+}));
+
+/** The dock of peak-demo with a page clock, asked of a DSH whose answer is `reply(hint, nth)`, its clock `behind` by so many ms. */
+const askedDock = async (start, { behind = 0, reply = (hint) => hint } = {}) => {
+  const { peakHint, windowsAt } = await import('../lib/peak.js');
+  const at = movingClock(beijing(start));
+  let nth = 0;
+  const client = loadClient({
+    lang: 'zh', clock: at.now, timers: at.timers,
+    answer: async (name, payload) => {
+      if (name !== 'peakHint') return host({ pricing: TABLE })(name, payload);
+      const now = at.now() - behind;
+      return reply({ ok: true, value: { enabled: true, ...peakHint({ prices: TABLE.prices, model: 'peak-demo', now }), windows: windowsAt([TABLE.prices['peak-demo']], now) } }, nth += 1);
+    },
+  });
+  await ticks();
+  const dock = client.mount(DOCK, using('peak-demo'));
+  await dock.settle();
+  return { ...client, at, dock, asked: () => nth };
+};
+
+test('the clock is looked at as soon as the page comes back into view, with no timer run', async () => {
+  // The hint has nothing else that listens for this; the models page shares the same look (usePeakEdges).
+  const { at, dock, asked, visible, hidden } = await askedDock('2026-12-25 13:59');
+  hidden();
+  at.sleep(beijing('2026-12-25 14:30'));
+  await dock.settle();
+  assert.equal(asked(), 1);
+  visible();
+  await dock.settle();
+  assert.equal(asked(), 2);
+  assert.match(dock.text(), /高峰 ×2/);
+});
+
+test('the question asked at the edge fails, or is answered without windows: asked again at the next look, not 10 minutes later', async () => {
+  const bad = { failed: { ok: false, error: { code: 'modelgo/FAILED', message: 'no' } }, 'no windows': { ok: true, value: { enabled: true, peak: false } } };
+  for (const [what, answer] of Object.entries(bad)) {
+    const { at, dock, asked } = await askedDock('2026-12-25 13:59', { reply: (hint, nth) => (nth === 2 ? answer : hint) });
+    await at.until(beijing('2026-12-25 14:00') + 5_000, dock);
+    assert.equal(asked(), 2, `${what}: asked at the edge`);
+    assert.equal(dock.text(), '', what);
+    await at.until(beijing('2026-12-25 14:00') + 25_000, dock);
+    assert.match(dock.text(), /高峰 ×2/, what);
+  }
+});
+
+test('a DSH whose clock is an hour behind is not asked every 20 seconds: a few times, then every 10 minutes until the two agree', async () => {
+  const HOUR = 3600_000;
+  const opens = await askedDock('2026-12-25 08:59', { behind: HOUR });
+  await opens.at.until(beijing('2026-12-25 09:05'), opens.dock);
+  const first = opens.asked();
+  assert.ok(first >= 4 && first <= 7, `asked ${first} times in the first minutes`);
+  await opens.at.until(beijing('2026-12-25 09:55'), opens.dock);
+  assert.ok(opens.asked() - first <= 5, `asked ${opens.asked() - first} more times in 50 minutes`);
+  assert.equal(opens.dock.text(), '', 'DSH decides');
+  await opens.at.until(beijing('2026-12-25 10:11'), opens.dock);
+  assert.match(opens.dock.text(), /高峰 ×2/);
+  // The two agree again: the next edge is followed closely, and its disagreement slows down too.
+  const before = opens.asked();
+  await opens.at.until(beijing('2026-12-25 12:01'), opens.dock);
+  const closes = opens.asked();
+  assert.ok(closes > before);
+  await opens.at.until(beijing('2026-12-25 12:55'), opens.dock);
+  assert.ok(opens.asked() - closes <= 13, `asked ${opens.asked() - closes} times in 54 minutes`);
+  await opens.at.until(beijing('2026-12-25 13:11'), opens.dock);
+  assert.equal(opens.dock.text(), '');
 });
 
 test('the line under a model row starts below its price: no negative margin draws the peak notice over a two-line price (#40)', () => {
@@ -2533,9 +2745,10 @@ test('without a key, or with no models to list, the Models tab still shows the c
 test('the peak chip names the rate of the window in force now, and its tooltip gives the peak cache-read price', async () => {
   // Two windows at different rates; the second is the one in force.
   const peaks = [{ ...TABLE.prices['peak-demo'].peaks[0], rate: 2 }, { ...TABLE.prices['peak-demo'].peaks[1], rate: 3 }];
-  const pricing = { ...WITH_OFFICIAL, prices: { ...WITH_OFFICIAL.prices, 'peak-demo': { ...TABLE.prices['peak-demo'], peaks } }, peakNow: { 'peak-demo': { input: 1.5, output: 6, cacheRead: 0.03, rate: 3 } } };
+  const pricing = { ...WITH_OFFICIAL, prices: { ...WITH_OFFICIAL.prices, 'peak-demo': { ...TABLE.prices['peak-demo'], peaks } } };
+  const second = Date.parse('2026-12-21T15:00:00+08:00');
   for (const [lang, chip, tip] of [['zh', '高峰 ×3', /缓存读 \$0\.03/], ['en', 'peak ×3', /cache read \$0\.03/]]) {
-    const { page } = await openModels({ lang, answer: pricedHost(pricing) });
+    const { page } = await openModels({ lang, clock: () => second, answer: pricedHost(pricing) });
     const row = rowOf(page, 'peak-demo');
     const mark = within(row, (n) => n.props.className === 'mgo-peak-chip')[0];
     assert.equal(textOf(mark), chip, `${lang}: the rate in force, not the first rule's`);

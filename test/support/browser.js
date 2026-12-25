@@ -49,7 +49,7 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
   const hook = (create) => { const i = current.at; current.at += 1; return (current.hooks[i] ??= create()); };
   const React = {
     createElement: (type, props, ...children) => ({ type, props: { ...props, children: children.flat(Infinity) } }),
-    useState(initial) { const cell = hook(() => ({ value: typeof initial === 'function' ? initial() : initial })); return [cell.value, (next) => { cell.value = typeof next === 'function' ? next(cell.value) : next; }]; },
+    useState(initial) { const cell = hook(() => ({ value: typeof initial === 'function' ? initial() : initial })); const { page } = current; return [cell.value, (next) => { const was = cell.value; cell.value = typeof next === 'function' ? next(was) : next; if (!Object.is(was, cell.value)) page.changed = true; }]; },
     useRef: (value) => hook(() => ({ current: value })),
     useEffect(run, deps) { const cell = hook(() => ({})); if (!same(cell.deps, deps)) { cell.deps = deps; current.effects.push(() => { cell.undo?.(); cell.undo = run(); }); } },
   };
@@ -130,6 +130,8 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
     const instances = new Map();
     let tree;
     let drawn = new Set();
+    // Whether a state of this page changed since it was last drawn.
+    const own = { changed: false };
     const expand = (node, at) => {
       if (Array.isArray(node)) return node.map((child, i) => expand(child, `${at}/${child?.props?.key ?? i}`));
       if (node == null || typeof node !== 'object') return node;
@@ -139,7 +141,7 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
       }
       const name = `${at}:${node.type.name}`;
       drawn.add(name);
-      const mine = instances.get(name) ?? instances.set(name, { hooks: [] }).get(name);
+      const mine = instances.get(name) ?? instances.set(name, { hooks: [], page: own }).get(name);
       [current, mine.at, mine.effects] = [mine, 0, []];
       const out = node.type(node.props);
       const { effects } = mine;
@@ -149,11 +151,18 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
     };
     // A component that is no longer drawn is gone, as in React: its effects are undone and its state is forgotten.
     const leave = () => { for (const [name, { hooks }] of instances) if (!drawn.has(name)) { instances.delete(name); for (const cell of hooks) cell.undo?.(); } };
-    const settle = async () => { for (let i = 0; i < 12; i += 1) { drawn = new Set(); tree = expand({ type: component, props: { ...options.inject?.(props.sessionId), ...props } }, ''); leave(); await new Promise((done) => setImmediate(done)); } };
+    const draw = () => { own.changed = false; drawn = new Set(); tree = expand({ type: component, props: { ...options.inject?.(props.sessionId), ...props } }, ''); leave(); };
+    const settle = async () => { for (let i = 0; i < 12; i += 1) { draw(); await new Promise((done) => setImmediate(done)); } };
+    /** As settle(), but drawn only when a state changed, as in React: what nothing asked to be drawn again stays as it was. */
+    const react = async () => { for (let i = 0; i < 12; i += 1) { if (own.changed) draw(); await new Promise((done) => setImmediate(done)); } };
+    /** The page is closed: every effect is undone. */
+    const unmount = () => { drawn = new Set(); leave(); };
     const walk = (node, visit) => { if (Array.isArray(node)) node.forEach((child) => walk(child, visit)); else if (node && typeof node === 'object') { visit(node); walk(node.children, visit); } };
     const text = (node) => (Array.isArray(node) ? node.map(text).join(' ') : node && typeof node === 'object' ? text(node.children) : typeof node === 'string' || typeof node === 'number' ? String(node) : '');
     return {
       settle,
+      react,
+      unmount,
       text: () => text(tree).replace(/\s+/g, ' ').trim(),
       find: (test) => { const found = []; walk(tree, (node) => { if (test(node, text(node).trim())) found.push(node); }); return found; },
     };

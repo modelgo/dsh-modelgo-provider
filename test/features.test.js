@@ -821,8 +821,11 @@ test('the peak hint: in the window, the multiplier, the end and a cheaper shown 
   assert.deepEqual(hint.current, { input: 1, output: 4 });
   assert.deepEqual(hint.cheaper.map((c) => c.id), ['flash-demo'], 'gpt-5 costs more; the image model and the model itself are not offered');
   assert.equal(hint.cheaper[0].outputOff, 0.9);
-  assert.deepEqual((await at$(mondayCst(12, 30), () => plugin.call('peakHint', { model: 'peak-demo' }))).value, { enabled: true, peak: false }, 'between the windows');
-  assert.deepEqual((await at$(Date.UTC(2026, 11, 19, 2), () => plugin.call('peakHint', { model: 'peak-demo' }))).value, { enabled: true, peak: false }, 'Saturday');
+  // What the page watches, to ask again when one opens or closes.
+  const windows = (on) => [[540, 720], [840, 1080]].map(([start, end]) => ({ start, end, timeZone: 'Asia/Shanghai', days: ['mon', 'tue', 'wed', 'thu', 'fri'], on: start === on }));
+  assert.deepEqual(hint.windows, windows(540));
+  assert.deepEqual((await at$(mondayCst(12, 30), () => plugin.call('peakHint', { model: 'peak-demo' }))).value, { enabled: true, peak: false, windows: windows() }, 'between the windows');
+  assert.deepEqual((await at$(Date.UTC(2026, 11, 19, 2), () => plugin.call('peakHint', { model: 'peak-demo' }))).value, { enabled: true, peak: false, windows: windows() }, 'Saturday');
   assert.deepEqual((await at$(mondayCst(10), () => plugin.call('peakHint', { model: 'gpt-5' }))).value, { enabled: true, peak: false }, 'no peak hours');
 }));
 
@@ -842,7 +845,7 @@ test('the peak hint can be switched off, and is off with cost estimates', withMo
   }
 }));
 
-test('three models as seen in #40: the price list keeps the base price and gives the peak one apart; each call is estimated at base × 2 once in the window, at base outside it', async () => {
+test('three models as seen in #40: the price list keeps the base price; each call is estimated at base × 2 once in the window, at base outside it', async () => {
   // The catalog's figures read on 2026-12-24. A rule's own per_1m figures are before the discount: never billed.
   const item = (id, [input, output, read], was, rule) => ({
     ...CATALOG[0], id: `cat-${id}`, model_id: id, name: id, display_name: id,
@@ -865,8 +868,6 @@ test('three models as seen in #40: the price list keeps the base price and gives
       assert.deepEqual(value.hidden.ids, ['deepseek-v4.1-flash']);
       for (const [id, [input, output]] of Object.entries(base)) {
         assert.deepEqual([value.prices[id].input, value.prices[id].output], [input, output], `${when}: ${id} keeps its base price`);
-        if (rate === 1) assert.equal(value.peakNow[id], undefined, `${when}: ${id}`);
-        else { near(value.peakNow[id].input, input * 2, id); near(value.peakNow[id].output, output * 2, id); }
         const hint = (await plugin.call('peakHint', { model: id })).value;
         assert.equal(hint.peak, rate === 2, `${when}: the hint for ${id}`);
         if (hint.peak) { assert.equal(hint.rate, 2); near(hint.current.input, input * 2, `the hint for ${id}`); }
