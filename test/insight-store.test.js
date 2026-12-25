@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { CATALOG, startMockGateway } from '../scripts/mock-gateway.mjs';
 import { Log, random, randomLog, storage } from './support/session-log.js';
+import { FOLD_VERSION } from '../lib/insight-fold.js';
 import { InsightStore, Reader } from '../lib/insight-store.js';
 import { TEAM_CHARS, summarizeInsight } from '../lib/insight-summary.js';
 import { UsageLog } from '../lib/usage.js';
@@ -87,6 +88,46 @@ test('only changed logs are read again, from where reading stopped; a restart re
   const ran2 = spyRuns(again);
   assert.equal((await read(again)).total.tokens, s.total.tokens);
   assert.deepEqual(ran2, []);
+});
+
+test('summaries kept by an earlier version are read again from the start, once, as on a first read; nothing else is touched', async () => {
+  // The price history lies beside the summaries (index.js), and is what calls made earlier are compared by.
+  for (const version of ['0.3.0', '0.2.1']) {
+    const { root, host, store, dir } = setUp({ version });
+    const made = logs(6);
+    for (const { log } of made) host.put(log);
+    const first = await read(store);
+    const others = () => Object.fromEntries(fs.readdirSync(root).filter((name) => name.endsWith('.json')).map((name) => [name, fs.readFileSync(path.join(root, name), 'utf8')]));
+    fs.writeFileSync(path.join(root, 'insight-prices.json'), '{"kept":"as it was"}');
+    const before = others();
+    assert.deepEqual(Object.keys(before).sort(), ['insight-prices.json', 'insight-state.json']);
+    // As the version before left them, with a figure this one would not have worked out.
+    const names = fs.readdirSync(dir).sort();
+    for (const name of names) {
+      const [head, rest] = fs.readFileSync(path.join(dir, name), 'utf8').split('\n').map((line) => (line ? JSON.parse(line) : undefined));
+      head.sum.agents = 999;
+      fs.writeFileSync(path.join(dir, name), `${JSON.stringify({ ...head, fold: FOLD_VERSION - 1 })}\n${JSON.stringify({ ...rest, v: FOLD_VERSION - 1 })}\n`);
+    }
+    const open = () => { const next = new InsightStore({ dir, persistence: () => host, reader: inline(), listMs: 0 }); const asked = []; const job = next.job.bind(next); next.job = (id, ...more) => { asked.push(id); return job(id, ...more); }; return { next, asked }; };
+    const { next, asked } = open();
+    // The page is answered at once and says it is reading; no old figure is shown meanwhile.
+    await next.refresh({ force: true });
+    assert.equal(next.progress().running, true, version);
+    assert.ok(next.progress().read < 6);
+    assert.ok(next.sessions().every(({ sum }) => sum.agents !== 999));
+    await next.settled();
+    assert.deepEqual(asked.toSorted(), made.map(({ log }) => log.id).sort(), 'every log once');
+    assert.deepEqual(next.progress(), { running: false, total: 6, done: 6, sessions: 6, read: 6, failed: 0, large: 0, bad: 0 });
+    assert.deepEqual(summarizeInsight(next.sessions(), { range: 'all', now: NOW }), first);
+    // Neither asked again while open, nor after the next start.
+    await read(next);
+    assert.equal(asked.length, 6);
+    const later = open();
+    assert.deepEqual(await read(later.next), first);
+    assert.deepEqual(later.asked, [], version);
+    assert.deepEqual(others(), before);
+    assert.deepEqual(fs.readdirSync(dir).sort(), names);
+  }
 });
 
 test('the kept files hold no message text, no command, no key, and only this user can read them', async () => {

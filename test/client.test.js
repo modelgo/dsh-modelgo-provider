@@ -2446,7 +2446,7 @@ test('the Images tab shows a picture model\'s official price and badge when the 
 });
 
 test('priced calls with no checked official price: "nothing to compare", never $0', async () => {
-  for (const [lang, line] of [['zh', /比官方价省 — 暂无对照：对照在调用当时记下，从 0\.10\.0 版开始；更早的调用/], ['en', /Saved vs\. official — Nothing to compare: a comparison is recorded with each call since version 0\.10\.0; earlier calls/]]) {
+  for (const [lang, line] of [['zh', /比官方价省 — 暂无对照：对照在调用当时记下，从 0\.10\.0 版开始；更早的调用和当时无法对照的调用（例如缓存写比输入贵、又没有官方缓存写价）不计入/], ['en', /Saved vs\. official — Nothing to compare: a comparison is recorded with each call since version 0\.10\.0; earlier calls/]]) {
     const { page } = await openUsage({ lang, answer: usageHost({ usage: { ...USAGE('7d'), vsOfficial: { calls: 0, uncounted: 4, official: 0, cost: 0, saved: 0 } } }) });
     assert.match(page.text(), line, lang);
   }
@@ -2457,8 +2457,8 @@ test('the usage totals say how much was saved against official prices, and how m
   const usage = USAGE('7d', { official });
   const [was, now] = [usage.vsOfficial.official, usage.vsOfficial.cost].map((n) => `\\$${n.toFixed(4)}`);
   for (const [lang, line] of [
-    ['zh', new RegExp(`比官方价省 \\$0\\.0220 同样的用量按官方价是 ${was}，ModelGo 是 ${now} 按 2 次可对照的调用计；2 次暂无可用对照，未计入（对照从 0\\.10\\.0 版开始记录）`)],
-    ['en', new RegExp(`Saved vs\\. official \\$0\\.0220 The same usage at official prices: ${was}; on ModelGo: ${now} Over 2 comparable calls; 2 with no usable comparison not counted \\(comparisons are recorded since version 0\\.10\\.0\\)`)],
+    ['zh', new RegExp(`比官方价省 \\$0\\.0220 同样的用量按官方价是 ${was}，ModelGo 是 ${now} 按 2 次可对照的调用计；2 次暂无可用对照，未计入（对照从 0\\.10\\.0 版开始记录；模型的缓存写比输入贵、又没有官方缓存写价时，带缓存写的调用不计入）`)],
+    ['en', new RegExp(`Saved vs\\. official \\$0\\.0220 The same usage at official prices: ${was}; on ModelGo: ${now} Over 2 comparable calls; 2 with no usable comparison not counted \\(comparisons are recorded since version 0\\.10\\.0; a call with cache writes is left out when they cost more than input and have no official price\\)`)],
   ]) {
     const { page } = await openUsage({ lang, answer: usageHost({ usage }) });
     assert.match(page.text(), line, lang);
@@ -3395,8 +3395,8 @@ test('session tab: four primary metrics, official price comparison under estimat
   const saved = answer.vsOfficial.saved;
   assert.ok(Math.abs(saved - 0.033) < 1e-12);
   for (const [lang, lead, turn1, turn3, none] of [
-    ['zh', /^比官方价省 \$0\.0330 同样的用量按官方价是 \$0\.0550，ModelGo 是 \$0\.0220 按本会话全部留存记录统计，2 次调用可对比，1 次缺少可比价格，未纳入对比/, /第 1 轮 gpt-5 · 比官方价省 \$0\.0150/, /第 3 轮 gpt-5 · 比官方价省 \$0\.0180/, /第 2 轮 odd-one · .*暂无对照/],
-    ['en', /^Saved vs\. official \$0\.0330 The same usage at official prices: \$0\.0550; on ModelGo: \$0\.0220 Across all of this session's kept records, 2 comparable and 1 excluded for lack of comparable pricing/, /Turn 1 gpt-5 · Saved \$0\.0150 vs\. official/, /Turn 3 gpt-5 · Saved \$0\.0180 vs\. official/, /Turn 2 odd-one · .*No comparison yet/],
+    ['zh', /^比官方价省 \$0\.0330 同样的用量按官方价是 \$0\.0550，ModelGo 是 \$0\.0220 按本会话全部留存记录统计，2 次调用可对比，1 次缺少可比价格，未纳入对比（包括缓存写比输入贵、又没有官方缓存写价的调用）/, /第 1 轮 gpt-5 · 比官方价省 \$0\.0150/, /第 3 轮 gpt-5 · 比官方价省 \$0\.0180/, /第 2 轮 odd-one · .*暂无对照/],
+    ['en', /^Saved vs\. official \$0\.0330 The same usage at official prices: \$0\.0550; on ModelGo: \$0\.0220 Across all of this session's kept records, 2 comparable and 1 excluded for lack of comparable pricing \(including calls whose cache writes cost more than input and have no official price\)/, /Turn 1 gpt-5 · Saved \$0\.0150 vs\. official/, /Turn 3 gpt-5 · Saved \$0\.0180 vs\. official/, /Turn 2 odd-one · .*No comparison yet/],
   ]) {
     const client = loadClient({ lang, events: saveEvents(), answer: host({ pricing: TABLE, sessionUsage: answer }) });
     await ticks();

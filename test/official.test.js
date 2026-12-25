@@ -4,8 +4,8 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { CATALOG } from '../scripts/mock-gateway.mjs';
 import { discountFor, loadOfficial, officialAtCall, officialCallCost, officialCost, officialFor, officialOnly, parseOfficial, tierOf } from '../lib/official.js';
-import { parseCatalog } from '../lib/pricing.js';
-import { summarize } from '../lib/usage.js';
+import { estimateCall, parseCatalog, parsePrice } from '../lib/pricing.js';
+import { summarize, usageRow } from '../lib/usage.js';
 
 const FIXTURE = fileURLToPath(new URL('./fixtures/official-prices.sample.json', import.meta.url));
 const { prices } = parseCatalog(CATALOG);
@@ -415,4 +415,75 @@ test('a call is compared at the band it actually hit: an open-ended first band d
     assert.equal(discountFor(unknown, official, { currency: 'USD' }), undefined, 'no definite discount either');
   }
   assert.ok(discountFor(flat, official, { currency: 'USD' }));
+});
+
+// ------------------------------------------- cache writes without an official price of their own
+const SHIPPED = loadOfficial(new URL('../data/official-prices.json', import.meta.url));
+/** A shipped model at the public catalog's prices of 2026-12-25: `write` is its cache-write price there ("0": none given). */
+const catalogItem = (model_id, [input, output, cacheRead], write, [wasInput, wasOutput, wasCacheRead]) => parsePrice({
+  model_id, pricing: { currency: 'USD', input_per_1m: input, output_per_1m: output, cache_read_per_1m: cacheRead }, cache_write_5m_per_1m: write,
+  promotion: { original_input_per_1m: wasInput, original_output_per_1m: wasOutput, original_cache_read_per_1m: wasCacheRead },
+}).price;
+const KIMI = catalogItem('kimi-k3', ['1.9104', '9.5522', '0.191'], '1.9104', ['2.9851', '14.9254', '0.2985']);
+const atShipped = (id, price, usage) => officialAtCall(price, officialOnly(officialFor(id, price, SHIPPED)), usage);
+
+test('cache writes ModelGo bills at its input price or less are compared at the official input price: ten calls, nine with cache writes, all count', () => {
+  const calls = Array.from({ length: 10 }, (_, n) => (n ? { inputTokens: 8000, cacheReadTokens: 50_000, cacheWriteTokens: 2000, outputTokens: 500 } : { inputTokens: 10_000, cacheReadTokens: 50_000, outputTokens: 500 }));
+  const rows = calls.map((usage) => usageRow({ time: CALM, model: 'kimi-k3', usage, estimate: estimateCall(KIMI, usage, CALM), official: atShipped('kimi-k3', KIMI, usage) }));
+  // By hand, per call and per million: official 10,000 × 2.9879 + 50,000 × 0.2988 + 500 × 14.9395 = 52,288.75;
+  // ModelGo 10,000 × 1.9104 + 50,000 × 0.191 + 500 × 9.5522 = 33,430.1. Ten calls save $0.1885865.
+  const { vsOfficial } = summarize(rows, { now: CALM + 1000, range: 'today' });
+  assert.deepEqual([vsOfficial.calls, vsOfficial.uncounted], [10, 0]);
+  assert.ok(Math.abs(vsOfficial.official - 0.5228875) < 1e-7, vsOfficial.official);
+  assert.ok(Math.abs(vsOfficial.cost - 0.334301) < 1e-7, vsOfficial.cost);
+  assert.ok(Math.abs(vsOfficial.saved - 0.1885865) < 1e-7, vsOfficial.saved);
+});
+
+test('a cache-write price the catalog does not give counts as the input price; one above it keeps the call out', () => {
+  const usage = { inputTokens: 1000, cacheWriteTokens: 9000, outputTokens: 100 };
+  // gpt-5.5 has none in the catalog. The checked official price is 5 / 30: 10,000 × 5 + 100 × 30.
+  const none = catalogItem('gpt-5.5', ['3', '18', '0.3'], '0', ['5', '30', '0.5']);
+  assert.equal(none.cacheWriteAssumed, true);
+  assert.ok(Math.abs(atShipped('gpt-5.5', none, usage) - 0.053) < 1e-12);
+  // qwen3.8-max: 1.0522 against 0.8418 for input. Without cache writes it is compared as before.
+  const dear = catalogItem('qwen3.8-max', ['0.8418', '2.5254', '0.1052'], '1.0522', ['1.77744', '5.33231', '0.22218']);
+  assert.equal(atShipped('qwen3.8-max', dear, usage), undefined);
+  assert.ok(atShipped('qwen3.8-max', dear, { ...usage, cacheWriteTokens: 0 }) > 0);
+  // A checked official cache-write price is used as it is, whichever side is dearer.
+  const own = { input: 5, output: 30, cacheWrite: 6.25 };
+  assert.ok(Math.abs(officialAtCall({ currency: 'USD', input: 3, output: 18, cacheRead: 0.3, cacheWrite: 3.75 }, own, usage) - 0.06425) < 1e-12);
+  assert.equal(officialAtCall(none, own, usage), undefined, 'against a ModelGo price nobody set: left out, as before');
+});
+
+test('the band from zero decides, and a price scaled with it is not taken for a dearer one', () => {
+  const item = (rule) => parsePrice({ model_id: 'm', pricing: { currency: 'USD', input_per_1m: '0.7', output_per_1m: '3', cache_read_per_1m: '0.07' }, pricing_rules: [{ dimension: 'context_length', min: 0, max: 1000, input_per_1m: '0.3', output_per_1m: '2', ...rule }, { dimension: 'context_length', min: 1001, input_per_1m: '0.9', output_per_1m: '4' }] }).price;
+  const official = { input: 1, output: 5 };
+  const usage = { inputTokens: 100, cacheWriteTokens: 200, outputTokens: 10 };
+  assert.ok(Math.abs(officialAtCall(item({}), official, usage) - 0.00035) < 1e-12);
+  assert.equal(officialAtCall(item({ cache_write_per_1m: '0.4' }), official, usage), undefined);
+  assert.equal(officialAtCall(item({}), official, { ...usage, cacheWriteTokens: 5000 }), undefined, 'a higher band: still not compared');
+});
+
+test('the rule never adds to what was saved: the official side is the checked input price for every token written, no other figure', () => {
+  let compared = 0;
+  for (const [id, seen] of SHIPPED.verified) {
+    for (const part of [0, 0.5, 1, 1.25]) {
+      const price = { currency: seen.currency, input: seen.input * 0.6, output: seen.output * 0.6, cacheRead: 0.01, cacheWrite: seen.input * 0.6 * part, original: { ...seen } };
+      const usages = [{ inputTokens: 700, cacheWriteTokens: 5000, outputTokens: 300 }, { inputTokens: 0, cacheWriteTokens: 1, outputTokens: 0 }];
+      const saved = [];
+      for (const usage of usages) {
+        const official = atShipped(id, price, usage);
+        if (SHIPPED.overstated.has(id) || part > 1) { assert.equal(official, undefined, id); continue; }
+        const asInput = ((usage.inputTokens + usage.cacheWriteTokens) * seen.input + usage.outputTokens * seen.output) / 1e6;
+        assert.ok(official <= asInput + 1e-15, `${id}: ${official} above ${asInput}`);
+        saved.push(usageRow({ time: CALM, model: id, usage, estimate: estimateCall(price, usage, CALM), official }));
+        compared += 1;
+      }
+      if (!saved.length) continue;
+      const { vsOfficial } = summarize(saved, { now: CALM + 1000, range: 'today' });
+      const most = usages.reduce((sum, u) => sum + ((u.inputTokens + u.cacheWriteTokens) * seen.input + u.outputTokens * seen.output) / 1e6, 0);
+      assert.ok(vsOfficial.official <= most + 1e-7, `${id}: in the total too`);
+    }
+  }
+  assert.ok(compared > 100, `${compared} calls compared`);
 });
