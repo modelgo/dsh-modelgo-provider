@@ -41,7 +41,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-insight-en-dark.png">
-  <img alt="Insight タブ（直近 7 日、サンプルデータ）。トークン、モデル呼び出し、キャッシュヒット、セッション、ターン、ツール呼び出し、作業時間、最初の出力の各数値。On ModelGo you would save about に、モデルごとの呼び出し回数、公式価格、ModelGo の価格、差額と、対象外の呼び出しを表示。その下にプロバイダー別のトークン推移と直近 13 週のトークンアクティビティ" src="images/screenshot-insight-en-light.png" width="100%">
+  <img alt="Insight タブ（直近 7 日、サンプルデータ）。トークン、モデル呼び出し、キャッシュヒット、セッション、ターン、ツール呼び出し、作業時間、最初の出力の八つの数字。On ModelGo you would save about に、三つのモデルの呼び出し回数、公式価格、ModelGo の価格、差額と、対象外の呼び出しを表示。その下にプロバイダー別のトークン推移と直近 13 週のトークンアクティビティ" src="images/screenshot-insight-en-light.png" width="100%">
 </picture>
 
 種類ごとの割合は内容の大きさから推定したものです。合計はプロバイダーが報告したトークン数です。読み取る内容と保存する内容は[ネットワークとプライバシー](privacy.ja.md#insight-が読み取る内容と保存する内容)を参照してください。
