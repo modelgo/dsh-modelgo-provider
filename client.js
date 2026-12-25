@@ -3580,6 +3580,16 @@ window.__ModuleLoader__.load({
       ...(price.peaks ?? []).map((r) => `${t.costPeak} ${ruleLabel(t, r)}${t.costPeakZone(zoneName(t, r.timeZone), r.days)}${t.colon}${t.priceCell(unit(r.input, price.currency), unit(r.output, price.currency))}`),
     ];
 
+    /** From where to where a note at `anchor` can be seen: the window, less what every scrolling or clipping box around it cuts off. */
+    const seenAround = (anchor) => {
+      let [top, bottom] = [0, window.innerHeight];
+      for (let up = anchor.parentElement; up; up = up.parentElement) {
+        if (getComputedStyle(up).overflowY === 'visible') continue;
+        const box = up.getBoundingClientRect();
+        [top, bottom] = [Math.max(top, box.top), Math.min(bottom, box.bottom)];
+      }
+      return { top, bottom };
+    };
     // Keep the floating note inside the plugin panel, including when the sidebar is open.
     function placeTip({ currentTarget: anchor }) {
       anchor.removeAttribute('data-dismissed');
@@ -3590,7 +3600,10 @@ window.__ModuleLoader__.load({
       const center = rect.left + rect.width / 2;
       const shift = Math.max(panel.left + half - center, Math.min(0, panel.right - half - center));
       tip.style.setProperty('--tip-shift', `${shift}px`);
-      anchor.toggleAttribute('data-below', rect.top < tip.offsetHeight + 16 && rect.top < window.innerHeight / 2);
+      // Above, unless it would be cut off there and there is more room below. The session tab scrolls under DSH's own header, so its top is not the window's.
+      const seen = seenAround(anchor);
+      const above = rect.top - seen.top;
+      anchor.toggleAttribute('data-below', above < tip.offsetHeight + 16 && above < seen.bottom - rect.bottom);
     }
     const tipEvents = {
       onMouseEnter: placeTip, onFocus: placeTip,

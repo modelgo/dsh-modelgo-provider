@@ -11,7 +11,7 @@ import { parsePrice, ratesFor } from '../lib/pricing.js';
 import { summarize } from '../lib/usage.js';
 import { loadClient } from './support/browser.js';
 import { insightPage } from './support/insight-data.js';
-import { chromePath, measureKeys, measurePages, measurePicks, measureRows, measureTips, toHtml } from './support/render.js';
+import { chromePath, measureKeys, measureNotes, measurePages, measurePicks, measureRows, measureTips, toHtml } from './support/render.js';
 
 const WIDTHS = [420, 560, 659, 660, 661, 700, 760, 761, 800, 820, 821, 830, 860, 880, 895, 900, 901, 920, 940, 980, 981, 1040, 1100];
 /** Up to here the facts go under the name, and Rename and New chat always show; a desktop settings page (from about 908 px) keeps the columns. */
@@ -159,6 +159,39 @@ test('the banner, the usage page and the self-check under it in a real Chrome: n
       assert.ok(area.lead > area.promo * 1.2, `${at}: ${area.lead} against ${area.promo}`);
       assert.ok(area.figures.length === 6 && area.figures.slice(1).every((size) => size < area.figures[0]), `${at}: ${area.figures}`);
     }
+  }
+});
+
+/** The session tab of a session that is large in every figure, some of its calls not compared. */
+const sessionPage = async (lang, dearer) => {
+  const cost = 1234.5678;
+  const official = dearer ? 1023.4567 : 9876.5432;
+  const rows = [{ t: CALM, m: 'gpt-6.2-sol', s: 'sess-n', i: 182_400, o: 9_350, cr: 1_218_400, cw: 1_200, c: cost, cur: 'USD', oc: official, ft: 1850, d: 21850 }];
+  const { total, byModel, shareBy, timing, since } = summarize(rows, { now: CALM, range: 'all', currency: 'USD' });
+  const sessionUsage = { enabled: true, currency: 'USD', sessionId: 'sess-n', total, byModel, shareBy, timing, since, recent: [], calls: [], catalog: 'ok', vsOfficial: { calls: 1234, uncounted: 5678, official, cost, saved: official - cost } };
+  const styles = [];
+  const make = () => { const element = { style: {}, classList: { add() {}, remove() {} }, setAttribute() {}, append() {}, appendChild() {}, remove() {}, addEventListener() {} }; styles.push(element); return element; };
+  const client = loadClient({ lang, events: { 'sess-n': [] }, dom: { body: make(), make }, answer: async (name) => ({ ok: true, value: { pricing: { enabled: true, prices: {}, unpriced: [], currency: 'USD' }, sessionUsage }[name] ?? {} }) });
+  await new Promise((done) => setTimeout(done, 20));
+  const view = client.mount('conversation.view#modelgo-session', { sessionId: 'sess-n' });
+  await view.settle();
+  return { css: styles.map((element) => element.textContent ?? '').join('\n'), html: toHtml(view.find((n) => n.props.className === 'mgo-session-view')[0]) };
+};
+
+test('the note on the saving in the session tab, in a real Chrome: whole and with room to spare, wherever the tab begins, with four-digit amounts and counts', { skip }, async () => {
+  assert.ok(chrome, 'CI has a Chrome; without one the note goes unchecked');
+  const cases = {};
+  let css;
+  for (const lang of ['zh', 'en']) for (const dearer of [false, true]) { const page = await sessionPage(lang, dearer); cases[`${lang}${dearer ? ' dearer' : ''}`] = page.html; css = page.css; }
+  for (const html of Object.values(cases)) assert.match(html, /1,?234[^]*5,?678/);
+  const widths = [360, 420, 700, 1040];
+  // From the top of the window, under a header, and low windows, where neither side has much.
+  const frames = [[0, 900], [48, 852], [100, 800], [160, 740], [100, 420]];
+  const notes = await measureNotes(chrome, { css, cases, widths, frames, selector: '[data-saving] .mgo-saving-info' });
+  assert.equal(notes.length, Object.keys(cases).length * widths.length * frames.length);
+  for (const { shows, above, below, left, right, ...at } of notes) {
+    assert.ok(shows, JSON.stringify(at));
+    assert.ok(Math.min(above, below) >= 8 && Math.min(left, right) >= 0, `${JSON.stringify(at)}: ${JSON.stringify({ above, below, left, right })}`);
   }
 });
 
