@@ -2477,7 +2477,7 @@ window.__ModuleLoader__.load({
       body [data-mgo-panel] .mgo-use .mgo-pill[aria-pressed=true]{background:var(--mgo-blue-soft);box-shadow:none}
       .mgo-use>.mgo-group{margin:0;padding:0;list-style:none;border:0;display:grid;grid-template-rows:repeat(4,auto);grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:12px;overflow:visible}
       /* Four lines a card: name, figures, unit, price. The cards of a row share them (subgrid), so each stands at the same height in all of them. */
-      .mgo-use-item{display:grid;grid-row:span 4;grid-template-rows:subgrid;row-gap:17px;padding:15px;border-radius:12px;background:var(--mgo-card);border:1px solid var(--mgo-line)}
+      .mgo-use-item{display:grid;grid-template-columns:minmax(0,1fr);grid-row:span 4;grid-template-rows:subgrid;row-gap:17px;padding:15px;border-radius:12px;background:var(--mgo-card);border:1px solid var(--mgo-line)}
       .mgo-use-name{display:flex;align-items:center;gap:8px}
       .mgo-use-name b{font-size:14px;font-weight:600;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
       body [data-mgo-panel] .mgo-use-name .mgo-logo{box-shadow:none;border-radius:6px}

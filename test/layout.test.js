@@ -30,11 +30,17 @@ const MODELS = [
   ['deepseek-custom', 0.25, 1, null, [], { name: 'My model' }],
   ['deepseek-very-long-model-name-instruct-2026-12-24-preview-thinking', 12.3456, 123.4567, [24.6912, 246.9134], peak('2.25')],
 ];
+// Names the gateway really has that are too long for a card beside two others: with a discount, without one, and in its peak hours.
+const LONG = [
+  ['kimi-k3.1-pro-highspeed', 2.2119, 11.5701, [3.9, 20], []],
+  ['gemini-3.1-pro-preview', 2, 12, null, []],
+  ['deepseek-v4.1-flash-1017', 0.0672, 0.2687, [0.1343, 0.5373], peak()],
+];
 const RECOMMENDED = ['claude-opus-5.5', 'deepseek-flash', 'deepseek-v4-pro'];
 
-const mounted = async (lang, time, uses = RECOMMENDED) => {
+const mounted = async (lang, time, uses = RECOMMENDED, listed = MODELS) => {
   const [prices, official, peakNow] = [{}, {}, {}];
-  const models = MODELS.map(([id, input, output, was, rules, more, tiers]) => {
+  const models = listed.map(([id, input, output, was, rules, more, tiers]) => {
     const read = parsePrice({ id, model_id: id, name: id, display_name: id, pricing: { input_per_1m: String(input), output_per_1m: String(output), cache_read_per_1m: String(input / 50), currency: 'USD', mode: 'token', per_call_price: '0' }, pricing_rules: rules });
     const price = { ...(read.price ?? read), ...(tiers ? { tiers } : {}) };
     prices[id] = price;
@@ -43,7 +49,7 @@ const mounted = async (lang, time, uses = RECOMMENDED) => {
     if (now.peak) peakNow[id] = { input: now.input, output: now.output, cacheRead: now.cacheRead, rate: price.peaks[0].rate };
     return { id, defaultName: id, name: '', shown: true, image: true, contextWindow: 200000, price, ...more };
   });
-  const byUse = { checked: '2026-12-23', scenes: [{ id: 'code', models: uses.map((id, i) => ({ id, position: i ? 'value' : 'best', figures: { score: 70 - i, cost: 1.2 + i, topScore: 70, topCost: 3 }, facts: [{ context: 200000 }, { peak: 2 }] })) }] };
+  const byUse = { checked: '2026-12-23', scenes: [{ id: 'code', models: uses.map((id, i) => ({ id, position: ['best', 'balanced', 'budget'][i], figures: { score: 70 - i, cost: 1.2 + i, topScore: 70, topCost: 3 }, facts: [{ context: 200000 }, { peak: 2 }] })) }] };
   const answers = {
     models: { models, showNew: true, untouched: true, pinned: 0, writable: true },
     image: { available: true, enabled: false, model: '', dir: '/images', models: [], unread: 0 },
@@ -93,24 +99,37 @@ for (const situation of ['rest', 'hover', 'touch']) {
 
 test('recommendation cards in a real Chrome: with a discount or without, every part of a card is level with its neighbours\', and nothing is left blank between them', { skip }, async () => {
   assert.ok(chrome, 'CI has a Chrome; without one the layout goes unchecked');
-  // The longest price, one without a discount, and one in its peak hours.
-  const uses = [MODELS.at(-1)[0], 'deepseek-custom', 'deepseek-v4-pro'];
-  const pages = { 'zh peak': await mounted('zh', PEAK, uses), 'en peak': await mounted('en', PEAK, uses), 'zh calm': await mounted('zh', CALM, uses), 'en calm': await mounted('en', CALM, uses) };
-  const measured = await measureCards(chrome, { css: pages['en peak'].css, cases: Object.fromEntries(Object.entries(pages).map(([name, { html }]) => [name, html])), widths: [360, 420, 540, 541, 700, 760, 761, 800, 820, 821, 860, 879, 1100, 1400, 1800], situation: 'rest' });
+  // The longest price, one without a discount and one in its peak hours; then the long names, each of them in every place.
+  const [a, b, c] = LONG.map(([id]) => id);
+  const rosters = { longest: [MODELS.at(-1)[0], 'deepseek-custom', 'deepseek-v4-pro'], first: [a, b, c], second: [c, a, b], third: [b, c, a] };
+  const listed = [...MODELS, ...LONG];
+  const discounted = new Set(listed.filter(([, , , was]) => was).map(([id]) => id));
+  const pages = {};
+  for (const [roster, uses] of Object.entries(rosters)) for (const lang of ['zh', 'en']) for (const [hours, time] of [['peak', PEAK], ['calm', CALM]]) pages[`${roster} ${lang} ${hours}`] = await mounted(lang, time, uses, listed);
+  const widths = [360, 420, 540, 541, 700, 760, 761, 800, 820, 821, 860, 879, 1100, 1400, 1800];
+  const measured = await measureCards(chrome, { css: Object.values(pages)[0].css, cases: Object.fromEntries(Object.entries(pages).map(([name, { html }]) => [name, html])), widths, situation: 'rest' });
+  assert.equal(measured.length, Object.keys(pages).length * widths.length);
   const near = (a, b) => Math.abs(a - b) < 0.6; // Fractional grid tracks can round to subpixels.
   const middle = (part) => (part.top + part.bottom) / 2;
   for (const { case: name, width, cards } of measured) {
     const at = `${name} ${width}px`;
-    assert.deepEqual(cards.map((card) => Boolean(card.badge)), [true, false, true], at);
+    const uses = rosters[name.split(' ')[0]];
+    assert.deepEqual(cards.map((card) => card.id.text), uses, at);
+    assert.deepEqual(cards.map((card) => Boolean(card.badge)), uses.map((id) => discounted.has(id)), at);
     // Above 760 px the cards are side by side; below, one under the other, each laid out like the others.
     const beside = width > 760;
     assert.equal(near(cards[0].card.top, cards[1].card.top), beside, at);
     const top = (card, part) => card[part].top - (beside ? 0 : card.card.top);
     for (const part of ['name', 'figures', 'footer', 'unit', 'price', 'button']) for (const card of cards) assert.ok(near(top(card, part), top(cards[0], part)), `${at}: ${part} at ${cards.map((one) => top(one, part))}`);
     for (const card of cards) {
-      assert.ok(near(card.button.right, card.name.right), `${at}: the button at the right edge`);
+      // Against the card itself: parts pushed out of it together are still level with each other.
+      for (const part of ['name', 'id', 'position', 'figures', 'footer', 'unit', 'price', 'button', ...(card.badge ? ['badge'] : [])]) assert.ok(card[part].left >= card.inside.left - 0.6 && card[part].right <= card.inside.right + 0.6, `${at} ${card.id.text}: ${part} at ${card[part].left}–${card[part].right}, the card has ${card.inside.left}–${card.inside.right}`);
+      for (const part of ['position', 'footer', 'button']) assert.ok(near(card[part].right, card.inside.right), `${at} ${card.id.text}: ${part} at the right edge`);
+      // A name without room ends in dots before the position, and says itself in full when pointed at.
+      assert.ok(card.id.right <= card.position.left && card.id.dots && card.id.title === card.id.text, `${at}: ${card.id.text}`);
+      if (width === 879 && LONG.some(([id]) => id === card.id.text)) assert.ok(card.id.cut, `${at}: ${card.id.text} is one of the long names`);
       assert.ok(Math.abs(middle(card.price) - middle(card.button)) < 2 && card.price.right <= card.button.left, `${at}: the price beside the button, not under it`);
-      if (card.badge) assert.ok(Math.abs(middle(card.badge) - middle(card.unit)) < 2 && card.badge.right <= card.name.right + 0.6, `${at}: the discount on the unit's line, inside the card`);
+      if (card.badge) assert.ok(Math.abs(middle(card.badge) - middle(card.unit)) < 2, `${at}: the discount on the unit's line`);
       if (beside) assert.ok(card.footer.top - card.figures.bottom < 18, `${at}: ${card.footer.top - card.figures.bottom} px of nothing above the line`);
       // Only a peak chip without room beside its price may take a line under it.
       assert.ok(card.footer.bottom - card.button.bottom < (name.endsWith('peak') ? 18 : 1), `${at}: ${card.footer.bottom - card.button.bottom} px of nothing under the button`);
