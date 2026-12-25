@@ -104,9 +104,37 @@ test('the kept files hold no message text, no command, no key, and only this use
   // The session's own lists are read for the page and stay in memory.
   const one = await store.session('secret');
   assert.ok(one.lists.files.some((f) => JSON.stringify(f).includes('/private/note.txt')));
-  assert.ok(!JSON.stringify(one).includes('SECRETKEY'));
+  // A command is shown as it was run; what was said and what came back only when they are opened.
+  assert.match(one.lists.commands[0].cmd, /SECRETKEY/);
+  assert.doesNotMatch(JSON.stringify(one.lists.nodes), /SECRETKEY|please/);
+  assert.doesNotMatch(JSON.stringify(one.lists), /THOUGHT|OUTPUT/);
+  const [said, answer, output] = ['user/message', 'assistant/message', 'tool/result'].map((type) => log.events.find((e) => e.type === type).seq);
+  const { texts } = await store.texts('secret', { seqs: [said, answer, output, 9999] });
+  assert.deepEqual(Object.keys(texts).map(Number), [said, answer, output]);
+  assert.match(texts[said].blocks[0].text, /^please use sk-SECRETKEY/);
+  assert.deepEqual(texts[answer].blocks.map((block) => block.type), ['reasoning', 'text', 'call', 'call']);
+  assert.equal(texts[output].blocks[0].text, 'OUTPUT text');
+  assert.equal((await store.texts('secret', { last: true })).texts.last, 'please use sk-SECRETKEY for /private/note.txt');
+  assert.deepEqual(fs.readdirSync(dir), files);
   assert.equal(fs.readFileSync(path.join(dir, files[0]), 'utf8'), text);
   assert.equal(await store.session('nobody'), undefined);
+});
+
+test('text read while Insight is turned off or cleared is handed to nobody and not remembered', async () => {
+  for (const version of ['0.3.0', '0.2.1']) for (const ask of [(store) => store.texts('t', { last: true }), (store) => store.texts('t', { seqs: [1] }), (store) => store.session('t')]) {
+    const { host, store } = setUp({ version });
+    const log = new Log('t');
+    log.begin('WORDS').reply({ tools: [['bash', { command: 'WORDS' }]] }).end();
+    host.put(log);
+    await read(store);
+    assert.match(JSON.stringify(await ask(store)), /WORDS/, version);
+    store.lists.clear(); store.said.clear();
+    const asked = ask(store).catch((error) => (error.code === 'STOPPED' ? undefined : Promise.reject(error)));
+    await store.clear();
+    assert.equal(await asked, undefined, version);
+    assert.deepEqual([store.said.size, store.lists.size], [0, 0]);
+    assert.equal(await store.texts('t', { last: true }), undefined);
+  }
 });
 
 test('what cannot be read is counted and left alone until it changes', async () => {
@@ -266,14 +294,14 @@ test('a kept file that is whole but holds nonsense is read again from the log, a
   assert.deepEqual(errors, []);
 });
 
-test('a key in a command is neither in the kept file nor in what the page is given', async () => {
+test('a key in a command is neither in the kept file nor in any figure of it', async () => {
   const { host, store, dir } = setUp();
   const log = new Log('keys');
   const commands = ['export KEY=$(cat <<EOF\nHEREDOCSECRET\nEOF\n)', 'export TOKEN=abc \\\n sk-live-51Habcdef', "export KEY=\"it's; hunterkey ; that's\"", 'KEY=$(cat <<EOF\nhunterkey\nEOF\n) curl x', 'sudo -p hunterkey', 'sk-live-51Habcdef'];
   log.use('openai', 'gpt-5').begin().reply({ tools: commands.map((command) => ['bash', { command }]) }).end();
   host.put(log);
   await read(store);
-  const all = [fs.readFileSync(path.join(dir, filesIn(dir)[0]), 'utf8'), JSON.stringify(await store.session('keys')), JSON.stringify(summarizeInsight(store.sessions(), { range: 'all', now: NOW }))];
+  const all = [fs.readFileSync(path.join(dir, filesIn(dir)[0]), 'utf8'), JSON.stringify((await store.session('keys')).sum), JSON.stringify(summarizeInsight(store.sessions(), { range: 'all', now: NOW }))];
   for (const text of all) for (const word of ['HEREDOCSECRET', 'sk-live', '51Habcdef', 'hunterkey']) assert.ok(!text.includes(word), word);
 });
 
@@ -331,6 +359,15 @@ test('the page: nothing is read before the tab asks; then sessions, one session,
     assert.equal(one.found, true);
     assert.equal(one.total.tokens, made[1].truth.tokens);
     assert.equal(pick(await plugin.call('insightSession', { sessionId: 'x' })).found, false);
+    const user = made[1].log.events.find((e) => e.type === 'user/message');
+    const words = pick(await plugin.call('insightText', { sessionId: 's-1', seqs: [user.seq] }));
+    assert.deepEqual([words.found, words.texts[user.seq].blocks[0].text], [true, user.data.content[0].text]);
+    assert.equal(pick(await plugin.call('insightText', { sessionId: 'x', seqs: [1] })).found, false);
+    assert.deepEqual(Object.keys(pick(await plugin.call('insightText', { last: true, sessionIds: ['s-1', 'x', 7] })).said), ['s-1']);
+    for (const bad of [{}, { sessionId: 's-1' }, { seqs: [1] }]) assert.equal((await plugin.call('insightText', bad)).ok, false);
+    const team = pick(await plugin.call('insightTeam', { sessionId: 's-1' }));
+    assert.deepEqual([team.found, team.top, team.members.length, team.members[0].tokens], [true, 's-1', 1, made[1].truth.tokens]);
+    assert.equal(pick(await plugin.call('insightTeam', { sessionId: 'x' })).found, false);
     assert.equal(fs.readdirSync(dir).length, 4);
     assert.deepEqual(pick(await plugin.call('insightClear')), { cleared: true });
     assert.equal(fs.existsSync(dir), false);
@@ -344,7 +381,7 @@ test('the page: nothing is read before the tab asks; then sessions, one session,
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, 'theirs.json'), 'x');
     assert.deepEqual(pick(await plugin.call('insight')), { available: true, enabled: false, writable: true });
-    assert.equal(pick(await plugin.call('insightSession', { sessionId: 's-1' })).found, false);
+    for (const [name, payload] of [['insightSession', { sessionId: 's-1' }], ['insightTeam', { sessionId: 's-1' }], ['insightText', { sessionId: 's-1', seqs: [1] }], ['insightText', { last: true, sessionIds: ['s-1'] }]]) assert.deepEqual(pick(await plugin.call(name, payload)), { found: false, enabled: false }, name);
     assert.equal(host.asked.list, lists);
     assert.deepEqual(filesIn(dir), ['theirs.json']);
   } finally { await plugin.dispose(); fs.rmSync(dir, { recursive: true, force: true }); }

@@ -33,7 +33,7 @@ import { GEMINI_IMAGE, generateImages, imageProtocol, imageRequest, mayBeImageMo
 import { providerAddresses, providerKinds } from './lib/insight-provider.js';
 import { InsightStore } from './lib/insight-store.js';
 import { PriceHistory } from './lib/insight-price.js';
-import { sessionInsight, summarizeInsight } from './lib/insight-summary.js';
+import { TEAM_MAX, sessionInsight, summarizeInsight, teamMember, topOf } from './lib/insight-summary.js';
 import { KeyInfo } from './lib/key-info.js';
 import { Refusals } from './lib/refusal.js';
 import { SeenModels } from './lib/new-models.js';
@@ -842,7 +842,24 @@ export function apply(ctx, config) {
       session: async (id) => {
         await openInsight();
         const read = await insight.session(id);
-        return read && sessionInsight(id, insight.sessions(), read, { kindOf: kindsNow() });
+        return read && sessionInsight(id, insight.sessions(), read, { kindOf: kindsNow(), usage: await usageLog.rows() });
+      },
+      // The words of a session, read from its log for this one answer and never written down (lib/insight-text.js).
+      texts: async (id, want) => { await openInsight(); return insight.texts(id, want); },
+      team: async (id) => {
+        await openInsight();
+        const sessions = insight.sessions();
+        const top = topOf(id, sessions);
+        const first = await insight.session(top);
+        if (!first) return undefined;
+        const { agents, ...root } = sessionInsight(top, sessions, first, { kindOf: kindsNow(), usage: await usageLog.rows() });
+        const members = [{ id: top, depth: 0, tokens: root.total.tokens, calls: root.total.calls, steps: root.total.steps, toolCalls: root.total.toolCalls, ms: root.time.total, cost: root.total.cost, cwd: root.cwd, ...teamMember(first) }];
+        for (const agent of agents.slice(0, TEAM_MAX - 1)) {
+          let read;
+          try { read = await insight.session(agent.id); } catch (error) { if (error?.code === 'STOPPED') throw error; }
+          members.push(read ? { ...agent, ...teamMember(read) } : { ...agent, unread: true });
+        }
+        return { top, members, left: Math.max(0, agents.length - (TEAM_MAX - 1)) };
       },
       clear: () => insight.clear(),
       off: insightOff,
