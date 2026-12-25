@@ -68,7 +68,7 @@ test('a call that could not be compared when it was made stays out, though the c
     ['service tiers on input, the head not the cheapest', { ...base(), price_tiers: [1, 3, 7].map((price) => ({ bucket: 'input', price })) }, { inputTokens: 1_000_000 }],
     ['service tiers on output only', { ...base(), price_tiers: [18, 40].map((price) => ({ bucket: 'output', price })) }, { outputTokens: 1_000_000 }],
     ['no cache-read price, cache read used', { ...base(), pricing: { ...base().pricing, cache_read_per_1m: undefined } }, { cacheReadTokens: 1_000_000 }],
-    ['a cache write the catalog prices by assumption', base(), { inputTokens: 1000, cacheWriteTokens: 1_000_000 }],
+    ['a cache write dearer than input, with no official price for it', { ...base(), cache_write_5m_per_1m: 3.75 }, { inputTokens: 1000, cacheWriteTokens: 1_000_000 }],
   ];
   for (const [what, item, used] of cases) {
     const { plugin, record, change, session } = await setup(item);

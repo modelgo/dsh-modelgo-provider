@@ -4,6 +4,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { posix } from 'node:path';
 import { IMAGE_ROUTES } from '../lib/images.js';
 import { APIS } from '../lib/profiles.js';
+import { CHANGELOGS } from '../scripts/release-check.mjs';
 
 const url = (name) => new URL(`../${name}`, import.meta.url);
 const read = (name) => readFileSync(url(name), 'utf8');
@@ -49,7 +50,12 @@ test('the version being released is the one in the install command, the changelo
       for (const version of found) assert.equal(version, pkg.version, `${file}: ${what}`);
     }
   }
-  for (const { file, text } of PAGES.CHANGELOG) assert.equal(/^## (.+)$/m.exec(text)?.[1], pkg.version, `${file}: the newest version`);
+  // What is fixed but not released yet stands above the newest version, under its own heading; scripts/release-check.mjs keeps that out of a release.
+  for (const { file, lang, text } of PAGES.CHANGELOG) {
+    const versions = [...text.matchAll(/^## (.+)$/gm)].map((match) => match[1]);
+    if (versions[0] === CHANGELOGS[lang].unreleased) versions.shift();
+    assert.equal(versions[0], pkg.version, `${file}: the newest version`);
+  }
 });
 
 /** What a reader sees of a line: no tags, no link targets, no images. */

@@ -43,7 +43,8 @@
     "smoke:install": "node scripts/smoke-install.mjs",
     "smoke:live": "node scripts/smoke-live.mjs",
     "profiles:import": "node scripts/import-pi-models.mjs",
-    "profiles:check": "node scripts/check-profiles.mjs"
+    "profiles:check": "node scripts/check-profiles.mjs",
+    "release:check": "node scripts/release-check.mjs"
   },
   "engines": {
     "node": ">=22.19.0",

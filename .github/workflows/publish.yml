@@ -32,6 +32,8 @@ jobs:
           fi
           # A prerelease never becomes the default install.
           case "$version" in *-*) echo "DIST_TAG=next" >> "$GITHUB_ENV" ;; *) echo "DIST_TAG=latest" >> "$GITHUB_ENV" ;; esac
+      # The changelogs' "unreleased" section is for changes between releases only.
+      - run: npm run release:check
       - run: npm test
       - run: npm run smoke:e2e
       - run: npm stage publish . --access public --tag "$DIST_TAG"
