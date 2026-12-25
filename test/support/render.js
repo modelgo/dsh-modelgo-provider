@@ -235,8 +235,11 @@ export async function measureTips(chrome, { css, html, width, selector }) {
       seen.key = (await evaluate(`document.activeElement === ${all}[${i}]`)) && await sees();
       await rested();
       await send('Emulation.setTouchEmulationEnabled', { enabled: true });
-      await send('Input.synthesizeTapGesture', { x, y });
-      seen.tap = await sees();
+      // A finger down and up, not Input.synthesizeTapGesture: on Linux that one clicks nothing, not even a plain button.
+      await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+      await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      // The click and the focus that follow may still be on their way.
+      for (const until = Date.now() + 3000; !(seen.tap = await sees()) && Date.now() < until;) await new Promise((done) => setTimeout(done, 25));
       await send('Emulation.setTouchEmulationEnabled', { enabled: false });
       out.push(seen);
     }
