@@ -23,6 +23,7 @@
 - 🆕 The text of messages, prompts and commands in **Insight** is read from the logs on this computer when you look at it; it is never uploaded or written to a file. At the foot of the page you can choose **Clear Insight figures** or **Turn Insight off**.
 - 🆕 Image generation works with Gemini image models. The **Images** tab lets you search models, start from example prompts and see the images kept on this computer.
 - 🆕 You can choose a **reasoning level** for gpt-6.3-astra, claude-opus-5.6, claude-sonnet-5.6, step-5, minimax-m4, glm-5.4 and qwen4-35b-a3b.
+- 🆕 You can choose a **reasoning level** for the newly listed kimi-k3.2-flash: low, medium, high, xhigh or max. Until you choose one, it runs at its vendor's default.
 - 🐞 In peak hours a model's price is no longer covered by the notice under it, and in narrower windows names and prices no longer run into each other.
 - 🐞 Models without a discount also show their regular price in peak hours; the price right now is in the notice under it.
 - 🐞 The peak-hour hint appears as soon as you switch to a model in peak hours, before you send a message, and for each such model you try.
