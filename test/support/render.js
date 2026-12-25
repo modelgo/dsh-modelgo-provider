@@ -44,23 +44,16 @@ const inSituation = (css, situation) => {
   const swap = (text, from, to) => { if (!text.includes(from)) throw new Error(`client.js has no "${from}" any more; test/support/render.js relies on it`); return text.replaceAll(from, to); };
   const touch = situation === 'touch';
   const media = swap(swap(css, '@media (hover:none)', touch ? '@media all' : '@media not all'), '@media (hover:hover)', touch ? '@media not all' : '@media all');
-  // A background headless window can focus a button without matching :focus-visible.
-  if (situation === 'keyboard') return swap(media, '.mgo-go:not(:focus-visible)', '.mgo-go:not(:focus-visible,[data-keyboard-focus])');
   return situation === 'hover' ? swap(media, '.mgo-item:not(:hover)', '.mgo-item:not(*)') : media;
 };
 
 /** Runs in Chrome: every model row at every width, what covers what and what is cut off. */
-const measure = (widths, situation) => {
+const measure = (widths) => {
   const out = [];
   for (const root of document.querySelectorAll('[data-case]')) {
     for (const width of widths) {
       root.style.width = `${width}px`;
       for (const row of root.querySelectorAll('.mgo-item')) {
-        if (situation === 'keyboard') {
-          const button = row.querySelector('.mgo-go');
-          button.focus({ preventScroll: true });
-          button.toggleAttribute('data-keyboard-focus', !document.hasFocus() && document.activeElement === button);
-        }
         const name = row.querySelector('.mgo-name');
         const edge = row.getBoundingClientRect();
         const boxes = [];
@@ -92,6 +85,10 @@ const measure = (widths, situation) => {
             if (x > 1 && y > 1.5) covered.push(`${a.label} × ${b.label}`);
           }
         });
+        // The tallest strip of the row with nothing to see in it, from edge to edge.
+        let [blank, seen] = [0, edge.top];
+        for (const box of boxes.toSorted((a, b) => a.top - b.top)) { blank = Math.max(blank, box.top - seen); seen = Math.max(seen, box.bottom); }
+        blank = Math.max(blank, edge.bottom - seen);
         const label = name.lastElementChild;
         const struck = Boolean(row.querySelector('.mgo-pcell .mgo-was'));
         const go = row.querySelector('.mgo-go');
@@ -100,7 +97,7 @@ const measure = (widths, situation) => {
         // Side by side or on two lines, the room between Rename and New chat.
         const apart = Math.max(goBox.left - pencil.right, goBox.top - pencil.bottom);
         const reachable = Boolean(goBox?.width) && shows(go) && getComputedStyle(go).pointerEvents !== 'none' && goBox.right <= edge.right + 1;
-        out.push({ case: root.dataset.case, width, id: name.title, reachable, pencil: [pencil.width, pencil.height, apart], covered: [...new Set(covered)], name: [label.clientWidth, label.scrollWidth], stacked: getComputedStyle(row.querySelector('.mgo-facts')).display === 'flex', struck });
+        out.push({ case: root.dataset.case, width, id: name.title, height: edge.height, blank, reachable, pencil: [pencil.width, pencil.height, apart], covered: [...new Set(covered)], name: [label.clientWidth, label.scrollWidth], stacked: getComputedStyle(row.querySelector('.mgo-facts')).display === 'flex', struck });
       }
     }
   }
@@ -173,20 +170,20 @@ const measureArea = (widths) => {
   document.body.append(Object.assign(document.createElement('pre'), { id: 'measured', textContent: encodeURIComponent(JSON.stringify(out)) }));
 };
 
-/** Every model row of every case at every width: [{ case, width, id, covered, name: [shown, full], stacked, struck, reachable, pencil: [width, height, room to New chat] }]. */
+/** Every model row of every case at every width: [{ case, width, id, height, blank, covered, name: [shown, full], stacked, struck, reachable, pencil: [width, height, room to New chat] }]. */
 export const measureRows = (chrome, options) => run(chrome, measure, options);
 /** Every case, a whole page, at every width: [{ case, width, texts, covered, cut, lead, promo, figures, first }]. `first`: the first figure's colours. `dark` draws DSH's dark theme. */
 export const measurePages = (chrome, options) => run(chrome, measureArea, options);
 
 /**
- * Which notes a reader gets to see: each element of `selector` in the page is pointed at with the mouse, reached with
- * Tab and tapped, as Chrome itself does it, and its note (`.mgo-hover-tip`) looked at each time:
- * [{ text, before, hover, key, tap }]. Styles alone decide here; the page's scripts do not run.
+ * A page in a Chrome that is really pointed at, typed in and touched: `use({ evaluate, move, click, tap, tab, rested })`.
+ * It has the styles and the markup, not the page's scripts. Focus is as in a window in front, so `:focus-visible` is Chrome's own.
  */
-export async function measureTips(chrome, { css, html, width, selector }) {
+async function withPage(chrome, { css, html, width }, use) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'modelgo-chrome-'));
   const file = path.join(dir, 'page.html');
-  fs.writeFileSync(file, `${documentOf(css, { tips: html }, 'rest')}<style>[data-case]{width:${width}px;padding-top:200px}</style>`);
+  // As the styles are written: this Chrome has a mouse, so nothing is swapped but what a machine may say about it.
+  fs.writeFileSync(file, `${documentOf(css, { page: html }, 'rest')}<style>[data-case]{width:${width}px;padding-top:200px}</style>`);
   const child = spawn(chrome, ['--headless=new', '--remote-debugging-pipe', `--user-data-dir=${path.join(dir, 'profile')}`, '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--disable-extensions', '--disable-background-networking', '--disable-component-update', '--use-mock-keychain', 'about:blank'],
     { env: { ...process.env, HOME: dir }, stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
   const waiting = new Map();
@@ -215,35 +212,28 @@ export async function measureTips(chrome, { css, html, width, selector }) {
     await send('Emulation.setDeviceMetricsOverride', { width: width + 32, height: 900, deviceScaleFactor: 1, mobile: false });
     await send('Emulation.setFocusEmulationEnabled', { enabled: true });
     await send('Page.navigate', { url: `file://${file}` });
-    const all = `[...document.querySelectorAll(${JSON.stringify(selector)})]`;
     for (const until = Date.now() + 20_000; !(await evaluate(`location.protocol === 'file:' && document.readyState === 'complete'`));) {
       if (Date.now() > until) throw new Error('the page did not load');
       await new Promise((done) => setTimeout(done, 20));
     }
-    const out = [];
-    for (let i = 0, count = await evaluate(`${all}.length`); i < count; i += 1) {
-      const sees = () => evaluate(`(() => { const tip = ${all}[${i}].querySelector('.mgo-hover-tip'); const box = tip?.getBoundingClientRect(); return Boolean(box?.width && box.height && tip.checkVisibility({ opacityProperty: true, visibilityProperty: true })); })()`);
-      const rested = async () => { await evaluate('document.activeElement.blur()'); await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 }); return sees(); };
-      const [x, y, text] = await evaluate(`(() => { const el = ${all}[${i}]; el.scrollIntoView({ block: 'center' }); const box = el.getBoundingClientRect(); return [box.left + box.width / 2, box.top + box.height / 2, el.querySelector('.mgo-hover-tip')?.textContent ?? '']; })()`);
-      const seen = { text, before: await rested() };
-      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
-      seen.hover = await sees();
-      await rested();
-      // From the start of its own row, Tab until it has the focus.
-      await evaluate(`(() => { const from = document.createElement('span'); from.tabIndex = -1; ${all}[${i}].before(from); from.focus(); })()`);
-      for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
-      seen.key = (await evaluate(`document.activeElement === ${all}[${i}]`)) && await sees();
-      await rested();
-      await send('Emulation.setTouchEmulationEnabled', { enabled: true });
+    const move = (x, y) => send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+    return await use({
+      evaluate, move,
+      async click(x, y) {
+        await move(x, y);
+        for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+      },
       // A finger down and up, not Input.synthesizeTapGesture: on Linux that one clicks nothing, not even a plain button.
-      await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
-      await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-      // The click and the focus that follow may still be on their way.
-      for (const until = Date.now() + 3000; !(seen.tap = await sees()) && Date.now() < until;) await new Promise((done) => setTimeout(done, 25));
-      await send('Emulation.setTouchEmulationEnabled', { enabled: false });
-      out.push(seen);
-    }
-    return out;
+      async tap(x, y) {
+        await send('Emulation.setTouchEmulationEnabled', { enabled: true });
+        await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+        await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await send('Emulation.setTouchEmulationEnabled', { enabled: false });
+      },
+      async tab() { for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 }); },
+      /** Nothing pointed at, nothing focused. */
+      async rested() { await evaluate('document.activeElement.blur()'); await move(1, 1); },
+    });
   } finally {
     clearTimeout(timer);
     child.kill('SIGKILL');
@@ -252,11 +242,96 @@ export async function measureTips(chrome, { css, html, width, selector }) {
   }
 }
 
+/** What follows a click or a tap may still be on its way: `ask` until it says yes, for a while. */
+const soon = async (ask) => { for (const until = Date.now() + 3000; Date.now() < until;) { if (await ask()) return true; await new Promise((done) => setTimeout(done, 25)); } return ask(); };
+/** In the page: the note of an element (`.mgo-hover-tip`) is there to read. */
+const noteShows = (el) => `(() => { const tip = ${el}.querySelector('.mgo-hover-tip'); const box = tip?.getBoundingClientRect(); return Boolean(box?.width && box.height && tip.checkVisibility({ opacityProperty: true, visibilityProperty: true })); })()`;
+/** In the page: the middle of an element, scrolled into view. */
+const middle = (el) => `(() => { const el = ${el}; el.scrollIntoView({ block: 'center' }); const box = el.getBoundingClientRect(); return [box.left + box.width / 2, box.top + box.height / 2]; })()`;
+
+/** Which notes a reader gets to see, pointing at each element of `selector`, reaching it with Tab and tapping it: [{ text, before, hover, key, tap }]. */
+export const measureTips = (chrome, { selector, ...page }) => withPage(chrome, page, async ({ evaluate, move, tap, tab, rested }) => {
+  const out = [];
+  for (let i = 0, count = await evaluate(`document.querySelectorAll('${selector}').length`); i < count; i += 1) {
+    const el = `document.querySelectorAll('${selector}')[${i}]`;
+    const sees = () => evaluate(noteShows(el));
+    const [x, y] = await evaluate(middle(el));
+    await rested();
+    const seen = { text: await evaluate(`${el}.querySelector('.mgo-hover-tip')?.textContent ?? ''`), before: await sees() };
+    await move(x, y);
+    seen.hover = await sees();
+    await rested();
+    // From just before it, one Tab.
+    await evaluate(`(() => { const from = document.createElement('span'); from.tabIndex = -1; ${el}.before(from); from.focus(); })()`);
+    await tab();
+    seen.key = (await evaluate(`document.activeElement === ${el}`)) && await sees();
+    await rested();
+    await tap(x, y);
+    seen.tap = await soon(sees);
+    out.push(seen);
+  }
+  return out;
+});
+
+/** Tab through every model row, nothing pointed at: what it stops at, whether that shows then, and whether the row keeps its height: [{ id, stop, shows, ring, still }]. */
+export const measureKeys = (chrome, page) => withPage(chrome, page, async ({ evaluate, tab, rested }) => {
+  await rested();
+  await evaluate(`(() => { window.heights = new Map([...document.querySelectorAll('.mgo-item')].map((row) => [row, row.getBoundingClientRect().height])); const from = document.createElement('span'); from.tabIndex = -1; document.querySelector('.mgo-item').before(from); from.focus(); })()`);
+  const out = [];
+  for (let n = 0; n < 200; n += 1) {
+    await tab();
+    const at = await evaluate(`(() => { const el = document.activeElement; const row = el.closest('.mgo-item'); if (!row) return null; const box = el.getBoundingClientRect();
+      return { id: row.querySelector('.mgo-name').title, stop: ['mgo-rename', 'mgo-go', 'mgo-tag-btn', 'mgo-vis', 'mgo-rate', 'mgo-switch'].find((name) => el.classList.contains(name)), shows: box.width > 0 && getComputedStyle(el).opacity === '1', ring: el.matches(':focus-visible'), still: row.getBoundingClientRect().height === window.heights.get(row) }; })()`);
+    if (!at) break;
+    out.push(at);
+  }
+  return out;
+});
+
+/**
+ * Pressing parts of the image models' rows, with the mouse and with a finger. `badges`: after pressing each discount
+ * badge, [{ how, note, chosen, asked }]: its note shows, the model chosen, how many times a choice was made (each is
+ * saved). `rows`: the same after pressing a row at its name, its price and the empty room between its parts.
+ */
+export const measurePicks = (chrome, page) => withPage(chrome, page, async ({ evaluate, click, tap, rested }) => {
+  await evaluate(`window.asked = 0; document.addEventListener('change', () => { window.asked += 1; }, true)`);
+  const state = () => evaluate(`({ chosen: document.querySelector('.mgo-art-list input:checked')?.value ?? '', asked: window.asked })`);
+  const fresh = async () => { await rested(); await evaluate(`window.asked = 0; for (const input of document.querySelectorAll('.mgo-art-list input')) input.checked = false`); };
+  const [badges, rows] = [[], []];
+  for (const [how, press] of [['mouse', click], ['finger', tap]]) {
+    for (let i = 0, count = await evaluate(`document.querySelectorAll('.mgo-art-list .mgo-rate').length`); i < count; i += 1) {
+      const el = `document.querySelectorAll('.mgo-art-list .mgo-rate')[${i}]`;
+      await fresh();
+      await press(...await evaluate(middle(el)));
+      const note = await soon(() => evaluate(noteShows(el)));
+      // A choice would come with the same click; give a late one time to be seen.
+      await new Promise((done) => setTimeout(done, 100));
+      badges.push({ how, note, ...await state() });
+    }
+    for (let i = 0, count = await evaluate(`document.querySelectorAll('.mgo-art-list .mgo-pick').length`); i < count; i += 1) {
+      const row = `document.querySelectorAll('.mgo-art-list .mgo-pick')[${i}]`;
+      const places = {
+        name: middle(`${row}.querySelector('.mgo-art-id>span')`), price: middle(`${row}.querySelector('.mgo-pick-price')`),
+        // The left edge, inside the row's padding.
+        edge: `(() => { ${row}.scrollIntoView({ block: 'center' }); const box = ${row}.getBoundingClientRect(); return [box.left + 5, box.top + box.height / 2]; })()`,
+      };
+      for (const [place, where] of Object.entries(places)) {
+        await fresh();
+        await press(...await evaluate(where));
+        const id = await evaluate(`${row}.querySelector('input').value`);
+        await soon(async () => (await state()).asked > 0);
+        rows.push({ how, place, id, ...await state() });
+      }
+    }
+  }
+  return { badges, rows };
+});
+
 async function run(chrome, measure, { css, cases, widths, situation, dark }) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'modelgo-chrome-'));
   try {
     const page = path.join(dir, 'page.html');
-    fs.writeFileSync(page, `${documentOf(css, cases, situation, dark)}<script>(${measure})(${JSON.stringify(widths)}, ${JSON.stringify(situation)})</script>`);
+    fs.writeFileSync(page, `${documentOf(css, cases, situation, dark)}<script>(${measure})(${JSON.stringify(widths)})</script>`);
     const args = ['--headless=new', `--user-data-dir=${path.join(dir, 'profile')}`, '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--disable-extensions', '--disable-background-networking', '--disable-component-update', '--use-mock-keychain', '--window-size=1300,1000', '--dump-dom', `file://${page}`];
     const html = await new Promise((done, fail) => {
       execFile(chrome, args, { env: { ...process.env, HOME: dir }, timeout: 60_000, maxBuffer: 1 << 28 }, (error, stdout, stderr) => (/id="measured"/.test(stdout) ? done(stdout) : fail(new Error(`Chrome measured nothing: ${error?.message ?? ''}\n${stderr.slice(-2000)}`))));
