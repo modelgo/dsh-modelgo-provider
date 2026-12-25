@@ -3402,6 +3402,37 @@ window.__ModuleLoader__.load({
       const cost = (input * rates.input + cacheRead * rates.cacheRead + cacheWrite * rates.cacheWrite + output * rates.output) / 1_000_000;
       return { cost, rates, currency: price.currency, ...(tier && tier !== price.tiers[0] ? { tier } : {}), ...(peak ? { peak } : {}) };
     }
+    /** What a price is at `now`, when that is a peak price: the four rates, and the multiplier of the window in force (windows can differ). */
+    const peakAt = (price, now) => {
+      const { rates, peak } = estimateCall(price, undefined, now);
+      return peak && { ...rates, rate: peak.rate };
+    };
+    /** Every different peak window of these prices, and whether it is `on` at `now` (lib/peak.js windowsAt says the same of the Host's clock). */
+    const windowsAt = (prices, now) => {
+      const seen = new Map();
+      for (const w of prices.flatMap((price) => price?.peaks ?? [])) seen.set(`${w.start}|${w.end}|${w.timeZone}|${w.days}`, w);
+      return [...seen.values()].map((w) => ({ ...w, on: inPeak(now, w) }));
+    };
+    const PEAK_LOOK_MS = 20_000;
+    /**
+     * Calls `again` once a window of `windows` has opened or closed since its `on` was told, for as
+     * long as they differ. The clock is looked at every so often, and when the page comes back into
+     * view, rather than waited on until the next edge: a timer that long stands still while the computer sleeps.
+     */
+    function usePeakEdges(windows, again) {
+      const told = useRef(undefined);
+      told.current = { windows, again };
+      useEffect(() => {
+        if (!windows.length) return undefined;
+        let timer;
+        const look = () => { const now = Date.now(); if (told.current.windows.some((w) => inPeak(now, w) !== w.on)) told.current.again(); };
+        const wait = () => { timer = setTimeout(() => { look(); wait(); }, PEAK_LOOK_MS); };
+        const onVisibility = () => { if (document.visibilityState !== 'hidden') look(); };
+        wait();
+        document.addEventListener('visibilitychange', onVisibility);
+        return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', onVisibility); };
+      }, [windows.length > 0]);
+    }
     const SYMBOLS = { USD: '$' };
     /** An amount, with enough digits that a small call is not shown as nothing. */
     const money = (n, currency) => {
@@ -3558,7 +3589,8 @@ window.__ModuleLoader__.load({
      * What the price list knows of one model, read from the Host's `pricing`
      * answer: the price, the official price and discount (lib/official.js
      * discountFor, at the usual price), the price right now when that is a peak
-     * price, and why a model has none.
+     * price, and why a model has none. "Now" is this page's, at each draw: the
+     * answer may have been read hours ago (ModelsPanel draws again at each edge).
      */
     const priceFacts = (prices, id, fallback) => {
       const ok = prices && prices.enabled && !prices.problem;
@@ -3569,7 +3601,7 @@ window.__ModuleLoader__.load({
         price,
         off,
         discount: off?.discount,
-        peakNow: ok ? prices.peakNow?.[id] : undefined,
+        peakNow: ok && price ? peakAt(price, Date.now()) : undefined,
         unpriced: ok && !price ? (prices.unpriced?.find((u) => u.id === id)?.reason ?? 'unlisted') : undefined,
       };
     };
@@ -3623,7 +3655,7 @@ window.__ModuleLoader__.load({
       const { price, peakNow, unpriced } = facts;
       if (!price) return unpriced ? h('span', { className: 'mgo-pcell' }, h('span', { className: 'mgo-tag plain mgo-nop', title: t.costReason[unpriced] ?? unpriced }, t.costNoPrice)) : h('span', { className: 'mgo-pcell' });
       const cur = price.currency;
-      // The multiplier of the window in force now, as the panel found it; not the first rule's.
+      // The multiplier of the window in force now, not the first rule's.
       const rate = peakNow?.rate;
       return h('span', { className: 'mgo-pcell', title: t.priceTitle(unit(price.input, cur), unit(price.output, cur), unit(price.cacheRead, cur)) },
         h('span', { className: 'mgo-now' },
@@ -3913,6 +3945,9 @@ window.__ModuleLoader__.load({
       // made from another model list than this, leaves it empty until one works: nothing is recommended on prices or a key that could not be checked.
       // A use this page has no name for (a newer list) and a model it does not list are left out.
       const byUse = prices?.byUse;
+      // Every price below says whether it is peak now: all are drawn again when a peak window opens or closes.
+      const [, redraw] = useState(0);
+      usePeakEdges(windowsAt(Object.values(prices?.value?.prices ?? {}), Date.now()), () => redraw((n) => n + 1));
       const ids = new Set((given.data?.models ?? []).map((m) => m.id));
       // The tab order follows the labels. Keep the host's ranking within each scene.
       const byScene = new Map((byUse?.scenes ?? []).map((s) => [s.id, s.models]));
@@ -7189,7 +7224,9 @@ window.__ModuleLoader__.load({
         call('peakHint', { model }).then((value) => { if (live) setHint(value?.model === model || value?.peak === false ? value : undefined); }, () => { if (live) setHint(undefined); });
         return () => { live = false; };
       }, [model, tick, Boolean(call)]);
-      // Look again when the period ends, and every few minutes for one starting.
+      // Look again when a window opens or closes, for this model or one offered in its place.
+      usePeakEdges(hint?.windows ?? [], () => setTick((n) => n + 1));
+      // And when the period ends, and every few minutes for new prices.
       useEffect(() => {
         if (!model) return undefined;
         // Over by this page's clock and still peak by DSH's: asked again now and then, not every second.

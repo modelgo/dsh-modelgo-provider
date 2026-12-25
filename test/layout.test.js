@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { discountFor } from '../lib/official.js';
-import { parsePrice, ratesFor } from '../lib/pricing.js';
+import { parsePrice } from '../lib/pricing.js';
 import { summarize } from '../lib/usage.js';
 import { loadClient } from './support/browser.js';
 import { insightPage } from './support/insight-data.js';
@@ -33,25 +33,23 @@ const MODELS = [
 const RECOMMENDED = ['claude-opus-5.5', 'deepseek-flash', 'deepseek-v4-pro'];
 
 const mounted = async (lang, time) => {
-  const [prices, official, peakNow] = [{}, {}, {}];
+  const [prices, official] = [{}, {}];
   const models = MODELS.map(([id, input, output, was, rules, more, tiers]) => {
     const read = parsePrice({ id, model_id: id, name: id, display_name: id, pricing: { input_per_1m: String(input), output_per_1m: String(output), cache_read_per_1m: String(input / 50), currency: 'USD', mode: 'token', per_call_price: '0' }, pricing_rules: rules });
     const price = { ...(read.price ?? read), ...(tiers ? { tiers } : {}) };
     prices[id] = price;
     if (was) official[id] = { input: was[0], output: was[1], from: 'catalog', official: false, discount: discountFor(price, { input: was[0], output: was[1], currency: 'USD' }, { currency: 'USD' }) };
-    const now = ratesFor(price, { time });
-    if (now.peak) peakNow[id] = { input: now.input, output: now.output, cacheRead: now.cacheRead, rate: price.peaks[0].rate };
     return { id, defaultName: id, name: '', shown: true, image: true, contextWindow: 200000, price, ...more };
   });
   const byUse = { checked: '2026-12-23', scenes: [{ id: 'code', models: RECOMMENDED.map((id, i) => ({ id, position: i ? 'value' : 'best', figures: { score: 70 - i, cost: 1.2 + i, topScore: 70, topCost: 3 }, facts: [{ context: 200000 }, { peak: 2 }] })) }] };
   const answers = {
     models: { models, showNew: true, untouched: true, pinned: 0, writable: true },
     image: { available: true, enabled: false, model: '', dir: '/images', models: [], unread: 0 },
-    pricing: { enabled: true, keyed: true, url: 'https://example.com/pricing', source: { kind: 'site', host: 'modelgo.ai' }, fetchedAt: time, currency: 'USD', prices, unpriced: [], official: { currency: 'USD', models: official }, peakNow, byUse },
+    pricing: { enabled: true, keyed: true, url: 'https://example.com/pricing', source: { kind: 'site', host: 'modelgo.ai' }, fetchedAt: time, currency: 'USD', prices, unpriced: [], official: { currency: 'USD', models: official }, byUse },
   };
   const styles = [];
   const make = () => { const element = { style: {}, classList: { add() {}, remove() {} }, setAttribute() {}, append() {}, appendChild() {}, remove() {}, addEventListener() {} }; styles.push(element); return element; };
-  const client = loadClient({ lang, services: ['connection', 'uiConversation', 'uiWorkspace'], workspace: { startSession() {} }, session: { selectModel: async () => ({ ok: true }) }, dom: { body: make(), make }, answer: async (name) => ({ ok: true, value: answers[name] ?? {} }) });
+  const client = loadClient({ lang, clock: () => time, services: ['connection', 'uiConversation', 'uiWorkspace'], workspace: { startSession() {} }, session: { selectModel: async () => ({ ok: true }) }, dom: { body: make(), make }, answer: async (name) => ({ ok: true, value: answers[name] ?? {} }) });
   const page = client.mount('plugins.bundle.config#@model-go/dsh-modelgo-provider', { view: 'page' });
   await page.settle();
   page.find((n) => n.props.role === 'tab' && n.props.id === 'mgo-tab-models')[0].props.onClick();

@@ -4,6 +4,10 @@
 
 🆕 New · ⚡ Changed · 🐞 Fixed · 👉 For you to do after updating
 
+## Unreleased
+
+- 🐞 On a Models page left open, “Peak hours now” and the peak price appear and go as peak hours start and end, without a refresh; the peak hint above the message box no longer comes minutes late. Display only: billing was not affected.
+
 ## 0.14.0
 
 `2026-12-25`
