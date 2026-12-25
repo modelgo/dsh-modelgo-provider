@@ -1261,6 +1261,19 @@ test('Token activity distinguishes zero usage and four intensities, with equal u
   assert.deepEqual(cells.slice(-6).map((n) => n.props.className.split(' ')[1]), ['l0', 'l1', 'l2', 'l3', 'l4', 'l4']);
 });
 
+test('the note under Token activity holds in both themes: more use is the lighter blue in the dark one, so it does not call it darker', async () => {
+  const source = fs.readFileSync(new URL('../client.js', import.meta.url), 'utf8');
+  const light = (theme, n) => { const [, hex] = source.match(new RegExp(`\\n      ${theme}\\.mgo-heat-day\\.l${n}\\{background:#([0-9a-f]{6})\\}`)); return parseInt(hex.slice(0, 2), 16) * 0.2126 + parseInt(hex.slice(2, 4), 16) * 0.7152 + parseInt(hex.slice(4), 16) * 0.0722; };
+  assert.ok(light('', 4) < light('', 1));
+  assert.ok(light('body\\[data-ds-dark-theme\\] ', 4) > light('body\\[data-ds-dark-theme\\] ', 1));
+  for (const lang of LANGS) {
+    const { page } = await openUsage({ lang, answer: usageHost() });
+    const note = textOf(page.find((n) => n.props.className === 'mgo-box mgo-box-activity')[0]);
+    assert.match(note, lang === 'zh' ? /蓝色越明显，Token 越多/ : /Stronger blues mean more tokens/);
+    assert.doesNotMatch(note, /越深|越浅|dark|light/i);
+  }
+});
+
 test('the usage page in English, empty, and with estimates off', async () => {
   const en = await openUsage({ lang: 'en', answer: usageHost() });
   for (const words of [/Last 7 days/, /Last 30 days/, /Model family/, /Model/, /Project/, /Session details/, /Latest calls/, /Usage trend/, /Activity/, /Cache savings/, /Long-context and peak pricing/, /Estimated using ModelGo’s published rates/, /See your ModelGo bill for final charges/, /over 200K/]) assert.match(en.page.text(), words);

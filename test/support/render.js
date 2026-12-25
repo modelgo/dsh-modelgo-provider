@@ -93,11 +93,15 @@ const measure = (widths) => {
         const struck = Boolean(row.querySelector('.mgo-pcell .mgo-was'));
         const go = row.querySelector('.mgo-go');
         const goBox = go?.getBoundingClientRect();
+        const context = Boolean(row.querySelector('.mgo-context').getBoundingClientRect().width);
+        // A button on a line of its own, against the start of the price line under it.
+        const facts = row.querySelector('.mgo-facts').getBoundingClientRect();
+        const wrapped = goBox.top >= name.getBoundingClientRect().bottom - 1 ? Math.min(goBox.left, row.querySelector('.mgo-rename').getBoundingClientRect().top >= name.getBoundingClientRect().bottom - 1 ? row.querySelector('.mgo-rename').getBoundingClientRect().left : Infinity) - facts.left : 0;
         const pencil = row.querySelector('.mgo-rename').getBoundingClientRect();
         // Side by side or on two lines, the room between Rename and New chat.
         const apart = Math.max(goBox.left - pencil.right, goBox.top - pencil.bottom);
         const reachable = Boolean(goBox?.width) && shows(go) && getComputedStyle(go).pointerEvents !== 'none' && goBox.right <= edge.right + 1;
-        out.push({ case: root.dataset.case, width, id: name.title, height: edge.height, blank, reachable, pencil: [pencil.width, pencil.height, apart], covered: [...new Set(covered)], name: [label.clientWidth, label.scrollWidth], stacked: getComputedStyle(row.querySelector('.mgo-facts')).display === 'flex', struck });
+        out.push({ case: root.dataset.case, width, id: name.title, height: edge.height, blank, context, wrapped, reachable, pencil: [pencil.width, pencil.height, apart], covered: [...new Set(covered)], name: [label.clientWidth, label.scrollWidth], stacked: getComputedStyle(row.querySelector('.mgo-facts')).display === 'flex', struck });
       }
     }
   }
@@ -170,7 +174,7 @@ const measureArea = (widths) => {
   document.body.append(Object.assign(document.createElement('pre'), { id: 'measured', textContent: encodeURIComponent(JSON.stringify(out)) }));
 };
 
-/** Every model row of every case at every width: [{ case, width, id, height, blank, covered, name: [shown, full], stacked, struck, reachable, pencil: [width, height, room to New chat] }]. */
+/** Every model row of every case at every width: [{ case, width, id, height, blank, context, wrapped, covered, name: [shown, full], stacked, struck, reachable, pencil: [width, height, room to New chat] }]. */
 export const measureRows = (chrome, options) => run(chrome, measure, options);
 /** Every case, a whole page, at every width: [{ case, width, texts, covered, cut, lead, promo, figures, first }]. `first`: the first figure's colours. `dark` draws DSH's dark theme. */
 export const measurePages = (chrome, options) => run(chrome, measureArea, options);
@@ -291,7 +295,7 @@ export const measureKeys = (chrome, page) => withPage(chrome, page, async ({ eva
 /**
  * Pressing parts of the image models' rows, with the mouse and with a finger. `badges`: after pressing each discount
  * badge, [{ how, note, chosen, asked }]: its note shows, the model chosen, how many times a choice was made (each is
- * saved). `rows`: the same after pressing a row at its name, its price and the empty room between its parts.
+ * saved). `rows`: the same after pressing a row at its name, its price, its padding and, where it has a badge, beside that.
  */
 export const measurePicks = (chrome, page) => withPage(chrome, page, async ({ evaluate, click, tap, rested }) => {
   await evaluate(`window.asked = 0; document.addEventListener('change', () => { window.asked += 1; }, true)`);
@@ -315,6 +319,8 @@ export const measurePicks = (chrome, page) => withPage(chrome, page, async ({ ev
         // The left edge, inside the row's padding.
         edge: `(() => { ${row}.scrollIntoView({ block: 'center' }); const box = ${row}.getBoundingClientRect(); return [box.left + 5, box.top + box.height / 2]; })()`,
       };
+      // Chrome takes a finger a few pixels off a badge as meant for it, so a finger goes a little further.
+      if (await evaluate(`Boolean(${row}.querySelector('.mgo-rate'))`)) for (const off of [how === 'mouse' ? 6 : 12, 60]) places[`${off}px right of the badge`] = `(() => { ${row}.scrollIntoView({ block: 'center' }); const box = ${row}.querySelector('.mgo-rate').getBoundingClientRect(); return [Math.min(box.right + ${off}, ${row}.getBoundingClientRect().right - 5), box.top + box.height / 2]; })()`;
       for (const [place, where] of Object.entries(places)) {
         await fresh();
         await press(...await evaluate(where));

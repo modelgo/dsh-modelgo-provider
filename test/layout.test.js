@@ -13,7 +13,7 @@ import { loadClient } from './support/browser.js';
 import { insightPage } from './support/insight-data.js';
 import { chromePath, measureKeys, measurePages, measurePicks, measureRows, measureTips, toHtml } from './support/render.js';
 
-const WIDTHS = [420, 560, 659, 660, 661, 700, 760, 761, 800, 820, 821, 830, 860, 880, 895, 900, 901, 920, 940, 980, 1040, 1100];
+const WIDTHS = [420, 560, 659, 660, 661, 700, 760, 761, 800, 820, 821, 830, 860, 880, 895, 900, 901, 920, 940, 980, 981, 1040, 1100];
 /** Up to here the facts go under the name, and Rename and New chat always show; a desktop settings page (from about 908 px) keeps the columns. */
 const STACKED = 900;
 const PEAK = Date.UTC(2026, 11, 24, 9, 40); // Thursday 17:40 in Shanghai
@@ -78,6 +78,10 @@ for (const situation of ['rest', 'hover', 'touch']) {
     assert.deepEqual(rows.filter((row) => row.reachable !== (situation !== 'rest' || row.stacked)).map(at), []);
     // A line of its own for a hidden button would be 26 px and more of nothing.
     assert.deepEqual(rows.filter((row) => row.blank > 16).map((row) => `${at(row)}: ${row.blank} px of nothing`), []);
+    // The pencil's own box reaches 4 px further left than what is drawn in it.
+    assert.deepEqual(rows.filter((row) => Math.abs(row.wrapped) > 4).map((row) => `${at(row)}: ${row.wrapped} px off the price line`), []);
+    // Beside the columns a touch screen has both buttons in every row, and gives up the context for them up to 980 px.
+    assert.deepEqual(rows.filter((row) => row.context !== (row.width > (situation === 'touch' ? 980 : STACKED))).map(at), []);
     if (situation === 'hover') {
       const rest = await measureRows(chrome, { css: pages['en peak'].css, cases: Object.fromEntries(Object.entries(pages).map(([name, { html }]) => [name, html])), widths: WIDTHS, situation: 'rest' });
       assert.deepEqual(rows.filter((row, i) => row.height !== rest[i].height).map(at), [], 'pointing at a row moves nothing');
@@ -201,12 +205,13 @@ const imagePages = async () => {
 test('pressing a discount badge of an image model in a real Chrome opens its note and chooses nothing; pressing the row anywhere else chooses the model', { skip }, async () => {
   assert.ok(chrome, 'CI has a Chrome; without one the rows go unchecked');
   const { css, cases } = await imagePages();
-  const widths = [420, 700, 1100];
+  const widths = [420, 550, 700, 1100];
   const measured = await Promise.all(widths.map((width) => measurePicks(chrome, { css, html: cases.zh, width })));
   for (const [i, { badges, rows }] of measured.entries()) {
     const width = widths[i];
     assert.deepEqual(badges, ['mouse', 'mouse', 'finger', 'finger'].map((how) => ({ how, note: true, chosen: '', asked: 0 })), `${width}px`);
-    assert.equal(rows.length, 2 * 3 * 3);
+    // Mouse and finger, three rows at three places, and two more beside each of the two badges.
+    assert.equal(rows.length, 2 * (3 * 3 + 2 * 2));
     assert.deepEqual(rows.filter((row) => row.chosen !== row.id || row.asked !== 1), [], `${width}px`);
   }
 });

@@ -2299,7 +2299,9 @@ window.__ModuleLoader__.load({
       @container mgo (max-width:900px){
         .mgo-facts>.mgo-context{display:none}
         .mgo-item{position:relative;gap:4px 8px;padding:8px 60px 8px 19px}
-        .mgo-item>.mgo-item-main{flex-basis:100%;flex-wrap:wrap}
+        /* What wraps under the name starts where the price line does. */
+        .mgo-item>.mgo-item-main{flex-basis:100%;flex-wrap:wrap;box-sizing:border-box;padding-left:36px}
+        .mgo-item-main>:first-child{margin-left:-36px}
         .mgo-item-main .mgo-name{flex:0 1 auto}
         .mgo-facts{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-left:36px}
         .mgo-facts>.mgo-vis:empty{display:none}
@@ -2692,6 +2694,9 @@ window.__ModuleLoader__.load({
       .mgo-art-list label::before{content:"";position:absolute;inset:0}
       .mgo-art-list label>*,.mgo-pick .mgo-art-discount{position:relative}
       .mgo-art-list label>input{order:1}
+      /* The badge's cell can be much wider than the badge: only the badge itself is not the label. */
+      .mgo-art-list .mgo-pick .mgo-art-discount{pointer-events:none}
+      .mgo-art-list .mgo-pick .mgo-rate{pointer-events:auto}
       .mgo-art-discount .mgo-hover-tip{white-space:normal}
       @media (forced-colors:none){
         .mgo-art-list input[type=radio]{appearance:none;display:grid;place-items:center;border:1.5px solid var(--mgo-off);border-radius:50%!important;background:var(--mgo-card);cursor:inherit}
