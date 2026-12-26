@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_CONTEXT_WINDOW, DEFAULT_MAX_TOKENS, LEVELS, mergeProfiles, pickApi, resolveModel, shippedProfiles } from '../lib/profiles.js';
+import { DEFAULT_CONTEXT_WINDOW, LEVELS, mergeProfiles, pickApi, resolveModel, shippedProfiles } from '../lib/profiles.js';
 import { SITES, resolveSites } from '../lib/sites.js';
 import { baseUrlFor, redact, siteRoot } from '../lib/util.js';
 
@@ -61,7 +61,7 @@ test('an unknown model is offered plain: text only, no reasoning', () => {
   assert.equal(model.reasoning, false);
   assert.equal('thinkingLevelMap' in model, false);
   assert.equal(model.contextWindow, DEFAULT_CONTEXT_WINDOW);
-  assert.equal(model.maxTokens, DEFAULT_MAX_TOKENS);
+  assert.equal(model.maxTokens, DEFAULT_CONTEXT_WINDOW / 4);
   assert.equal(pinnedMaxTokens, undefined);
 });
 
@@ -93,7 +93,7 @@ test('a limit the site sets lower than the vendor is applied', () => {
 });
 
 test('an unsized model on a small context gets an output cap that fits it', () => {
-  assert.equal(resolveModel(site, { id: 'tiny-model', contextWindow: 8192 }).model.maxTokens, 4096);
+  assert.equal(resolveModel(site, { id: 'tiny-model', contextWindow: 8192 }).model.maxTokens, 2048);
 });
 
 // What a model can read is the site's statement about that model; the plugin does not second-guess it.
@@ -122,7 +122,7 @@ test('deepseek-flash offers low, high and max, can turn thinking off, and is siz
   const shipped = shippedProfiles()['deepseek-flash'];
   assert.deepEqual(['contextWindow', 'maxTokens', 'input'].filter((field) => field in shipped), []);
   assert.equal(model.contextWindow, 1000000);
-  assert.equal(resolveModel(site, { ...listed, maxTokens: 393216 }).model.maxTokens, 393216);
+  assert.equal(resolveModel(site, { ...listed, maxTokens: 65536 }).model.maxTokens, 65536);
 });
 
 test('every DeepSeek model carries the switches its multi-turn tool calls need', () => {
@@ -171,10 +171,10 @@ test('the Kimi K3 series offers the levels its vendor documents, by name on ever
   const three = ['low', 'high', 'max'];
   const offered = { 'kimi-k3': three, 'kimi-k3.1-pro': three, 'kimi-k3.1-pro-highspeed': three, 'kimi-k3.2-flash': ['low', 'medium', 'high', 'xhigh', 'max'] };
   for (const [id, expected] of Object.entries(offered)) {
-    const { model } = resolveModel(site, { id, contextWindow: 1048576, maxTokens: 131072, input: ['text', 'image', 'video'] });
+    const { model } = resolveModel(site, { id, contextWindow: 1048576, maxTokens: 65536, input: ['text', 'image', 'video'] });
     assert.deepEqual(levels(model), expected, id);
     for (const level of expected) assert.equal(model.thinkingLevelMap[level], level, id);
-    assert.deepEqual([model.api, model.contextWindow, model.maxTokens, model.input], ['openai-completions', 1048576, 131072, ['text', 'image']], id);
+    assert.deepEqual([model.api, model.contextWindow, model.maxTokens, model.input], ['openai-completions', 1048576, 65536, ['text', 'image']], id);
     assert.deepEqual(model.compat, {
       supportsDeveloperRole: false,
       supportsReasoningEffort: true,

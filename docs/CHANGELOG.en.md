@@ -6,6 +6,10 @@
 
 ## Unreleased
 
+- 🐞 A request's maximum output no longer comes near the whole context: ModelGo sets aside its cost first, which held up a lot of balance. It is now at most 128,000 and a quarter of the context; most models still default to 32,768.
+- 👉 If you set `maxTokens`: what goes over the model's output limit is no longer sent, and the **Models** tab says under that model what is sent and why. See [Configuration](configuration.en.md#maximum-output-maxtokens).
+- ⚡ The notice on a refused call tells apart no balance, too little for this request, a balance held by calls still running, and too little budget. **Top up** shows only where it helps.
+- 🐞 Claude models no longer show a block of raw JSON when a call is refused over the balance or a budget.
 - 🐞 OpenAI protocol: cache writes are priced at their own rate, not input's, so amazon.ergo-1.0 etc. no longer read too low; reasoning tokens are recorded. Calls with cache writes dearer than input stay out of **Saved vs. official**. Earlier records stay as is.
 - ⚡ At common panel widths the **Models** tab shows one model per line, with prices, discounts and switches lined up.
 - ⚡ On the pick cards, the price, the discount and **New chat** share one line, and the three cards line up.

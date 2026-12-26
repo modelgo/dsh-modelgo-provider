@@ -216,15 +216,19 @@ const cls = (error_class) => ({ error_class });
 /** What the plugin noted, as index.js keeps it, and its answer to the page. */
 const refusals = new Refusals();
 const refusalFor = (payload, retry = true) => { const by = refusals.of(payload, payload.text); return by ? { by, retry } : {}; };
-/** A failure as it leaves the plugin's own adapter: the very same, and noted when it was such a refusal. */
+/** A failure as it leaves the plugin's own adapter: its text the very same, under DSH's code for a used-up quota and noted when it was such a refusal. */
 const through = async (failure) => {
   const chunk = { type: 'finish', reason: { kind: 'error', failure } };
   const before = structuredClone(chunk);
-  for await (const out of watched([chunk], (message, refusal) => refusals.note({ sessionId: 's1' }, message, refusal))) {
-    assert.equal(out, chunk);
-    assert.deepEqual(out, before, 'nothing is added to the text');
+  let noted;
+  let left;
+  for await (const out of watched([chunk], (message, refusal) => { noted = refusal; refusals.note({ sessionId: 's1' }, message, refusal); })) {
+    assert.deepEqual(chunk, before, 'what came is not changed');
+    assert.deepEqual(out, noted ? { ...before, reason: { ...before.reason, failure: { ...failure, code: 'QUOTA' } } } : before, 'nothing is added to the text');
+    if (!noted || failure.code === 'QUOTA') assert.equal(out, chunk);
+    left = out.reason.failure;
   }
-  return failure;
+  return left;
 };
 const low = () => through({ code: 'QUOTA', message: wire(cls('billing_insufficient'))[0] });
 
@@ -274,8 +278,8 @@ test('a call the balance stopped: "Top up" and "Retry", which says what it sends
   }
 });
 
-test('a limit or a budget used up is named, with "Retry" and without "Top up"', async () => {
-  const said = { api_key_limit_reached: [4022, /密钥的限额已用完/], workspace_budget_limit_reached: [4023, /所在空间的预算已用完/], member_budget_limit_reached: [4024, /成员预算已用完/], key_budget_limit_reached: [4025, /密钥的预算已用完/] };
+test('a limit or a budget that does not cover the call is named, with "Retry" and without "Top up"', async () => {
+  const said = { api_key_limit_reached: [4022, /密钥剩余的消费限额不够这次请求/], workspace_budget_limit_reached: [4023, /所在空间的剩余预算不够这次请求/], member_budget_limit_reached: [4024, /剩余成员预算不够这次请求/], key_budget_limit_reached: [4025, /密钥的剩余预算不够这次请求/] };
   for (const [name, [app_error_id, words]] of Object.entries(said)) {
     // The sentence of another reason beside it changes nothing.
     for (const message of [...wire(cls(name)), ...wire({ app_error_id }), ...wire({ ...cls(name), app_error_id }), ...wire(cls(name), { message: JSON.stringify({ metadata: cls('billing_insufficient') }) })]) {
@@ -284,6 +288,62 @@ test('a limit or a budget used up is named, with "Retry" and without "Top up"', 
       assert.equal(topup(view), undefined, name);
       assert.ok(retry(view));
     }
+  }
+});
+
+/** The gateway's own answers, whole, on Chat Completions and on Messages, as the SDKs render them; `error.code` is the status or a word. */
+const SHORT = 'Your available balance cannot cover this request. Add funds or reduce the request size, then retry. Top up at https://console.modelgo.ai/billing?from=api_reservation_exceeds_funds';
+const answers = (metadata, message = SHORT) => [402, 'insufficient_quota'].flatMap((code) => [
+  `402: ${JSON.stringify({ message, type: 'insufficient_quota', param: null, code, metadata: { request_id: 'gw_1', ...metadata } })}`,
+  `402 ${JSON.stringify({ type: 'error', error: { type: 'billing_error', message, code, metadata: { request_id: 'gw_1', ...metadata } }, request_id: 'gw_1' })}`,
+]);
+const BALANCE = { error_code: 'TENANT_BALANCE_INSUFFICIENT', block_layer: 'tenant_billing' };
+const FUNDS = { ...BALANCE, reason: 'reservation_exceeds_funds' };
+/** By the reason the page is told: what the answer holds, the words in Chinese and English, and whether topping up is offered. */
+const CASES = {
+  billing_insufficient: [BALANCE, /没有可用余额.*充值后点“重试”/, /no balance left/, true],
+  reservation_exceeds_funds: [FUNDS, /可用余额不够预留这次请求.*换一个便宜些的模型/, /does not cover this request.*cheaper model/, true],
+  temporary_hold: [{ ...FUNDS, shortfall_cause: 'temporary_hold' }, /被其他进行中的请求占用.*不用充值/, /held by other calls.*No need to top up/, false],
+  member_budget_limit_reached: [{ error_code: 'MEMBER_BUDGET_LIMIT_REACHED' }, /剩余成员预算不够.*管理员调高预算/, /left of your member budget/, false],
+  workspace_budget_limit_reached: [{ error_code: 'WORKSPACE_BUDGET_LIMIT_REACHED' }, /所在空间的剩余预算不够.*管理员调高预算/, /left of the workspace budget/, false],
+  key_budget_limit_reached: [{ error_code: 'KEY_BUDGET_LIMIT_REACHED' }, /密钥的剩余预算不够.*管理员调高预算/, /left of this key's budget/, false],
+};
+const CLASS = { billing_insufficient: 4021, reservation_exceeds_funds: 4021, temporary_hold: 4021, workspace_budget_limit_reached: 4023, member_budget_limit_reached: 4024, key_budget_limit_reached: 4025 };
+
+test('each refusal says what is short and what helps, on both protocols and in both languages, with or without a class beside the code', async () => {
+  for (const [by, [metadata, zh, en, tops]] of Object.entries(CASES)) {
+    const named = { ...metadata, app_error_id: CLASS[by], error_class: CLASS[by] === 4021 ? 'billing_insufficient' : by };
+    for (const message of [...answers(metadata), ...answers(named)]) {
+      for (const [lang, words] of [['zh', zh], ['en', en]]) {
+        // As DSH codes them: it knows OpenAI's words for a used-up quota, not the Messages API's.
+        const failure = await through({ code: message.startsWith('402:') ? 'QUOTA' : 'PI_AI_ERROR', status: 402, message });
+        assert.equal(failure.code, 'QUOTA', 'DSH shows one sentence, not the JSON');
+        const { view } = await failed(failure, { lang });
+        assert.match(view.text(), words, message);
+        assert.doesNotMatch(view.text(), /已用完|used up/);
+        assert.equal(topup(view)?.props.href, tops ? LINKS[lang].topupFailed : undefined, `${by} ${lang}`);
+        assert.ok(retry(view));
+      }
+    }
+  }
+  // The key's own limit has a class and no code.
+  assert.match((await failed(await through({ code: 'PI_AI_ERROR', message: answers({ error_class: 'api_key_limit_reached' })[1] }))).view.text(), /剩余的消费限额不够/);
+});
+
+test('the reason alone is enough, and the code counts before a class that says otherwise', async () => {
+  const by = async (metadata) => { const failure = await through({ status: 402, message: answers(metadata)[1] }); return refusals.of({ sessionId: 's1' }, failure.message); };
+  assert.equal(await by({ reason: 'reservation_exceeds_funds' }), 'reservation_exceeds_funds');
+  assert.equal(await by({ reason: 'reservation_exceeds_funds', shortfall_cause: 'temporary_hold' }), 'temporary_hold');
+  assert.equal(await by({ error_code: 'MEMBER_BUDGET_LIMIT_REACHED', error_class: 'billing_insufficient' }), 'member_budget_limit_reached');
+  assert.equal(await by({ error_code: 'SOMETHING_NEW', error_class: 'billing_insufficient' }), 'billing_insufficient');
+  for (const metadata of [{ reason: 'something_else' }, { error_code: 'SOMETHING_NEW' }, { error_code: 'toString' }, { error_code: ['TENANT_BALANCE_INSUFFICIENT'] }, { error_class: 'provider_payment_required', reason: 'reservation_exceeds_funds' }, { shortfall_cause: 'temporary_hold' }]) assert.equal(await by({ ...metadata, request_id: JSON.stringify(metadata) }), undefined, JSON.stringify(metadata));
+});
+
+test('without a retry button the notice says to send the message again', async () => {
+  for (const metadata of [BALANCE, FUNDS]) for (const [lang, words] of [['zh', /在输入框里再发一次消息/], ['en', /send your message again/]]) {
+    const { view } = await failed(await through({ status: 402, message: answers(metadata)[0] }), { lang, prompt: null });
+    assert.match(view.text(), words);
+    assert.doesNotMatch(view.text(), /点“重试”|Try again/);
   }
 });
 
@@ -468,10 +528,10 @@ const pictured = async (t, status, error, { callId = 'call-1', shownAs = callId 
 };
 test('a picture the balance stopped links to top up; one stopped by a budget, or by anything else, does not; the model reads no mark', async (t) => {
   const { said, view } = await pictured(t, 402, { metadata: cls('billing_insufficient') });
-  assert.match(said, /^The ModelGo account balance is too low/);
+  assert.match(said, /^The ModelGo account has no balance left/);
   assert.equal(topup(view).props.href, LINKS.zh.topupFailed);
-  assert.match(view.text(), /balance is too low.*充值后，在对话里再说一次要画什么/);
-  const others = [[500, { message: 'The ModelGo account balance is too low for this image.' }], [500, { message: '[modelgo:billing_insufficient] x' }], [402, { metadata: cls('workspace_budget_limit_reached') }], [402, { message: 'insufficient billing balance' }], [402, { metadata: { app_error_id: { toString: 1 } } }], [429, {}]];
+  assert.match(view.text(), /no balance left.*充值后，在对话里再说一次要画什么/);
+  const others = [[500, { message: 'The ModelGo account has no balance left for this image.' }], [500, { message: '[modelgo:billing_insufficient] x' }], [402, { metadata: cls('workspace_budget_limit_reached') }], [402, { message: 'insufficient billing balance' }], [402, { metadata: { app_error_id: { toString: 1 } } }], [429, {}]];
   for (const [status, error] of others) {
     const other = await pictured(t, status, error);
     assert.doesNotMatch(other.said, status === 500 ? /^\[modelgo/ : /\[modelgo/);
