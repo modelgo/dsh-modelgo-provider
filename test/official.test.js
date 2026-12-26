@@ -221,12 +221,13 @@ test('the shipped list: no model the backend named as mispriced; Qwen compared a
   assert.equal(shipped.verified.has('gemini-3.5-flash'), false);
   // Priced in CNY by the vendor, kept in CNY, each with its page and the day it was read; every other one in USD.
   const file = JSON.parse(readFileSync(new URL('../data/official-prices.json', import.meta.url), 'utf8')).catalog_verified;
+  const map = JSON.parse(readFileSync(new URL('../scripts/official-price-map.json', import.meta.url), 'utf8')).models;
   for (const [id, checked] of shipped.verified) {
     const cny = /^(glm|kimi|minimax|qwen|step)/.test(id);
     assert.equal(checked.currency, cny ? 'CNY' : 'USD', id);
     if (!cny) continue;
     assert.match(file[id].source, /^https:\/\//, id);
-    assert.ok(checked.vendor, `${id}: the exchange rate is asked vendor by vendor`);
+    assert.equal(file[id].vendor, map[id].vendor, `${id}: the exchange rate is asked vendor by vendor, by the map's names`);
     assert.match(checked.checkedOn, /^\d{4}-\d{2}-\d{2}$/, id);
   }
   assert.equal([...shipped.verified.values()].filter((checked) => checked.currency === 'CNY').length, 23);

@@ -251,3 +251,11 @@ test('a call keeps the official cost of the rate it was made at; the next one, a
   assert.deepEqual(await costs(), [1.791, 1.8462]);
   await plugin.dispose();
 });
+
+test('one vendor written two ways has one vote', () => {
+  const written = { ...SHIPPED, verified: new Map([...SHIPPED.verified].map(([id, seen]) => [id, ['glm-5', 'glm-5.1', 'glm-5.2'].includes(id) ? { ...seen, vendor: ' Z.AI ' } : seen])) };
+  const glm = idsOf('Z.ai');
+  const { prices } = tableOf(catalogAt(6.6, times(glm, 1.05)).filter(({ model_id: id }) => glm.includes(id)));
+  const { rate, given } = catalogRates(prices, written);
+  assert.deepEqual([rate, given.size], [undefined, 1]);
+});

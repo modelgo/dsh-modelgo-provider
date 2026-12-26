@@ -134,6 +134,19 @@ test('the saving: about signs, currencies apart, what has no figure is counted, 
   }
 });
 
+test('calls left out for an unchecked cache-read price are told apart from those priced by another rule', async () => {
+  for (const lang of ['en', 'zh']) {
+    const answer = (name, payload) => {
+      if (name !== 'insight') return undefined;
+      const value = data.answer(name, payload);
+      return { ...value, elsewhere: { ...value.elsewhere, none: { model: 0, time: 0, rule: 2, cache: 3, calendar: 0, empty: 0, local: 0 } } };
+    };
+    const { page, words } = await open(lang, { answer });
+    const tip = words(page.find((n) => n.props.id === 'mgo-in-excluded')[0]);
+    assert.match(tip, lang === 'zh' ? /计价规则不一致 2 次.*缓存读价未核对 3 次/ : /2 priced in a way that cannot be compared.*3 with an unchecked cache-read price/);
+  }
+});
+
 test('only positive differences receive the savings highlight when currencies disagree', async () => {
   const money = [
     { currency: 'USD', calls: 1, official: 5, modelgo: 3, saved: 2 },
