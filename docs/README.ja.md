@@ -23,7 +23,7 @@
 コマンドライン：
 
 ```sh
-dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.14.0
+dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.14.1
 ```
 
 ほかのプロファイルでは `--profile tui` または `--profile headless` を指定します。
