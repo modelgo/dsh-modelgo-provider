@@ -883,6 +883,21 @@ const openModels = async (options) => {
 const rowOf = (page, id) => page.find((n) => /^mgo-item\b/.test(n.props.className ?? '') && n.type === 'li' && within(n, (m) => m.props.className === 'mgo-name' && m.props.title === id).length)[0];
 const textOf = (node) => (Array.isArray(node) ? node.map(textOf).join(' ') : node && typeof node === 'object' ? textOf(node.children) : typeof node === 'string' || typeof node === 'number' ? String(node) : '').replace(/\s+/g, ' ').trim();
 
+test('a `maxTokens` from the configuration of which less is sent is told in the model\'s row: how much was written, how much goes out, and why', async () => {
+  const cut = (why, sent) => ({ outputCut: { asked: 1048576, sent, why } });
+  const list = [model('gpt-a', cut('model', 128000)), model('gpt-b', cut('context', 131072)), model('gpt-c', cut('unknown', 50000)), model('gpt-d')];
+  const words = {
+    zh: [/^配置里的 maxTokens 写了 1,048,576，实际按 128,000 发送：这是该模型的输出上限。$/, /按 131,072 发送：不超过上下文的一半/, /按 50,000 发送：不知道该模型的输出上限/],
+    en: [/^maxTokens is set to 1,048,576 in the configuration; 128,000 is sent: that is the model's output limit\.$/, /131,072 is sent: at most half the context/, /50,000 is sent: the model's output limit is not known/],
+  };
+  for (const lang of LANGS) {
+    const { page } = await openModels({ lang, answer: keeper(list).answer });
+    const said = list.map((m) => within(rowOf(page, m.id), (n) => /mgo-output-cut/.test(n.props.className ?? '')).map(textOf));
+    words[lang].forEach((expected, i) => assert.match(said[i][0], expected));
+    assert.deepEqual(said[3], [], 'nothing cut, nothing said');
+  }
+});
+
 test('chat rows show the supported inputs, an arrow and text output with a localized tooltip', async () => {
   const list = [model('gpt-a', { text: true }), model('gpt-b', { image: true }), model('gpt-c', { text: false, image: true })];
   for (const lang of LANGS) {
