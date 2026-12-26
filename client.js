@@ -285,12 +285,18 @@ window.__ModuleLoader__.load({
       fundsStale: (when) => `更新失败，当前显示 ${when} 的数据。`,
       blocked: {
         billing_insufficient: 'ModelGo 账户余额不足，这次调用没有成功。充值后点“重试”；用的是团队的密钥时，请联系管理员充值。',
-        api_key_limit_reached: '这把密钥的限额已用完，这次调用没有成功。可以在 ModelGo 控制台调高限额，或等限额重置后重试。',
-        key_budget_limit_reached: '这把密钥的预算已用完，这次调用没有成功。请调高预算，或等预算重置后重试。',
-        workspace_budget_limit_reached: '所在空间的预算已用完，这次调用没有成功。请联系空间管理员，处理后再重试。',
-        member_budget_limit_reached: '你在这个空间的成员预算已用完，这次调用没有成功。请联系空间管理员，处理后再重试。',
+        reservation_exceeds_funds: '余额已用完，或不够预留这次请求：ModelGo 会先按最大输出预留费用。请充值后点“重试”；还有余额时，也可以换一个便宜些的模型。用的是团队的密钥时，请联系管理员充值。',
+        temporary_hold: '余额暂时被其他进行中的请求占用，这次调用没有成功。不用充值，等那些请求结束后再重试。',
+        api_key_limit_reached: '这把密钥剩余的消费限额不够这次请求。可以在 ModelGo 控制台调高限额，或等限额重置后重试。',
+        key_budget_limit_reached: '这把密钥的剩余预算不够这次请求。请联系管理员调高预算，或等预算重置后重试。',
+        workspace_budget_limit_reached: '所在空间的剩余预算不够这次请求。请联系空间管理员调高预算，再重试。',
+        member_budget_limit_reached: '你在这个空间的剩余成员预算不够这次请求。请联系空间管理员调高预算，再重试。',
       },
-      blockedByHand: 'ModelGo 账户余额不足，这次调用没有成功。充值后，在输入框里再发一次消息继续；用的是团队的密钥时，请联系管理员充值。',
+      // Where DSH cannot send the retry itself.
+      blockedByHand: {
+        billing_insufficient: 'ModelGo 账户余额不足，这次调用没有成功。充值后，在输入框里再发一次消息继续；用的是团队的密钥时，请联系管理员充值。',
+        reservation_exceeds_funds: '余额已用完，或不够预留这次请求：ModelGo 会先按最大输出预留费用。请充值后，在输入框里再发一次消息；还有余额时，也可以换一个便宜些的模型。用的是团队的密钥时，请联系管理员充值。',
+      },
       blockedRetry: '重试（发一条“继续”）',
       blockedQueued: '已有排队中的消息，这里不再发送。',
       blockedRetrySays: '继续',
@@ -323,6 +329,7 @@ window.__ModuleLoader__.load({
       hiddenHint: '已从会话的模型选择器中隐藏',
       filterUnlisted: '广场未收录',
       unlistedHint: '当前密钥可用，但模型广场未列出',
+      outputCut: ({ asked, sent, why }) => `配置里的 maxTokens 写了 ${asked.toLocaleString('en-US')}，实际按 ${sent.toLocaleString('en-US')} 发送：${{ model: '这是该模型的输出上限', context: '不超过上下文的一半，给输入留出空间', unknown: '不知道该模型的输出上限，这时最多发送 128,000' }[why]}。`,
       unlistedTag: '未在模型广场展示',
       unlistedNote: '这些模型未在模型广场展示，默认不列出。需要的话在这里打开，就会出现在选择器里。',
       unlistedFound: (n) => `另有 ${n} 个匹配的模型未在模型广场展示。`,
@@ -953,12 +960,18 @@ window.__ModuleLoader__.load({
       fundsStale: (when) => `Update failed. Showing data from ${when}.`,
       blocked: {
         billing_insufficient: 'The ModelGo account balance is too low, so this call did not go through. Top up, then choose Try again. With a team\'s key, ask your admin to top up.',
-        api_key_limit_reached: 'This key\'s limit is used up, so this call did not go through. Raise the limit in the ModelGo console, or retry after it resets.',
-        key_budget_limit_reached: 'This key\'s budget is used up, so this call did not go through. Raise the budget, or retry after it resets.',
-        workspace_budget_limit_reached: 'The workspace budget is used up, so this call did not go through. Ask your workspace admin, then retry.',
-        member_budget_limit_reached: 'Your member budget in this workspace is used up, so this call did not go through. Ask your workspace admin, then retry.',
+        reservation_exceeds_funds: 'Your balance is used up, or cannot cover this request: the cost of the longest possible reply is set aside first. Top up, then choose Try again; with balance left, a cheaper model may do. With a team\'s key, ask your admin to top up.',
+        temporary_hold: 'Your balance is held by other calls that are still running, so this one did not go through. No need to top up: try again once they have finished.',
+        api_key_limit_reached: 'What is left of this key\'s spending limit does not cover this request. Raise the limit in the ModelGo console, or retry after it resets.',
+        key_budget_limit_reached: 'What is left of this key\'s budget does not cover this request. Ask your admin to raise it, or retry after it resets.',
+        workspace_budget_limit_reached: 'What is left of the workspace budget does not cover this request. Ask your workspace admin to raise it, then retry.',
+        member_budget_limit_reached: 'What is left of your member budget in this workspace does not cover this request. Ask your workspace admin to raise it, then retry.',
       },
-      blockedByHand: 'The ModelGo account balance is too low, so this call did not go through. Top up, then send your message again from the message box. With a team\'s key, ask your admin to top up.',
+      // Where DSH cannot send the retry itself.
+      blockedByHand: {
+        billing_insufficient: 'The ModelGo account balance is too low, so this call did not go through. Top up, then send your message again from the message box. With a team\'s key, ask your admin to top up.',
+        reservation_exceeds_funds: 'Your balance is used up, or cannot cover this request: the cost of the longest possible reply is set aside first. Top up, then send your message again from the message box; with balance left, a cheaper model may do. With a team\'s key, ask your admin to top up.',
+      },
       blockedRetry: 'Try again (sends "Continue")',
       blockedQueued: 'A message is already waiting in the queue, so nothing more is sent here.',
       blockedRetrySays: 'Continue',
@@ -991,6 +1004,7 @@ window.__ModuleLoader__.load({
       hiddenHint: 'Hidden from the chat model picker',
       filterUnlisted: 'Not in marketplace',
       unlistedHint: 'Available to your key but absent from the marketplace',
+      outputCut: ({ asked, sent, why }) => `maxTokens is set to ${asked.toLocaleString('en-US')} in the configuration; ${sent.toLocaleString('en-US')} is sent: ${{ model: 'that is the model\'s output limit', context: 'at most half the context, to leave room for the input', unknown: 'the model\'s output limit is not known, so at most 128,000' }[why]}.`,
       unlistedTag: 'Not shown in the model marketplace',
       unlistedNote: 'The model marketplace does not show these models, so they are not listed by default. Turn one on here and it appears in the picker.',
       unlistedFound: (n) => `${n} more matching model${n === 1 ? ' is' : 's are'} not shown in the model marketplace.`,
@@ -2013,6 +2027,8 @@ window.__ModuleLoader__.load({
         .mgo-limits li>:last-child:empty{display:none}
       }
       .mgo-blocked p{margin:0}
+      /* Without this much room beside the buttons, the text gets a line of its own. */
+      .mgo-blocked .mgo-grow{flex:1 1 300px}
       .mgo-blocked .mgo-btn{height:28px;font-size:12px}
       .mgo-key{display:flex;flex-direction:column;gap:8px}
       .mgo-hero .mgo-notice{background:var(--mgo-glass)}
@@ -3899,6 +3915,7 @@ window.__ModuleLoader__.load({
           h('span', { className: 'mgo-context', title: t.context(tokens(m.contextWindow)) }, tokens(m.contextWindow)),
           h('input', { id: switchId, type: 'checkbox', role: 'switch', className: 'mgo-switch', 'aria-label': t.modelSwitch(m.id), checked: shown, disabled: locked, onChange: toggle })),
         m.unlisted ? h('p', { className: 'mgo-item-sub mgo-unlisted' }, h('span', null, t.unlistedTag)) : null,
+        m.outputCut ? h('p', { className: 'mgo-item-sub mgo-output-cut' }, h('span', { role: 'note' }, t.outputCut(m.outputCut))) : null,
         rule ? h('p', { className: 'mgo-item-sub' },
           h('span', null, rule),
           // During a peak window, what a call costs right now, as the price tab said it.
@@ -7745,7 +7762,8 @@ window.__ModuleLoader__.load({
      * A failed turn, for the plugin to say whether ModelGo refused one of its own calls for want of money
      * (lib/refusal.js `Refusals`). The page never reads a reason out of the failure's text, which any provider can write.
      */
-    const TOPUP = 'billing_insufficient';
+    /** The refusals topping up helps with. */
+    const TOPUP = ['billing_insufficient', 'reservation_exceeds_funds'];
     const turnBlocked = {
       kind: TURN_BLOCKED,
       match: (event) => (event.type === 'turn/end' && event.data?.reason?.kind === 'error' ? { id: String(event.data.turn), role: 'start' } : null),
@@ -7760,7 +7778,7 @@ window.__ModuleLoader__.load({
         return { kind: 'turn', turn: state.turn, key: TURN_BLOCKED, value: state };
       },
     };
-    const REASONS = ['billing_insufficient', 'api_key_limit_reached', 'key_budget_limit_reached', 'workspace_budget_limit_reached', 'member_budget_limit_reached'];
+    const REASONS = [...TOPUP, 'temporary_hold', 'api_key_limit_reached', 'key_budget_limit_reached', 'workspace_budget_limit_reached', 'member_budget_limit_reached'];
     /** Asks the plugin about one failure. @param where - `{ sessionId }` or `{ callId }`. @returns `{ by, retry }`, or undefined: not one of those. */
     function useRefusal(where, text) {
       const [n, setN] = useState(0);
@@ -8102,7 +8120,7 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * Under a turn ModelGo refused for want of money: why, the way to top up when it is the balance, and
+     * Under a turn ModelGo refused for want of money: why, the way to top up when that helps, and
      * "Retry". Nothing opens or is sent by itself. DSH's own "go on after a failure" (an empty prompt) does
      * not take this failure, so a retry is a short message, as its button says. Gone once the conversation went on.
      * Every retry of one failure carries the same `requestId`, on this page, after a reload and in another window:
@@ -8148,8 +8166,8 @@ window.__ModuleLoader__.load({
       const idle = state === 'idle';
       const held = canRetry && !sent && !idle && waiting();
       return h('div', { className: 'mgo-notice warn mgo-blocked' },
-        h('p', { className: 'mgo-grow', role: 'status' }, by === TOPUP && !canRetry ? t.blockedByHand : t.blocked[by]),
-        by === TOPUP ? h(FailedTopup, { key: 'topup', t, className: 'mgo-btn primary' }) : null,
+        h('p', { className: 'mgo-grow', role: 'status' }, (!canRetry && t.blockedByHand[by]) || t.blocked[by]),
+        TOPUP.includes(by) ? h(FailedTopup, { key: 'topup', t, className: 'mgo-btn primary' }) : null,
         canRetry && !idle ? h('button', { key: 'retry', type: 'button', className: 'mgo-btn', disabled: sent || held, onClick: retry }, sent ? t.blockedRetrying : t.blockedRetry) : null,
         held ? h('p', { key: 'held', className: 'mgo-note', role: 'status' }, t.blockedQueued) : null,
         idle ? h('p', { key: 'idle', className: 'mgo-note', role: 'status' }, waiting() ? t.blockedInQueue : t.blockedNoTurn) : null,
@@ -8183,7 +8201,7 @@ window.__ModuleLoader__.load({
       if (block.isError || !images.length) {
         const stopped = /abort/i.test(text) && !/ModelGo/.test(text);
         return h('div', { className: 'mgo-tool' }, h('p', null, stopped ? t.drawStopped : t.drawFailed), stopped ? null : h('p', { className: 'mgo-msg bad' }, text.replace(/^Error: /, '')),
-          refusal?.by === TOPUP ? h('p', { className: 'mgo-note' }, h(FailedTopup, { t, className: 'mgo-link', after: ' ' }), t.imageTopup) : null);
+          TOPUP.includes(refusal?.by) ? h('p', { className: 'mgo-note' }, h(FailedTopup, { t, className: 'mgo-link', after: ' ' }), t.imageTopup) : null);
       }
       return h('div', { className: 'mgo-tool' },
         h('p', null, t.drew(images.length)),

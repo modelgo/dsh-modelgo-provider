@@ -86,7 +86,8 @@ test('every shipped profile names a supported wire API', () => {
   for (const [id, p] of Object.entries(profiles)) assert.match(p.api, /^(openai-completions|anthropic-messages|openai-responses)$/, id);
 });
 
-// Observed live: the site refuses max_tokens=128000 for this model and accepts 64000.
+// Observed live in November: the site refused max_tokens=128000 for this model and accepted 64000. On 2026-12-26 it took 128000;
+// the default stays, and a user may set as much (`outputLimits`).
 test('a limit the site sets lower than the vendor is applied', () => {
   assert.equal(resolveModel(site, { id: 'claude-sonnet-4.6' }).model.maxTokens, 64000);
   assert.equal(resolveModel(site, { id: 'claude-sonnet-5' }).model.maxTokens, 128000);
@@ -122,7 +123,7 @@ test('deepseek-flash offers low, high and max, can turn thinking off, and is siz
   const shipped = shippedProfiles()['deepseek-flash'];
   assert.deepEqual(['contextWindow', 'maxTokens', 'input'].filter((field) => field in shipped), []);
   assert.equal(model.contextWindow, 1000000);
-  assert.equal(resolveModel(site, { ...listed, maxTokens: 393216 }).model.maxTokens, 393216);
+  assert.equal(resolveModel(site, { ...listed, maxTokens: 393216 }).model.maxTokens, 128000);
 });
 
 test('every DeepSeek model carries the switches its multi-turn tool calls need', () => {
@@ -171,10 +172,10 @@ test('the Kimi K3 series offers the levels its vendor documents, by name on ever
   const three = ['low', 'high', 'max'];
   const offered = { 'kimi-k3': three, 'kimi-k3.1-pro': three, 'kimi-k3.1-pro-highspeed': three, 'kimi-k3.2-flash': ['low', 'medium', 'high', 'xhigh', 'max'] };
   for (const [id, expected] of Object.entries(offered)) {
-    const { model } = resolveModel(site, { id, contextWindow: 1048576, maxTokens: 131072, input: ['text', 'image', 'video'] });
+    const { model } = resolveModel(site, { id, contextWindow: 1048576, maxTokens: 128000, input: ['text', 'image', 'video'] });
     assert.deepEqual(levels(model), expected, id);
     for (const level of expected) assert.equal(model.thinkingLevelMap[level], level, id);
-    assert.deepEqual([model.api, model.contextWindow, model.maxTokens, model.input], ['openai-completions', 1048576, 131072, ['text', 'image']], id);
+    assert.deepEqual([model.api, model.contextWindow, model.maxTokens, model.input], ['openai-completions', 1048576, 128000, ['text', 'image']], id);
     assert.deepEqual(model.compat, {
       supportsDeveloperRole: false,
       supportsReasoningEffort: true,

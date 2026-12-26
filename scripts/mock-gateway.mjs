@@ -102,6 +102,20 @@ export const CATALOG = [
 const UNIFIED_SIZES = ['1024x1024', '1536x1024', '1024x1536'];
 const IMAGE_PROTOCOL = { 'gpt-image-2': ['openai_images', 'openai_images_edits'], 'doubao-seedream-5.0-pro': ['openai_images', 'ark_images_generations'], 'unified-image-demo': ['openai_images', 'modelgo_images'], 'gemini-3-pro-image': ['gemini_generate_content_managed'] };
 
+const TOPUP = 'Your available balance cannot cover this request. Add funds or reduce the request size, then retry. Top up at https://console.modelgo.ai/billing?from=api_reservation_exceeds_funds';
+const BUDGET = 'This request exceeds the configured budget. Adjust the budget in the console or contact your administrator.';
+const BALANCE = { error_class: 'billing_insufficient', app_error_id: 4021, error_code: 'TENANT_BALANCE_INSUFFICIENT', block_layer: 'tenant_billing' };
+/** The gateway's refusals for want of money: what it says, and `error.metadata`. All are HTTP 402, before any model is called. */
+export const REFUSALS = {
+  billing_insufficient: [TOPUP, BALANCE],
+  reservation_exceeds_funds: [TOPUP, { ...BALANCE, reason: 'reservation_exceeds_funds' }],
+  temporary_hold: [TOPUP, { ...BALANCE, reason: 'reservation_exceeds_funds', shortfall_cause: 'temporary_hold' }],
+  member_budget_limit_reached: [BUDGET, { error_class: 'member_budget_limit_reached', app_error_id: 4024, error_code: 'MEMBER_BUDGET_LIMIT_REACHED', block_layer: 'member_budget' }],
+  workspace_budget_limit_reached: [BUDGET, { error_class: 'workspace_budget_limit_reached', app_error_id: 4023, error_code: 'WORKSPACE_BUDGET_LIMIT_REACHED' }],
+  key_budget_limit_reached: [BUDGET, { error_class: 'key_budget_limit_reached', app_error_id: 4025, error_code: 'KEY_BUDGET_LIMIT_REACHED' }],
+  api_key_limit_reached: [BUDGET, { error_class: 'api_key_limit_reached', app_error_id: 4022 }],
+};
+
 /**
  * Start the mock on a free loopback port.
  * @param options.models - chat model ids to list; the array may be changed while running.
@@ -118,7 +132,7 @@ const IMAGE_PROTOCOL = { 'gpt-image-2': ['openai_images', 'openai_images_edits']
  * @param options.keyInfo - () => `[status, body, headers]` for `GET /v1/key`.
  * @param options.gemini - the whole answer to a Gemini image request, instead of one with a picture.
  * @param options.unlisted - `{ id: protocols }`: models it answers for that its list does not name.
- * @param options.refuse - () => an `error_class` to refuse chats with (402), or undefined.
+ * @param options.refuse - () => why to refuse chats (402), a name in {@link REFUSALS}, or undefined.
  * @returns the origin, every request seen so far, and a close function.
  */
 export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-sonnet-5'], imageDelayMs = 0, catalog = CATALOG, catalogDelayMs = 0, hidden = [], hiddenDelayMs = 0, usage = { input: 5, cached: 0, output: 3 }, thinkMs = 0, listing = {}, keyInfo, refuse, gemini, unlisted = {} } = {}) {
@@ -158,11 +172,11 @@ export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-so
     }
     const refused = req.method === 'POST' && ['/v1/chat/completions', '/v1/messages'].includes(route) ? refuse?.() : undefined;
     if (refused) {
-      const message = refused === 'billing_insufficient' ? 'insufficient billing balance' : `${refused.replaceAll('_', ' ')}`;
-      const metadata = { request_id: 'mock', error_class: refused };
+      const [message, metadata] = REFUSALS[refused];
+      const error = { message, code: 402, metadata: { request_id: 'gw_mock', ...metadata } };
       return json(res, 402, route === '/v1/messages'
-        ? { type: 'error', error: { type: 'billing_error', message, code: 402, metadata }, request_id: 'mock' }
-        : { error: { message, type: 'insufficient_quota', param: null, code: refused === 'billing_insufficient' ? 'insufficient_quota' : refused, metadata }, trace_id: 'mock' });
+        ? { type: 'error', error: { type: 'billing_error', ...error }, request_id: 'gw_mock' }
+        : { error: { type: 'insufficient_quota', param: null, ...error }, trace_id: 'mock' });
     }
     if (req.method === 'GET' && route === '/v1/models') {
       return json(res, 200, { object: 'list', data: [...models.map((id) => ({ ...item(id), ...listing[id] })), ...Object.keys(IMAGE_PROTOCOL).map(imageItem), { ...item('text-embedding-3-large'), output_modalities: ['embedding'] }] });

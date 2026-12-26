@@ -13,6 +13,8 @@
  *
  *   defaults            → no image tool in any request
  *   a hidden model      → still answers a conversation that uses it
+ *   a huge maxTokens    → held to the ceiling on both protocols, one cap in each request
+ *   refused for money   → asked once, and recorded under the same code on both protocols
  *   image tool on       → the tool is offered, runs, and saves the picture
  *   list prices         → read from the mock catalog without the key, kept on disk
  *   session logs        → the Insight reader, inside the host and from the files, agrees with the usage records
@@ -37,7 +39,8 @@ import { pack } from './pack.mjs';
 
 const exec = promisify(execFile);
 const [dshBin, ...dshArgs] = (process.env.DSH_BIN ?? 'dsh').split(' ');
-const mock = await startMockGateway({ thinkMs: 60, usage: { input: 5, cached: 7, written: 40, output: 9, reasoning: 2 } });
+let refuse;
+const mock = await startMockGateway({ refuse: () => refuse, thinkMs: 60, usage: { input: 5, cached: 7, written: 40, output: 9, reasoning: 2 } });
 const { origin, seen } = mock;
 
 const root = await mkdtemp(path.join(os.tmpdir(), 'dsh-modelgo-e2e-'));
@@ -47,11 +50,11 @@ const env = { ...process.env, DSH_HOME: path.join(root, 'dsh-home'), NO_COLOR: '
 const dsh = (args) => exec(dshBin, [...dshArgs, ...args], { env, cwd: work, maxBuffer: 64 * 1024 * 1024, timeout: 120_000 });
 const patchFile = path.join(env.DSH_HOME, 'profiles', 'headless', 'cordis.patch.yml');
 const IMAGE_TOOL = 'modelgo_generate_image';
-const configure = (model, { picker, imageTool } = {}) => writeFile(patchFile, [
+const configure = (model, { picker, imageTool, models } = {}) => writeFile(patchFile, [
   '- id: modelgo',
   '  config:',
   '    sites:',
-  `      modelgo: ${JSON.stringify({ baseURL: origin, ...(picker ? { picker } : {}) })}`,
+  `      modelgo: ${JSON.stringify({ baseURL: origin, ...(picker ? { picker } : {}), ...(models ? { models } : {}) })}`,
   ...(imageTool ? [`    imageTool: ${JSON.stringify(imageTool)}`] : []),
   '- id: agent-default-model',
   `  config: { provider: modelgo, model: ${model} }`,
@@ -122,6 +125,31 @@ try {
   assert.match(hidden.stdout, /pong-chat/, `a hidden model must keep answering.\n${hidden.output.slice(-2000)}`);
   console.log('ok: a model hidden from the picker still answers');
 
+  // However large a number the user writes, no request asks for more than 128,000. The mock does not list the new model: 128,000 of context
+  // is assumed, and pi-ai leaves room for the input in that.
+  const CAPS = ['max_tokens', 'max_completion_tokens', 'max_output_tokens'];
+  for (const [model, field, most] of [['brand-new-model', 'max_completion_tokens', undefined], ['claude-sonnet-5', 'max_tokens', 128_000]]) {
+    await configure(model, { models: [{ id: model, maxTokens: 1_000_000 }] });
+    const { output, calls } = await task(`${model} with a huge maxTokens`, 'Reply with the single word ping.');
+    const caps = calls.map(({ body }) => Object.fromEntries(CAPS.filter((name) => name in body).map((name) => [name, body[name]])));
+    assert.ok(caps.every((cap) => Object.keys(cap).length === 1 && cap[field] <= 128_000) && caps.some((cap) => (most ? cap[field] === most : cap[field] > 32_768)), `${model}: ${JSON.stringify(caps)}\n${output.slice(-2000)}`);
+    console.log(`ok: ${model} with maxTokens 1,000,000 → ${field} ${Math.max(...caps.map((cap) => cap[field]))}`);
+  }
+
+  // Refused for want of money: DSH asks once, and the plugin gives it the same code whichever protocol said so.
+  const recorded = async () => (await readFile(path.join(env.DSH_HOME, 'plugin-data', 'dsh-modelgo-provider', 'usage-modelgo.jsonl'), 'utf8')).split('\n').filter((line) => line.trim()).map((line) => JSON.parse(line));
+  for (const c of cases) for (const why of ['reservation_exceeds_funds', 'member_budget_limit_reached']) {
+    await configure(c.model);
+    const before = (await recorded()).length;
+    refuse = why;
+    const { calls } = await task(`${c.model} refused`, 'Reply with the single word ping.');
+    refuse = undefined;
+    assert.equal(calls.filter((s) => s.route === c.route && s.tools.length).length, 1, `${c.model}: a refused turn was sent again`);
+    const rows = (await recorded()).slice(before).filter((row) => !row.p);
+    assert.deepEqual(rows.map((row) => [row.m, row.x, row.xc]), [[c.model, 'error', 'QUOTA']], `${c.model} ${why}: ${JSON.stringify(rows)}`);
+    console.log(`ok: ${c.model} refused (${why}) → asked once, QUOTA`);
+  }
+
   const imagesDir = path.join(env.DSH_HOME, 'plugin-data', 'dsh-modelgo-provider', 'images');
   for (const { model, route, files } of [
     { model: 'gpt-image-2', route: '/v1/images/generations', files: 1 },
@@ -170,11 +198,11 @@ export async function apply(ctx) {
 }
 `);
   await writeFile(patchFile, `${await readFile(patchFile, 'utf8')}- insert:\n    - id: insight-probe\n      name: ${JSON.stringify(probe)}\n`);
-  const rows = (await readFile(path.join(env.DSH_HOME, 'plugin-data', 'dsh-modelgo-provider', 'usage-modelgo.jsonl'), 'utf8')).split('\n').filter((line) => line.trim()).map((line) => JSON.parse(line));
+  const rows = (await recorded()).filter((row) => row.xc !== 'QUOTA');
   await task('insight', 'Reply with the single word ping.');
   const insight = JSON.parse(await readFile(found, 'utf8'));
   assert.deepEqual(insight.errors, []);
-  // Of the calls a session made itself: a helper's (its title) is not in its log.
+  // Of the calls a session made itself: a helper's (its title) is not in its log, nor is one that was refused.
   const own = rows.filter((row) => !row.p);
   const tokens = (list) => list.reduce((sum, row) => sum + row.i + row.o + row.cr + row.cw, 0);
   for (const [way, { sessions, progress }] of Object.entries({ given: insight.given, host: insight.host })) {

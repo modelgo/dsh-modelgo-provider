@@ -435,3 +435,29 @@ test('the Insight tab in a real Chrome: its lists, a session with a step opened,
     }
   }
 });
+
+test('the notice under a refused turn in a real Chrome: nothing covers anything or sticks out, in a wide panel and in a narrow one', { skip }, async () => {
+  const REASONS = ['billing_insufficient', 'reservation_exceeds_funds', 'temporary_hold', 'api_key_limit_reached', 'key_budget_limit_reached', 'workspace_budget_limit_reached', 'member_budget_limit_reached'];
+  const links = { topupFailed: 'https://console.modelgo.ai/billing?lang=en' };
+  for (const lang of ['zh', 'en']) {
+    const cases = {};
+    const styles = [];
+    const make = () => { const element = { style: {}, classList: { add() {}, remove() {} }, setAttribute() {}, append() {}, appendChild() {}, remove() {}, addEventListener() {} }; styles.push(element); return element; };
+    for (const by of REASONS) {
+      const client = loadClient({ lang, dom: { body: make(), make }, session: { selectModel: async () => ({ ok: true }), prompt: async () => ({ ok: true, value: { accepted: true } }) }, events: { s1: [] }, answer: async (name) => ({ ok: true, value: name === 'links' ? { zh: links, en: links } : name === 'refusal' ? { by, retry: true } : {} }) });
+      for (let i = 0; i < 5; i += 1) await new Promise((done) => setImmediate(done));
+      const view = client.mount('conversation.chat.turnTail#@model-go/dsh-modelgo-provider', { sessionId: 's1', turn: { turn: 1, data: new Map([['modelgo-blocked', { turn: 1, seq: 1, text: 'refused' }]]) } });
+      await view.settle();
+      cases[by] = toHtml(view.find((n) => n.type === 'div')[0]);
+    }
+    const areas = await measurePages(chrome, { css: styles.map((element) => element.textContent ?? '').join('\n'), cases, widths: [320, 420, 560, 700, 895], situation: 'rest' });
+    assert.equal(areas.length, REASONS.length * 5);
+    for (const { case: by, width, texts, covered } of areas) {
+      assert.deepEqual(covered, [], `${lang} ${by} ${width}px`);
+      // One entry for each line of the notice: beside the buttons in a narrow panel it was a column of single words.
+      const lines = texts.filter((text) => text === texts[0]).length;
+      assert.ok(lines <= (width >= 700 ? 4 : 8), `${lang} ${by} ${width}px: ${lines} lines`);
+      assert.equal(texts.some((text) => /去充值|Top up$/.test(text)), ['billing_insufficient', 'reservation_exceeds_funds'].includes(by), `${lang} ${by}`);
+    }
+  }
+});

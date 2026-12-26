@@ -38,3 +38,15 @@ Everything is optional. Override the plugin row in your profile's `cordis.patch.
 | `retryPolicy` | DSH default | Retry policy for model requests |
 
 A model entry takes `id`, and optionally `name`, `contextWindow`, `maxTokens`, `input`, `reasoningLevels` and `api` (`openai-completions`, `anthropic-messages` or `openai-responses`).
+
+## Maximum output (`maxTokens`)
+
+Before a request runs, ModelGo sets aside the cost of its maximum output and returns what is not used. A maximum close to the whole context therefore holds up a lot of your balance for one request, which is then easily refused. So the plugin limits what it sends:
+
+| Where the number comes from | At most |
+|---|---|
+| No `maxTokens`, or DSH names one itself (to compact the context, say) | 128,000, and no more than the model's output limit where that is known |
+| Your `maxTokens`, for a model whose output limit is known | That limit; where it is nearly the whole context, half the context |
+| Your `maxTokens`, for a model whose output limit is not known | 128,000 |
+
+Known limits are the ones ModelGo publishes and those shipped with the plugin. When your value is over the limit, the **Models** tab says under that model what you wrote, what is sent and why. A value below the limit is sent as you wrote it.
