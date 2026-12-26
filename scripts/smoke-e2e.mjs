@@ -13,8 +13,8 @@
  *
  *   defaults            → no image tool in any request
  *   a hidden model      → still answers a conversation that uses it
- *   a fixed temperature → another plugin's call with temperature 0.2 reaches kimi-k3.2-flash without it, gpt-5 with it
  *   image tool on       → the tool is offered, runs, and saves the picture
+ *   a fixed temperature → another plugin's call with temperature 0.2 reaches kimi-k3.2-flash without it, gpt-5 with it
  *   list prices         → read from the mock catalog without the key, kept on disk
  *   session logs        → the Insight reader, inside the host and from the files, agrees with the usage records
  *
@@ -123,6 +123,31 @@ try {
   assert.match(hidden.stdout, /pong-chat/, `a hidden model must keep answering.\n${hidden.output.slice(-2000)}`);
   console.log('ok: a model hidden from the picker still answers');
 
+  const imagesDir = path.join(env.DSH_HOME, 'plugin-data', 'dsh-modelgo-provider', 'images');
+  for (const { model, route, files } of [
+    { model: 'gpt-image-2', route: '/v1/images/generations', files: 1 },
+    { model: 'doubao-seedream-5.0-pro', route: '/v1/images/generations', files: 2 },
+    { model: 'unified-image-demo', route: '/v1/modelgo/images', files: 3 },
+  ]) {
+    await configure('gpt-5', { imageTool: { enabled: true, model } });
+    const { stdout, output, calls } = await task(model, 'draw a sunset');
+    assert.ok(calls.some((s) => s.tools.includes(IMAGE_TOOL)), `${model}: the image tool was not offered`);
+    const images = calls.filter((s) => s.route === route);
+    assert.deepEqual(images.map((s) => s.model), [model], `${model}: expected exactly one image request.\n${output.slice(-2000)}`);
+    assert.match(stdout, /image-done/, `${model}: the turn did not finish.\n${output.slice(-2000)}`);
+    const told = calls.at(-1).body.messages.at(-1);
+    assert.match(JSON.stringify(told), /modelgo-\d{8}-\d{6}-[0-9a-f]{6}-1\.png/, `${model}: the model was not told where the picture is`);
+    const saved = await readdir(imagesDir);
+    assert.equal(saved.length, files, `${model}: expected ${files} saved pictures, found ${saved}`);
+    assert.ok((await stat(path.join(imagesDir, saved[0]))).size > 1000);
+    console.log(`ok: image tool with ${model} → ${route}, picture saved`);
+  }
+
+  await configure('gpt-5', { imageTool: { enabled: false, model: 'gpt-image-2' } });
+  const off = await task('image tool off', 'draw a sunset');
+  assert.ok(off.calls.every((s) => !s.tools.includes(IMAGE_TOOL) && s.route === '/v1/chat/completions'), 'switched off again, the tool must be gone');
+  console.log('ok: switched off again, the tool is gone');
+
   // Another plugin's calls through DSH's model service, as an extension makes them. The mock refuses kimi-k3 models any temperature but 1.
   await configure('kimi-k3.2-flash');
   const answers = path.join(root, 'sampling.json');
@@ -157,31 +182,6 @@ export async function apply(ctx) {
   assert.ok(sampled('kimi-k3.2-flash').length >= 3 && sampled('kimi-k3.2-flash').every(({ body }) => !('temperature' in body)), 'a temperature was sent to a model that fixes it');
   assert.deepEqual(sampled('gpt-5').map(({ body }) => body.temperature), [0.2, 0], 'the temperature another model was asked for did not reach it');
   console.log('ok: temperature 0.2 and 0 left out for kimi-k3.2-flash, passed on for gpt-5');
-
-  const imagesDir = path.join(env.DSH_HOME, 'plugin-data', 'dsh-modelgo-provider', 'images');
-  for (const { model, route, files } of [
-    { model: 'gpt-image-2', route: '/v1/images/generations', files: 1 },
-    { model: 'doubao-seedream-5.0-pro', route: '/v1/images/generations', files: 2 },
-    { model: 'unified-image-demo', route: '/v1/modelgo/images', files: 3 },
-  ]) {
-    await configure('gpt-5', { imageTool: { enabled: true, model } });
-    const { stdout, output, calls } = await task(model, 'draw a sunset');
-    assert.ok(calls.some((s) => s.tools.includes(IMAGE_TOOL)), `${model}: the image tool was not offered`);
-    const images = calls.filter((s) => s.route === route);
-    assert.deepEqual(images.map((s) => s.model), [model], `${model}: expected exactly one image request.\n${output.slice(-2000)}`);
-    assert.match(stdout, /image-done/, `${model}: the turn did not finish.\n${output.slice(-2000)}`);
-    const told = calls.at(-1).body.messages.at(-1);
-    assert.match(JSON.stringify(told), /modelgo-\d{8}-\d{6}-[0-9a-f]{6}-1\.png/, `${model}: the model was not told where the picture is`);
-    const saved = await readdir(imagesDir);
-    assert.equal(saved.length, files, `${model}: expected ${files} saved pictures, found ${saved}`);
-    assert.ok((await stat(path.join(imagesDir, saved[0]))).size > 1000);
-    console.log(`ok: image tool with ${model} → ${route}, picture saved`);
-  }
-
-  await configure('gpt-5', { imageTool: { enabled: false, model: 'gpt-image-2' } });
-  const off = await task('image tool off', 'draw a sunset');
-  assert.ok(off.calls.every((s) => !s.tools.includes(IMAGE_TOOL) && s.route === '/v1/chat/completions'), 'switched off again, the tool must be gone');
-  console.log('ok: switched off again, the tool is gone');
 
   // The Insight tab's reader inside the real host, over the logs this DSH wrote: through the host's storage service as this version offers it.
   const found = path.join(root, 'insight.json');
