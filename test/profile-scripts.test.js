@@ -29,6 +29,17 @@ test('importing again replaces the imported models and keeps everything maintain
   assert.match(stdout, /in both.*qwen3\.6-flash/);
 }));
 
+test('a manual entry with a field the import never carries is not among those to remove', inDir((save) => {
+  const manual = { 'kimi-k2.6': { fixedParams: ['temperature'] }, 'kimi-k3': { compat: {}, fixedParams: ['temperature'] }, 'qwen3.6-flash': { thinkingLevelMap: {} } };
+  const source = save('pi.json', { providers: { modelgo: { api: 'openai-completions', models: Object.keys(manual).map((id) => ({ id, fixedParams: ['temperature'] })) } } });
+  const target = save('profiles.json', { models: {}, manual });
+  const { status, stdout, stderr } = run('import-pi-models.mjs', source, target);
+  assert.equal(status, 0, stderr);
+  assert.ok(Object.values(read(target).models).every((model) => !('fixedParams' in model)), 'the import carries it now: this test and the hint can go');
+  assert.match(stdout, /remove those the import now has right: qwen3\.6-flash$/m);
+  assert.match(stdout, /keep these.*: kimi-k2\.6 \(fixedParams\), kimi-k3 \(fixedParams\)$/m);
+}));
+
 test('a source without models is refused and nothing is written', inDir((save) => {
   const text = '{ "models": { "gpt-5": {} } }';
   const target = save('profiles.json', text);

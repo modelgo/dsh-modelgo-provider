@@ -41,5 +41,10 @@ console.log(`wrote ${count} imported models, kept ${Object.keys(manual).length} 
 const had = Object.keys(before).length;
 const gone = Object.keys(before).filter((id) => !(id in sorted));
 if (count < had * 0.8) console.warn(`far fewer imported models than before (${had} to ${count}); check the source before committing. Gone: ${gone.join(', ')}`);
-const both = Object.keys(manual).filter((id) => id in sorted);
+// An entry with a field the import never carries (`fixedParams`) must stay, whatever the import has right.
+const own = (id) => Object.keys(manual[id]).filter((field) => field !== 'api' && !KEPT.includes(field));
+const inBoth = Object.keys(manual).filter((id) => id in sorted);
+const both = inBoth.filter((id) => !own(id).length);
+const stay = inBoth.filter((id) => own(id).length);
+if (stay.length) console.log(`in both, but keep these: the import never has the fields named: ${stay.map((id) => `${id} (${own(id).join(', ')})`).join(', ')}`);
 if (both.length) console.log(`in both, the manual fields win; remove those the import now has right: ${both.join(', ')}`);

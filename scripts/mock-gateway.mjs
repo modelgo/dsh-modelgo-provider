@@ -194,7 +194,7 @@ export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-so
       const data = Array.from({ length: payload.n ?? 1 }, (_, index) => ({ index, b64_json: samplePng().toString('base64'), content_type: 'image/png', width: 768, height: 512 }));
       return json(res, 200, { id: 'gw_mock', object: 'image.generation', created: 1795395612, model: payload.model, parameters: { n: data.length }, data, usage: { image_count: data.length } });
     }
-    // As the site answers for a model whose vendor fixes the sampling parameters.
+    // Made up for the tests: a refusal of the kind the vendor documents for the Kimi K3 series, not an answer recorded from the site.
     if (req.method === 'POST' && /^kimi-k3/.test(payload?.model ?? '') && (payload.temperature ?? 1) !== 1) {
       return json(res, 400, { error: { message: 'invalid temperature: only 1 is allowed for this model', type: 'invalid_request_error', param: null, code: 400 } });
     }
