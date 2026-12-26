@@ -35,6 +35,82 @@ test('nothing is asked before the tab is opened; then the range\'s figures', asy
   assert.doesNotMatch(panel(), /undefined|NaN|\[object/);
 });
 
+test('the ModelGo comparison leads the session overview, followed by metrics, activity and selectable trends', async () => {
+  const { inside, panel, press, asked, words, box, page } = await open('zh');
+  const headings = ['会话概览', '涵盖所有服务商', '改用 ModelGo 预计节省', '模型调用次数', '会话活动', '用量趋势', '用量分布'];
+  const positions = headings.map((text) => panel().indexOf(text));
+  assert.ok(positions.every((p, i) => p >= 0 && (!i || p > positions[i - 1])), positions.join());
+  assert.equal(inside((n) => n.props['data-insight'] === 'saving').length, 1);
+  assert.equal(inside((n) => n.props.className === 'mgo-tile').length, 8);
+  assert.match(words(box('usage')), /其他服务商/);
+  await press((n) => n.props['data-pick'] === 'tokens');
+  assert.match(words(box('usage')), /输入.*输出/);
+  await press((n) => n.props['data-pick'] === 'models');
+  const model = inside((n) => n.props.className === 'mgo-in-pick')[0];
+  const name = words(model);
+  model.props.onClick();
+  await page.settle();
+  assert.deepEqual(asked().at(-1).payload.filter, { kind: 'model', name });
+  assert.ok(words(box('sessions')).includes(`模型 · ${name}`));
+});
+
+test('the figures of the overview are those of the answer: calls by side, the two lines of the trend, the shares of the bar', async () => {
+  const { inside, words, page, asked } = await open('en');
+  const { payload } = asked().at(-1);
+  const value = data.answer('insight', payload);
+  const ours = value.providers.filter((row) => row.modelgo).reduce((n, row) => n + row.calls, 0);
+  assert.ok(ours > 0 && ours < value.total.calls && ours !== value.total.calls - ours);
+  const tile = inside((n) => n.props.className === 'mgo-tile').map(words).find((text) => /on ModelGo/.test(text));
+  assert.ok(tile.includes(`${ours.toLocaleString()} on ModelGo · ${(value.total.calls - ours).toLocaleString()} elsewhere`), tile);
+
+  // What the trend says of one point, line by line.
+  const chart = inside((n) => n.props.className === 'mgo-chart')[0];
+  const last = value.series.points.findLast((p) => p.own > 0 && p.tokens - p.own > 0 && p.tokens !== 2 * p.own);
+  chart.children.flat(3).filter((n) => n?.props?.className === 'hit')[value.series.points.indexOf(last)].props.onPointerEnter();
+  await page.settle();
+  const tip = words(inside((n) => /^mgo-trend-tip/.test(n.props.className ?? ''))[0]);
+  assert.match(tip, new RegExp(`ModelGo ${last.own.toLocaleString()} Other providers ${(last.tokens - last.own).toLocaleString()}`));
+  // The same for a screen reader, in the chart's own label: every point that has calls.
+  const short = (n) => (n >= 1e9 ? `${+(n / 1e9).toFixed(2)}B` : n >= 1e6 ? `${+(n / 1e6).toFixed(2)}M` : n >= 1e4 ? `${+(n / 1e3).toFixed(1)}K` : n.toLocaleString());
+  const spoken = value.series.points.filter((p) => p.calls).map((p) => `ModelGo ${short(p.own)} · Other providers ${short(p.tokens - p.own)}`);
+  assert.ok(spoken.length > 1);
+  assert.deepEqual(chart.props['aria-label'].match(/ModelGo \S+ · Other providers [^\s,]+(?:,\d{3})*/g), spoken);
+
+  const shares = inside((n) => n.props.className === 'mgo-mix-bar')[0].children.flat().filter(Boolean).map((n) => n.props.style.flexGrow);
+  const tokens = value.providers.map((row) => row.tokens);
+  assert.ok(tokens.length > 1 && tokens[0] !== tokens[1]);
+  const known = tokens.slice(0, shares.length - 1);
+  shares.slice(0, -1).forEach((share, i) => assert.ok(Math.abs(share - known[i] / value.total.tokens) < 1e-9, `${share} is not the share of ${known[i]}`));
+  assert.ok(Math.abs(shares.reduce((a, b) => a + b, 0) - 1) < 1e-9, 'the bar is the whole');
+});
+
+test('a session with subagents: what they used, and the total with them, are the sums of the answer', async () => {
+  const short = (n) => (n >= 1e9 ? `${+(n / 1e9).toFixed(2)}B` : n >= 1e6 ? `${+(n / 1e6).toFixed(2)}M` : n >= 1e4 ? `${+(n / 1e3).toFixed(1)}K` : n.toLocaleString());
+  const id = data.sessions.find((one) => data.answer('insightSession', { sessionId: one.id }).agents?.length).id;
+  const value = data.answer('insightSession', { sessionId: id });
+  const children = value.agents.reduce((n, a) => n + a.tokens, 0);
+  assert.ok(children > 0 && value.total.tokens > 0);
+  for (const [lang, unit, total] of [['en', 'tokens', 'Total with subagents'], ['zh', 'Token', '合计（含子 Agent）']]) {
+    const { box, words } = await openSession(lang, (name, payload) => (name === 'insightSession' ? data.answer(name, { ...payload, sessionId: id }) : undefined), 'usage');
+    const text = words(box('stats'));
+    assert.ok(text.includes(`${short(children)} ${unit} · `), text);
+    assert.ok(text.includes(`${total} ${short(value.total.tokens + children)} ${unit} · `), text);
+  }
+});
+
+test('daily session counts remain selectable and weekly token totals do not select a single day', async () => {
+  const { inside, press, asked } = await open('zh');
+  const days = () => inside((n) => n.type === 'button' && /mgo-heat-day/.test(n.props.className ?? ''));
+  await press((_, text) => text === '每周');
+  assert.equal(days().length, 0);
+  await press((_, text) => text === '每日会话数');
+  const active = days().find((n) => /[1-9]\d* 个会话/.test(n.props['aria-label']));
+  assert.ok(active && !active.props.className.includes('l0'));
+  const date = active.props['aria-label'].slice(0, 10);
+  await press((n) => n === active);
+  assert.deepEqual(asked().at(-1).payload, { range: 'custom', from: date, to: date });
+});
+
 test('the saving: about signs, currencies apart, what has no figure is counted, and a way to ModelGo', async () => {
   for (const lang of ['en', 'zh']) {
     const { page, press, box, words } = await open(lang);
@@ -46,34 +122,57 @@ test('the saving: about signs, currencies apart, what has no figure is counted, 
     assert.equal(sums.length, 2);
     assert.ok(sums.some((s) => /^≈ \$\d/.test(s)) && sums.some((s) => /^≈ [\d.]+ CNY$/.test(s)), String(sums));
     for (const amount of text.match(/(\S+ )(?:\$[\d.]+|[\d.]+ CNY)/g)) assert.match(amount, /^≈ /, `${lang}: ${amount}`);
-    assert.match(text, lang === 'zh' ? /次在本地或内网运行/ : /run on this computer or a private network/);
-    assert.match(text, lang === 'zh' ? /没有调用当时的价格/ : /without a price of their time/);
+    const excluded = Object.values(elsewhere.none).reduce((sum, n) => sum + n, 0);
+    const tip = page.find((n) => n.props.id === 'mgo-in-excluded')[0];
+    assert.equal(tip.props.role, 'tooltip');
+    assert.ok(text.includes(lang === 'zh' ? `${excluded} 次未参与对比` : `${excluded} calls excluded`));
+    assert.match(words(tip), lang === 'zh' ? /本地或内网调用/ : /run on this computer or a private network/);
+    assert.match(words(tip), lang === 'zh' ? /缺少历史价格/ : /without historical prices/);
     assert.ok(!text.includes('home-made'));
     const link = page.find((n) => n.type === 'a' && /plugin_insight/.test(n.props.href ?? ''));
     assert.equal(link.length, 1);
   }
 });
 
+test('only positive differences receive the savings highlight when currencies disagree', async () => {
+  const money = [
+    { currency: 'USD', calls: 1, official: 5, modelgo: 3, saved: 2 },
+    { currency: 'CNY', calls: 1, official: 1, modelgo: 2, saved: -1 },
+    { currency: 'EUR', calls: 1, official: 1, modelgo: 1, saved: 0 },
+  ];
+  const { inside, words, box } = await open('zh', { answer: (name, payload) => {
+    if (name !== 'insight') return undefined;
+    const value = data.answer(name, payload);
+    return { ...value, elsewhere: { ...value.elsewhere, money, models: [] } };
+  } });
+  assert.match(words(box('saving')), /^ModelGo 费用对比/);
+  const sums = inside((n) => /^mgo-in-sum( |$)/.test(n.props.className ?? ''));
+  assert.deepEqual(sums.map((n) => n.props.className), ['mgo-in-sum saving', 'mgo-in-sum more', 'mgo-in-sum']);
+  assert.match(words(sums[0]), /节省 ≈ \$2/);
+  assert.match(words(sums[1]), /增加 ≈ 1.* CNY/);
+});
+
 test('nothing to compare is said in words, never as an amount', async () => {
   const bare = (over, more) => (name, payload) => (name === 'insight' ? { ...data.answer(name, payload), elsewhere: { calls: 4, tokens: 9, compared: 0, money: [], models: [], none: { model: 4, time: 0, rule: 0, empty: 0 }, ...over }, modelgo: { calls: 0, unpriced: 0, money: [] }, ...more } : undefined);
   const saving = async (over, more) => { const { box, words } = await open('en', { answer: bare(over, more) }); return words(box('saving')); };
-  assert.match(await saving({}), /so no amount is given.*4 on models without a checked official price/);
+  assert.match(await saving({}), /No comparable calls for this period.*4 on models without a checked official price/);
   assert.match(await saving({}, { pricing: false }), /Cost estimates are off/);
   assert.match(await saving({ calls: 0, none: {} }), /went through ModelGo/);
   assert.doesNotMatch(await saving({}), /\$|≈/);
   const dearer = await saving({ compared: 4, money: [{ currency: 'USD', calls: 4, official: 1, modelgo: 1.5, saved: -0.5 }], models: [{ id: 'gpt-5', currency: 'USD', calls: 4, official: 1, modelgo: 1.5, saved: -0.5 }], none: {} });
-  assert.match(dearer, /would cost about/);
-  assert.doesNotMatch(dearer, /save about/);
+  assert.match(dearer, /Estimated increase/);
+  assert.doesNotMatch(dearer, /Estimated savings/);
 });
 
 test('a session card says what ModelGo would save, and as plainly what it would cost more', async () => {
-  for (const [lang, more, less] of [['en', /≈ \$1\.50 more/, /Saving ≈ \$2\.25/], ['zh', /多花 ≈ \$1\.50/, /省 ≈ \$2\.25/]]) {
+  for (const [lang, more, less] of [['en', /≈ \$1\.50 more/, /Saving ≈ \$2\.25/], ['zh', /增加 ≈ \$1\.50/, /节省 ≈ \$2\.25/]]) {
     const money = (saved) => [{ currency: 'USD', calls: 1, official: 5, modelgo: 5 - saved, saved }];
-    const { inside, words } = await open(lang, { answer: (name, payload) => {
+    const { inside, words, press } = await open(lang, { answer: (name, payload) => {
       if (name !== 'insight') return undefined;
       const value = data.answer(name, payload);
       return { ...value, sessions: value.sessions.slice(0, 3).map((row, k) => ({ ...row, money: [money(-1.5), money(2.25), money(0)][k] })) };
     } });
+    await press((n) => n.props['data-view'] === 'cards');
     const cards = inside((n) => n.props.className === 'mgo-in-card').map(words);
     assert.equal(cards.length, 3);
     assert.equal(cards.filter((text) => more.test(text)).length, 1, String(cards));
@@ -83,11 +182,26 @@ test('a session card says what ModelGo would save, and as plainly what it would 
   }
 });
 
+test('the overview keeps exclusion counts inline, details in the tip and lifetime totals next to titles', async () => {
+  const { inside, words, box } = await open('zh', { answer: (name, payload) => {
+    if (name !== 'insight') return undefined;
+    const value = data.answer(name, payload);
+    return { ...value, total: { ...value.total, unmetered: 2, retries: 8 }, unmatched: 1 };
+  } });
+  const row = inside((n) => n.props.className === 'mgo-row mgo-in-exclusions')[0];
+  assert.equal(words(row.children[0]), '未返回用量 2 次 · 失败或中断 8 次 · 未匹配计费记录 1 条');
+  assert.match(words(inside((n) => n.props.id === 'mgo-in-exclusions')[0]), /未计入用量.*仅计入「用量统计」/);
+  for (const kind of ['project', 'skill', 'tool', 'program']) {
+    const title = box(kind).children.flat()[0].children.flat().find((n) => n?.props?.className === 'mgo-stat-title mgo-grow');
+    assert.match(words(title), /全部时间/);
+  }
+});
+
 test('usage that was not reported is said by how many calls; none, nothing is said', async () => {
   const saying = async (lang, unmetered, retries) => { const { box, words } = await open(lang, { answer: (name, payload) => { if (name !== 'insight') return undefined; const value = data.answer(name, payload); return { ...value, total: { ...value.total, unmetered, retries } }; } }); return box('unmetered') && words(box('unmetered')); };
   assert.equal(await saying('en', 2, 1), 'Usage not counted: 2 calls that reported no usage, 1 failed or interrupted attempt.');
-  assert.equal(await saying('zh', 1, 3), '没有计入用量：1 次调用没有报告用量、3 次失败或中断的尝试。');
-  assert.equal(await saying('zh', 0, 3), '没有计入用量：3 次失败或中断的尝试。');
+  assert.equal(await saying('zh', 1, 3), '1 次调用未返回用量，3 次请求失败或中断，未计入用量。');
+  assert.equal(await saying('zh', 0, 3), '3 次请求失败或中断，未计入用量。');
   assert.equal(await saying('en', 0, 0), undefined);
 });
 
@@ -129,7 +243,8 @@ test('a name in a ranking, a model, a project or a day narrows what is shown, an
   await press((n) => n.props['aria-pressed'] !== undefined && /^storefront ×/.test(words(n)));
   assert.deepEqual(asked().at(-1).payload.filter, { kind: 'project', name: '/Users/me/dev/storefront' });
   assert.match(words(box('sessions')), /Only project "storefront"/);
-  assert.deepEqual(['mgo-in-week', 'mgo-heat-week'].map((name) => inside((n) => n.props.className === name).length), [8, 0], 'the map of Insight is its own: 8 weeks, not the 13 of the Usage tab');
+  assert.equal(inside((n) => n.props.className === 'mgo-heat-week' && !n.props['aria-hidden']).length, 13);
+  assert.equal(inside((n) => n.props.className === 'mgo-months')[0].children.flat().length, 12);
   const day = inside((n) => n.type === 'button' && /mgo-heat-day/.test(n.props.className ?? '')).at(-1);
   day.props.onClick();
   await page.settle();
@@ -139,9 +254,45 @@ test('a name in a ranking, a model, a project or a day narrows what is shown, an
   assert.equal(asked().at(-1).payload.range, '30d');
 });
 
+test('sessions start compact and switching views keeps the current page, sort and search', async () => {
+  const { press, inside, words, page } = await open('zh');
+  const titles = () => inside((n) => n.props.className === 'mgo-in-open' || n.props.className === 'mgo-in-cardtitle').map(words);
+  const switchTo = async (key) => {
+    await press((n) => n.props['data-view'] === key);
+    assert.deepEqual(inside((n) => n.props['data-view'] && n.props['aria-pressed']).map((n) => n.props['data-view']), [key]);
+  };
+  assert.equal(inside((n) => n.props.className === 'mgo-in-card').length, 0);
+  assert.equal(inside((n) => n.props.className === 'mgo-in-open').length, 12);
+  assert.match(words(inside((n) => n.props.className === 'mgo-in-list')[0]), /会话 最近更新 Token 估算费用 预估差额/);
+  await press((_, text) => text === '全部');
+  await press((_, text) => text === 'Token 总用量');
+  await press((n) => n.props['aria-label'] === '下一页');
+  const second = titles();
+  await switchTo('cards');
+  assert.deepEqual(titles(), second);
+  inside((n) => n.props.type === 'search').at(-1).props.onChange({ target: { value: 'flaky' } });
+  await page.settle();
+  const matches = titles();
+  assert.ok(matches.length && matches.every((title) => title.includes('flaky')));
+  await switchTo('list');
+  assert.deepEqual(titles(), matches);
+});
+
+test('missing update times stay unknown in both session views', async () => {
+  const { press, box, words } = await open('en', { answer: (name, payload) => {
+    if (name !== 'insight') return undefined;
+    const value = data.answer(name, payload);
+    return { ...value, sessions: [{ ...value.sessions[0], last: 0 }] };
+  } });
+  assert.doesNotMatch(words(box('sessions')), /1970|days ago/);
+  await press((n) => n.props['data-view'] === 'cards');
+  assert.doesNotMatch(words(box('sessions')), /1970|days ago/);
+});
+
 test('sessions: a page of cards at a time, searched, sorted, narrowed to a project; each says what was last asked in it', async () => {
   const { client, press, words, page, inside } = await open('en');
   await press((n, text) => text === 'All');
+  await press((n) => n.props['data-view'] === 'cards');
   const cards = () => inside((n) => n.props.className === 'mgo-in-card');
   const find = async (value) => { inside((n) => n.props.type === 'search').at(-1).props.onChange({ target: { value } }); await page.settle(); };
   assert.equal(cards().length, 12);
@@ -166,9 +317,13 @@ test('sessions: a page of cards at a time, searched, sorted, narrowed to a proje
 test('one session: its sections, one call picked, text shown only once it is opened', async () => {
   const { client, press, box, words, page, inside, panel } = await open('en', { services: ['connection', 'uiConversation', 'sessions', 'uiWorkspace'], workspace: { startSession() {}, openSession(id) { this.opened = id; } } });
   await press((n, text) => text === 'All');
-  await press((n) => n.props.className === 'mgo-in-card');
-  for (const key of ['stats', 'parts', 'time', 'now', 'steps', 'browser', 'events', 'files', 'commands', 'saving']) assert.ok(box(key), key);
+  await press((n) => n.props.className === 'mgo-in-open');
+  for (const key of ['stats', 'parts', 'time', 'saving']) assert.ok(box(key), key);
   const texts = () => client.calls.filter((c) => c.method === 'modelgo.insightText' && !c.payload.last);
+  assert.equal(texts().length, 0);
+  assert.equal(box('browser'), undefined);
+  await press((n) => n.props['data-pick'] === 'context');
+  for (const key of ['now', 'steps', 'browser']) assert.ok(box(key), key);
   // The picked call's own lines, and nothing else.
   assert.equal(texts().length, 1);
   assert.ok(texts()[0].payload.seqs.length <= 2);
@@ -178,7 +333,7 @@ test('one session: its sections, one call picked, text shown only once it is ope
   const step = inside((n) => n.props['data-step'])[0];
   assert.match(words(step), /Turn 1, step 2 of \d+/);
   assert.match(words(step), /System prompt/);
-  for (const view of ['Change', 'Turns', 'DNA mode', 'Overview', 'Full', 'Steps']) await press((n, text) => text === view);
+  for (const view of ['Change', 'Turns', 'Shares', 'Overview', 'Full', 'Steps']) await press((n, text) => text === view);
   for (const curve of ['speed', 'hit', '', 'ms']) { inside((n) => n.type === 'select' && n.props['aria-label'] === 'Curve')[0].props.onChange({ target: { value: curve } }); await page.settle(); }
   // The system prompt: what goes before and after DSH's own text, and the share each takes.
   const open_ = async (test_) => { const found = inside((n) => n.type === 'button' && n.props['aria-expanded'] !== undefined && test_(words(n))); assert.ok(found.length, String(test_)); found[0].props.onClick(); await page.settle(); };
@@ -191,6 +346,8 @@ test('one session: its sections, one call picked, text shown only once it is ope
   assert.match(words(box('browser')), /before before/);
   assert.doesNotMatch(words(box('browser')), /rule rule/);
   assert.doesNotMatch(panel(), /undefined|NaN|\[object/);
+  await press((n) => n.props['data-pick'] === 'execution');
+  for (const key of ['events', 'files', 'commands']) assert.ok(box(key), key);
   await press((_, text) => text === 'Open session');
   await press((_, text) => text === 'Back to Insight');
   assert.ok(box('sessions'));
@@ -200,7 +357,7 @@ test('a team: who started whom, how each grew, what they told each other, their 
   for (const [lang, all, team, words_] of [['en', 'All', 'Fleet', [/Lead/, /reviewer/, /Hand-over/, /Report/, /Looked at 3 files, nothing left to fix\./, /Check the coupon change/]], ['zh', '全部', '智能体协作', [/reviewer/, /Looked at 3 files/]]]) {
     const { press, box, words, inside, panel, page } = await open(lang);
     await press((n, text) => text === all);
-    await press((n) => n.props.className === 'mgo-in-card');
+    await press((n) => n.props.className === 'mgo-in-open');
     await press((n) => n.props['data-pick'] === 'team');
     for (const key of ['team', 'growth', 'spent', 'graph', 'lanes', 'tasks', 'talks', 'team-files']) assert.ok(box(key), `${lang} ${key}`);
     for (const word of words_) assert.match(panel(), word);
@@ -214,7 +371,7 @@ test('a team: who started whom, how each grew, what they told each other, their 
 
 test('the cost of the chart: a bar only where a call has a price, each currency on its own', async () => {
   const at = (series) => (name, payload) => { if (name !== 'insight') return undefined; const value = data.answer(name, payload); return { ...value, total: { ...value.total, cost: { calls: 9, priced: series.length, money: ['USD', 'CNY'].map((currency) => ({ currency, cost: series.flat().filter((m) => m.currency === currency).reduce((n, m) => n + m.cost, 0) })).filter((m) => m.cost) } }, series: { unit: 'day', points: value.series.points.map((p, k) => ({ ...p, cost: { calls: p.calls, priced: 0, money: series[k] ?? [] } })) } }; };
-  const bars = async (series) => { const { inside, box, words } = await open('en', { answer: at(series) }); return [inside((n) => n.props['data-cost']).map((n) => n.props['data-cost']), words(box('usage'))]; };
+  const bars = async (series) => { const { inside, box, words, press } = await open('en', { answer: at(series) }); await press((n) => n.props['data-pick'] === 'cost'); return [inside((n) => n.props['data-cost']).map((n) => n.props['data-cost']), words(box('usage'))]; };
   const [none, said] = await bars([]);
   assert.deepEqual(none, []);
   assert.match(said, /Cost: no call with a price/);
@@ -250,7 +407,7 @@ test('clearing asks first; off reads nothing and can be turned on again; a DSH w
   await press((n, text) => text === 'Turn Insight on');
   assert.match(page.text(), /Token breakdown/);
   const none = await open('zh', { answer: (name) => (name === 'insight' ? { ...data.answer(name, {}), total: { sessions: 0 }, since: undefined, progress: { running: false, problem: 'UNSUPPORTED' } } : undefined) });
-  assert.match(none.page.text(), /没有提供会话日志/);
+  assert.match(none.page.text(), /不支持读取会话日志/);
 });
 
 test('the session\'s ModelGo tab has the same view, read only once it is unfolded', async () => {
@@ -275,23 +432,51 @@ test('the session\'s ModelGo tab has the same view, read only once it is unfolde
   }
 });
 
-const openSession = async (lang, answer, tab) => {
+const openSession = async (lang, answer, tab = 'context') => {
   const at = await open(lang, { answer });
   await at.press((n, text) => text === (lang === 'zh' ? '全部' : 'All'));
-  await at.press((n) => n.props.className === 'mgo-in-card');
-  if (tab) await at.press((n) => n.props['data-pick'] === tab);
+  await at.press((n) => n.props.className === 'mgo-in-open');
+  if (tab !== 'usage' && at.box('stats')) await at.press((n) => n.props['data-pick'] === tab);
   return at;
 };
 
+test('a single agent opens on usage with no empty team or unrelated activity', async () => {
+  const { inside, box, words, press } = await openSession('zh', (name, payload) =>
+    name === 'insightSession' ? { ...data.answer(name, payload), agents: [], parent: undefined } : undefined, 'usage');
+  assert.equal(inside((n) => n.props['data-pick'] === 'team').length, 0);
+  assert.equal(inside((n) => n.props.className === 'mgo-tile').length, 4);
+  assert.match(words(box('stats')), /Token 用量.*估算费用.*累计耗时.*模型调用次数/);
+  assert.doesNotMatch(words(box('stats')), /子 Agent/);
+  assert.equal(box('commands'), undefined);
+  assert.equal(inside((n) => n.props.className === 'mgo-in-bars').length, 2);
+  const breakdown = () => inside((n) => n.props.className === 'mgo-in-bars')[0].children;
+  const toggle = (n) => n.props.className === 'mgo-in-pick mgo-in-expand';
+  assert.equal(breakdown().length, 5);
+  const first = words(breakdown()[0]);
+  await press(toggle);
+  assert.ok(breakdown().length > 5);
+  assert.equal(words(breakdown()[0]), first);
+  await press(toggle);
+  assert.equal(breakdown().length, 5);
+  await press((n) => n.props['data-pick'] === 'execution');
+  assert.ok(box('commands'));
+  assert.equal(box('stats'), undefined);
+  await press((n) => n.props['data-pick'] === 'usage');
+  assert.ok(box('stats'));
+});
+
 test('a log not read to its end is not called empty: on a card, and where a message is opened', async () => {
   const unread = (name, payload) => (name !== 'insightText' ? undefined : payload.last ? { found: true, said: Object.fromEntries(payload.sessionIds.map((id) => [id, { more: true }])) } : { found: true, texts: {}, more: true });
-  for (const [lang, card, text, none] of [['en', /log too large, not read to its end/, /reading stopped before this was found/, /No text\./], ['zh', /日志太大，没读完/, /日志太大，没读完，没找到这段内容/, /没有文字内容/]]) {
+  for (const [lang, card, text, none] of [['en', /log too large, not read to its end/, /reading stopped before this was found/, /No text\./], ['zh', /日志超出读取上限/, /日志超出读取上限，未找到对应内容/, /没有文字内容/]]) {
     const { press, inside, words, box } = await open(lang, { answer: unread });
     await press((n, text_) => text_ === (lang === 'zh' ? '全部' : 'All'));
+    await press((n) => n.props['data-view'] === 'cards');
     const cards = inside((n) => n.props.className === 'mgo-in-card');
     assert.ok(cards.length && cards.every((one) => card.test(words(one))));
     await press((n) => n.props.className === 'mgo-in-card');
+    await press((n) => n.props['data-pick'] === 'context');
     assert.match(words(inside((n) => n.props['data-step'])[0]), text);
+    await press((n) => n.props['data-pick'] === 'execution');
     await press((n) => n.props['aria-expanded'] === false && inside((x) => x === n).length && box('commands') && JSON.stringify(words(box('commands'))).includes(words(n)));
     assert.match(words(box('commands')), text);
     assert.doesNotMatch(words(box('commands')), none);
@@ -307,6 +492,7 @@ test('cards the time did not reach are asked for again; one that was read and no
     return { found: true, more: payload.sessionIds.length > 2, said: { [first]: { more: true }, ...(second ? { [second]: { last: `words of ${second}` } } : {}) } };
   } });
   await press((n, text) => text === 'All');
+  await press((n) => n.props['data-view'] === 'cards');
   const last = asked.slice(asked.findLastIndex((ids) => ids.length === 12));
   assert.deepEqual(last.map((ids) => ids.length), [12, 10, 8, 6, 4, 2]);
   assert.equal(inside((n) => n.props.className === 'mgo-in-card').filter((one) => /words of|not read to its end/.test(words(one))).length, 12);
@@ -327,7 +513,7 @@ test('a command cut short says so; too much text says so', async () => {
     if (name !== 'insightSession') return undefined;
     const value = data.answer(name, payload);
     return { ...value, commands: value.commands.map((c) => ({ ...c, cmdMore: 3021 })) };
-  });
+  }, 'execution');
   assert.ok(box('commands'));
   const row = inside((n) => n.type === 'button' && n.props['aria-expanded'] === false && words(box('commands')).includes(words(n)) && /T\d+ S\d+/.test(words(n)))[0];
   row.props.onClick();
@@ -337,7 +523,7 @@ test('a command cut short says so; too much text says so', async () => {
 });
 
 test('a long message leaves no room for the answer: that is said, not left blank', async () => {
-  for (const [lang, says] of [['en', /Too much text: only part of it was fetched/], ['zh', /内容太多，这次只取了一部分/]]) {
+  for (const [lang, says] of [['en', /Too much text: only part of it was fetched/], ['zh', /内容超出读取上限，仅显示部分结果/]]) {
     // The answer was reached with nothing left of what one request may hold.
     const answer = (blank) => (name, payload) => {
       if (name !== 'insightText' || payload.last) return undefined;
@@ -352,11 +538,12 @@ test('a long message leaves no room for the answer: that is said, not left blank
 });
 
 test('cards whose last words could not be read say so instead of waiting for ever, and are asked for again with a refresh', async () => {
-  for (const [lang, all, refresh, says] of [['en', 'All', 'Refresh', /could not be read/], ['zh', '全部', '刷新', /没读到/]]) {
+  for (const [lang, all, refresh, says] of [['en', 'All', 'Refresh', /could not be read/], ['zh', '全部', '刷新', /读取失败/]]) {
     for (const [what, none] of [['none reached', () => ({ found: true, said: {}, more: true })], ['each failed', ({ sessionIds }) => ({ found: true, said: Object.fromEntries(sessionIds.map((id) => [id, { failed: true }])) })], ['restarted', () => ({ found: false, unopened: true })]]) {
       let well = false, n = 0;
       const { press, inside, words } = await open(lang, { answer: (name, payload) => { if (name !== 'insightText' || !payload.last) return undefined; n += 1; return well ? data.answer(name, payload) : none(payload); } });
       await press((node, text) => text === all);
+      await press((node) => node.props['data-view'] === 'cards');
       const said = () => inside((node) => node.props.className === 'mgo-in-said').map(words);
       assert.ok(said().length && said().every((one) => says.test(one) && !one.includes('…')), `${what}: ${said()[0]}`);
       assert.ok(n < 8, `${what}: asked ${n} times`);
@@ -368,7 +555,7 @@ test('cards whose last words could not be read say so instead of waiting for eve
 });
 
 test('DSH restarted under an open session: its text and team say to refresh, and are there once that is done', async () => {
-  for (const [lang, refresh, says, gone] of [['en', 'Refresh', /DSH was restarted, so this has to be read again/, /no longer there/], ['zh', '刷新', /DSH 重新启动过，这里的内容要重新读取/, /已经不在了/]]) {
+  for (const [lang, refresh, says, gone] of [['en', 'Refresh', /DSH was restarted, so this has to be read again/, /no longer there/], ['zh', '刷新', /DSH 已重启，请刷新以重新加载内容/, /已不存在/]]) {
     for (const [name, tab] of [['insightText'], ['insightTeam', 'team']]) {
       let opened = false;
       const at = await openSession(lang, (asked, payload) => (asked === name && !payload.last && !opened ? { found: false, unopened: true } : undefined), tab);
@@ -382,11 +569,11 @@ test('DSH restarted under an open session: its text and team say to refresh, and
 });
 
 test('records with a cost that are no call of a log are counted in words, over all and in one session', async () => {
-  for (const [lang, one, many] of [['en', /1 more ModelGo usage record has a cost but matches no call .* is not in the estimated cost\. The Usage tab has it\./, /1,234 more ModelGo usage records have a cost but match no call .* are not in the estimated cost/], ['zh', /另有 1 条 ModelGo 用量记录有费用，但对不上会话日志里的调用/, /另有 1,234 条 ModelGo 用量记录有费用/]]) {
+  for (const [lang, one, many] of [['en', /1 more ModelGo usage record has a cost but matches no call .* is not in the estimated cost\. The Usage tab has it\./, /1,234 more ModelGo usage records have a cost but match no call .* are not in the estimated cost/], ['zh', /1 条 ModelGo 计费记录未匹配到会话调用/, /1,234 条 ModelGo 计费记录未匹配到会话调用/]]) {
     for (const [n, says] of [[1, one], [1234, many]]) {
       const { box, words } = await open(lang, { answer: (name, payload) => (name === 'insight' ? { ...data.answer(name, payload), unmatched: n } : undefined) });
       assert.match(words(box('unmatched')), says);
-      const session = await openSession(lang, (name, payload) => (name === 'insightSession' ? { ...data.answer(name, payload), unmatched: n } : undefined));
+      const session = await openSession(lang, (name, payload) => (name === 'insightSession' ? { ...data.answer(name, payload), unmatched: n } : undefined), 'usage');
       assert.match(session.words(session.box('unmatched')), says);
     }
     assert.equal((await open(lang)).box('unmatched'), undefined);
@@ -452,7 +639,7 @@ test('a team: a long list of events a part at a time; what was not read is said'
   await page.settle();
   assert.equal(rows(), 200);
   assert.match(panel(), /1 more agent is listed with totals only/);
-  assert.match((await openSession('zh', bigTeam(3, { partial: true }), 'team')).panel(), /1 个 Agent 的日志太大，没读完，内容不完整/);
+  assert.match((await openSession('zh', bigTeam(3, { partial: true }), 'team')).panel(), /1 个 Agent 的日志超出读取上限，仅显示部分内容/);
 });
 
 test('a team, running agents only: the one that started a running agent stays, faded, and no line says otherwise', async () => {
@@ -502,7 +689,7 @@ test('left behind: what is still being read for a view that was closed is called
   await page.settle();
   const press = async (test_) => { page.find((n, text) => n.type === 'button' && test_(n, text))[0].props.onClick(); await page.settle(); };
   await press((n) => n.props.id === 'mgo-tab-insight');
-  await press((n) => n.props.className === 'mgo-in-card');
+  await press((n) => n.props.className === 'mgo-in-open');
   const [, signal] = signals.findLast(([name]) => name === 'insightSession');
   assert.equal(signal.aborted, false);
   await press((n, text) => text === 'Back to Insight');

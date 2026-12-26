@@ -13,6 +13,8 @@ node scripts/official-prices.mjs   # 카탈로그의 할인 전 가격을 공급
 
 `scripts/official-prices.mjs`는 배포 전에 직접 실행하는 점검 도구입니다. CI에 포함되지 않으며 정기 실행도 하지 않습니다. models.dev와 LiteLLM에서 공급사 공개 가격을 읽어 ModelGo 가격 카탈로그와 비교하고 결과를 출력합니다. `--write`를 붙이면 `data/official-prices.json`을 갱신합니다. `catalog_verified`는 확인을 마쳐 페이지에서 "official price"로 부르는 모델이고, `catalog_overstated`는 할인 전 가격이 찾은 모든 공급사 가격보다 높아 할인을 표시하지 않는 모델입니다. 카탈로그 가격보다 높은 보충 가격은 아직 공급사 페이지에서 하나씩 확인하지 않았으므로 `--write`는 이를 `scripts/official-prices-pending.json`에 둡니다(플러그인이 읽지 않고 패키지에도 없음). 확인한 뒤 `--with-supplements`로 배포 목록에 기록합니다. IPv6에서 멈추면 먼저 `NODE_OPTIONS=--network-family-autoselection-attempt-timeout=500`을 설정하세요.
 
+실행할 때마다 직접 확인해야 할 항목을 마지막에 출력합니다. `models`에 직접 입력한 공식 가격(현재 DeepSeek 모델 2개)은 피크 시간대를 포함해 공급사 페이지와 대조하고 `checked_on`을 갱신합니다. `lib/official.js`의 공휴일 표 `CN_HOLIDAYS`는 **매년 갱신해야** 합니다. 중국 국무원이 다음 해 공휴일을 발표하면(보통 연말 전) 그해를 추가하세요. 등록되지 않은 해에는 피크 시간대의 DeepSeek 호출을 공식 가격과 비교하지 않습니다.
+
 `smoke:e2e`를 실행하려면 `PATH`에 `dsh`가 있어야 합니다(또는 `DSH_BIN` 설정). 패키징한 tarball을 격리된 `DSH_HOME`에 설치하며 실제 키는 사용하지 않습니다.
 
 ## 확인한 DSH 버전

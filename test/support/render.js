@@ -22,7 +22,8 @@ const kebab = (name) => name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCas
 const attribute = (name, value) => {
   if (name === 'style') return ` style="${esc(Object.entries(value).map(([key, v]) => `${key.startsWith('--') ? key : kebab(key)}:${typeof v === 'number' && /width|height|size|gap|margin|padding|top|left|right|bottom/i.test(key) ? `${v}px` : v}`).join(';'))}"`;
   const html = { className: 'class', htmlFor: 'for' }[name] ?? (/^(stroke|fill|clip|stop)[A-Z]/.test(name) ? kebab(name) : name);
-  return ` ${html}="${value === true ? '' : esc(value)}"`;
+  // As React writes them: aria-* says "true" or "false" in words; any other true attribute is bare, a false one left out.
+  return ` ${html}="${value === true && !name.startsWith('aria-') ? '' : esc(value)}"`;
 };
 /** The mounted tree as HTML. */
 export const toHtml = (node) => {
@@ -31,7 +32,7 @@ export const toHtml = (node) => {
   if (typeof node !== 'object') return esc(node);
   if (typeof node.type !== 'string') return toHtml(node.children);
   const { dangerouslySetInnerHTML: raw, children, key, ref, ...props } = node.props;
-  const attributes = Object.entries(props).filter(([, value]) => value != null && value !== false && typeof value !== 'function').map(([name, value]) => attribute(name, value)).join('');
+  const attributes = Object.entries(props).filter(([name, value]) => value != null && (value !== false || name.startsWith('aria-')) && typeof value !== 'function').map(([name, value]) => attribute(name, value)).join('');
   return ['input', 'img', 'br'].includes(node.type) ? `<${node.type}${attributes}>` : `<${node.type}${attributes}>${raw?.__html ?? toHtml(node.children)}</${node.type}>`;
 };
 
@@ -101,7 +102,7 @@ const measure = (widths) => {
         // Side by side or on two lines, the room between Rename and New chat.
         const apart = Math.max(goBox.left - pencil.right, goBox.top - pencil.bottom);
         const reachable = Boolean(goBox?.width) && shows(go) && getComputedStyle(go).pointerEvents !== 'none' && goBox.right <= edge.right + 1;
-        out.push({ case: root.dataset.case, width, id: name.title, height: edge.height, blank, context, wrapped, reachable, pencil: [pencil.width, pencil.height, apart], covered: [...new Set(covered)], name: [label.clientWidth, label.scrollWidth], stacked: getComputedStyle(row.querySelector('.mgo-facts')).display === 'flex', struck });
+        out.push({ case: root.dataset.case, width, id: name.title, height: edge.height, blank, context, wrapped, reachable, pencil: [pencil.width, pencil.height, apart], covered: [...new Set(covered)], name: [label.clientWidth, label.scrollWidth], stacked: getComputedStyle(row.querySelector('.mgo-facts')).display === 'flex', struck, priceLine: row.querySelector('.mgo-now')?.getBoundingClientRect().height });
       }
     }
   }
@@ -157,18 +158,32 @@ const measureArea = (widths, dark) => {
           if (x > 1 && y > 3) covered.add(`${a.label} × ${b.label}`);
         }
       });
-      const size = (selector) => { const el = root.querySelector(selector); return el ? parseFloat(getComputedStyle(el).fontSize) : undefined; };
+      const promo = [...root.querySelectorAll('.mgo-promo li')].map((item) => {
+        const { fontSize, fontWeight, color } = getComputedStyle(item);
+        return { fontSize, fontWeight, color };
+      });
       const rect = (selector) => root.querySelector(selector)?.getBoundingClientRect();
       const activity = rect('.mgo-box-activity'), trend = rect('.mgo-box-chart'), mix = rect('.mgo-mix');
       const aligned = (a, b) => Math.abs(a - b) < 0.5; // Fractional grid tracks can round to subpixels.
+      const day = rect('.mgo-heat .mgo-heat-day[tabindex]');
+      const cell = day && { width: day.width, height: day.height, shown: [...root.querySelectorAll('.mgo-heat-week')].filter((el) => el.checkVisibility()).length };
       const charts = activity && trend && mix ? {
+        square: day && day.width > 0 && Math.abs(day.width - day.height) < 1,
         full: activity.bottom <= trend.top && aligned(activity.left, trend.left) && aligned(activity.right, mix.right),
         paired: aligned(trend.top, mix.top) && trend.right <= mix.left,
         stacked: trend.bottom <= mix.top && aligned(trend.width, mix.width),
       } : undefined;
-      out.push({ case: root.dataset.case, width, charts, ...(dark ? { faint: [...new Set(boxes.map((box) => box.element))].filter((el) => !el.closest(':disabled') && contrast(el) < 3).map((el) => `${el.textContent.trim().slice(0, 40)} ${contrast(el).toFixed(2)}`) } : {}), texts: boxes.map((box) => box.label), covered: [...covered],
-        cut: [...root.querySelectorAll('.mgo-ellipsis')].filter((el) => el.checkVisibility() && el.scrollWidth > el.clientWidth + 1).map((el) => `${el.textContent} ${el.clientWidth}/${el.scrollWidth}`), lead: size('.mgo-promo-lead'), promo: size('.mgo-promo li:not(.mgo-promo-lead)'),
-        figures: [...root.querySelectorAll('.mgo-usage-tiles .mgo-big')].map((el) => parseFloat(getComputedStyle(el).fontSize)),
+      const recommendations = [...root.querySelectorAll('.mgo-use-footer')].map((footer) => {
+        const price = footer.querySelector('.mgo-now')?.getBoundingClientRect();
+        const badge = footer.querySelector('.mgo-rate')?.getBoundingClientRect();
+        const button = footer.querySelector('button')?.getBoundingClientRect();
+        return { top: button?.top, inline: price && button && price.right <= button.left &&
+          (!badge || (price.right <= badge.left && badge.right <= button.left && aligned(price.top + price.bottom, badge.top + badge.bottom))) &&
+          price.top >= button.top && price.bottom <= button.bottom && button.right <= footer.getBoundingClientRect().right + 1 };
+      });
+      out.push({ case: root.dataset.case, width, charts, cell, recommendations, ...(dark ? { faint: [...new Set(boxes.map((box) => box.element))].filter((el) => !el.closest(':disabled') && contrast(el) < 3).map((el) => `${el.textContent.trim().slice(0, 40)} ${contrast(el).toFixed(2)}`) } : {}), texts: boxes.map((box) => box.label), covered: [...covered],
+        cut: [...root.querySelectorAll('.mgo-ellipsis')].filter((el) => el.checkVisibility() && el.scrollWidth > el.clientWidth + 1).map((el) => `${el.textContent} ${el.clientWidth}/${el.scrollWidth}`), promo,
+        figures: [...root.querySelectorAll('.mgo-usage-tiles .mgo-big')].map((el) => parseFloat(getComputedStyle(el.querySelector('.mgo-amt') ?? el).fontSize)),
         first: colours(root.querySelector('.mgo-usage-tiles .mgo-big .mgo-amt') ?? root.querySelector('.mgo-usage-tiles .mgo-big')) });
     }
   }
@@ -176,6 +191,30 @@ const measureArea = (widths, dark) => {
   document.body.append(Object.assign(document.createElement('pre'), { id: 'measured', textContent: encodeURIComponent(JSON.stringify(out)) }));
 };
 
+/** Runs in Chrome: where the parts of each recommendation card stand. */
+const measureUse = (widths) => {
+  const out = [];
+  for (const root of document.querySelectorAll('[data-case]')) {
+    for (const width of widths) {
+      root.style.width = `${width}px`;
+      const plain = (rect) => ({ left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom });
+      // The text itself: its element may be wider or taller.
+      const text = (el) => { const range = document.createRange(); range.selectNodeContents([...el.childNodes].find((node) => node.nodeType === 3 && node.data.trim())); return plain(range.getBoundingClientRect()); };
+      const cards = [...root.querySelectorAll('.mgo-use-item')].map((card) => {
+        const box = (selector) => { const el = card.querySelector(selector); return el ? plain(el.getBoundingClientRect()) : undefined; };
+        const [style, outer, id] = [getComputedStyle(card), card.getBoundingClientRect(), card.querySelector('.mgo-use-name b')];
+        const inside = { left: outer.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft), right: outer.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight) };
+        return { card: plain(outer), inside, id: { ...box('.mgo-use-name b'), text: id.textContent, title: id.title, cut: id.scrollWidth > id.clientWidth, dots: getComputedStyle(id).textOverflow === 'ellipsis' }, position: box('.mgo-use-pos'), name: box('.mgo-use-name'), figures: box('.mgo-use-metrics'), footer: box('.mgo-use-footer'), unit: text(card.querySelector('.mgo-use-unit')), price: text(card.querySelector('.mgo-now')), button: box('.mgo-btn'), badge: box('.mgo-rate') };
+      });
+      out.push({ case: root.dataset.case, width, cards });
+    }
+  }
+  document.body.textContent = '';
+  document.body.append(Object.assign(document.createElement('pre'), { id: 'measured', textContent: encodeURIComponent(JSON.stringify(out)) }));
+};
+
+/** The recommendation cards at every width: [{ case, width, cards }], each card's parts as { left, right, top, bottom }; `inside`: the card without its border and padding; `id`: the model's name, `cut` where it has no room; `badge` only where there is one. */
+export const measureCards = (chrome, options) => run(chrome, measureUse, options);
 /** Every model row of every case at every width: [{ case, width, id, height, blank, context, wrapped, covered, name: [shown, full], stacked, struck, reachable, pencil: [width, height, room to New chat] }]. */
 export const measureRows = (chrome, options) => run(chrome, measure, options);
 /** Every case, a whole page, at every width: [{ case, width, texts, covered, cut, lead, promo, figures, first }]. `first`: the first figure's colours. `dark` draws DSH's dark theme, and adds `faint`: the texts too close in colour to what is behind them. */
@@ -273,6 +312,40 @@ export const measureTips = (chrome, { selector, ...page }) => withPage(chrome, p
     await tap(x, y);
     seen.tap = await soon(sees);
     out.push(seen);
+  }
+  return out;
+});
+
+/**
+ * How far the note of each activity square (its `::after`) stands from the panel's sides, at every width, pointed at and
+ * reached from the keyboard, and from the keyboard with `label` for its words: [{ page, width, by, day, left, right }], negative when it sticks out.
+ */
+export const measureDays = (chrome, { css, cases, widths, label }) => withPage(chrome, { css, width: Math.max(...widths), body: Object.entries(cases).map(([name, html]) => `<div data-case="${esc(name)}" hidden style="padding-top:120px"><div class="mgo-page" data-mgo-panel>${html}</div></div>`).join('') }, async ({ evaluate, move, tab, rested }) => {
+  const out = [];
+  await evaluate(`window.look = (el, by) => {
+    const note = getComputedStyle(el, '::after'), cell = el.getBoundingClientRect(), panel = el.closest('.mgo-page').getBoundingClientRect();
+    const px = (name) => parseFloat(note[name]) || 0;
+    const wide = px('width') + (note.boxSizing === 'border-box' ? 0 : px('paddingLeft') + px('paddingRight'));
+    const from = cell.left + px('left') + new DOMMatrix(note.transform === 'none' ? '' : note.transform).e;
+    return { shown: note.content !== 'none' && el.matches(by === 'pointer' ? ':hover' : ':focus-visible'), day: el.getAttribute('aria-label'), left: from - panel.left, right: panel.right - from - wide };
+  }`);
+  for (const page of Object.keys(cases)) for (const width of widths) {
+    const count = await evaluate(`(() => { for (const root of document.querySelectorAll('[data-case]')) { root.hidden = root.dataset.case !== ${JSON.stringify(page)}; root.style.width = '${width}px'; }
+      window.days = [...document.querySelectorAll('[data-case]:not([hidden]) .mgo-heat-day[tabindex]')].filter((el) => el.checkVisibility()); days[0].scrollIntoView({ block: 'center' }); return days.length; })()`);
+    for (const own of [true, false]) {
+      // A move of the pointer takes Chrome a frame, and both ways share one rule: the longer words are looked at with the keys alone.
+      if (!own) await evaluate(`days.forEach((el) => el.setAttribute('aria-label', ${JSON.stringify(label)}))`);
+      await rested();
+      const at = await evaluate('days.map((el) => { const box = el.getBoundingClientRect(); return [box.left + box.width / 2, box.top + box.height / 2]; })');
+      for (let i = 0; own && i < count; i += 1) {
+        await move(...at[i]);
+        out.push({ page, width, by: 'pointer', ...await evaluate(`look(days[${i}], 'pointer')`) });
+      }
+      await rested();
+      // A key first, so that what is focused next shows its focus.
+      await tab();
+      out.push(...(await evaluate(`days.map((el) => { el.focus({ preventScroll: true }); return look(el, 'keys'); })`)).map((one) => ({ page, width, by: 'keys', ...one })));
+    }
   }
   return out;
 });

@@ -11,11 +11,11 @@ import { parsePrice } from '../lib/pricing.js';
 import { summarize } from '../lib/usage.js';
 import { loadClient } from './support/browser.js';
 import { insightPage } from './support/insight-data.js';
-import { chromePath, measureKeys, measureNotes, measurePages, measurePicks, measureRows, measureTips, toHtml } from './support/render.js';
+import { chromePath, measureCards, measureDays, measureKeys, measureNotes, measurePages, measurePicks, measureRows, measureTips, toHtml } from './support/render.js';
 
 const WIDTHS = [420, 560, 659, 660, 661, 700, 760, 761, 800, 820, 821, 830, 860, 880, 895, 900, 901, 920, 940, 980, 981, 1040, 1100];
-/** Up to here the facts go under the name, and Rename and New chat always show; a desktop settings page (from about 908 px) keeps the columns. */
-const STACKED = 900;
+/** Up to here the facts go under the name, and Rename and New chat always show; a desktop settings page keeps the columns. */
+const STACKED = 820;
 const PEAK = Date.UTC(2026, 11, 24, 9, 40); // Thursday 17:40 in Shanghai
 const CALM = Date.UTC(2026, 11, 24, 11, 0);
 const peak = (rate = '2') => [['09:00', '12:00'], ['14:00', '18:00']].map(([start_time, end_time]) => ({ dimension: 'peak_time', label: `${start_time}–${end_time}`, start_time, end_time, timezone: 'Asia/Shanghai', mode: 'multiplier', rate, input_per_1m: '1', output_per_1m: '1' }));
@@ -28,20 +28,29 @@ const MODELS = [
   // Recommended and priced by context length: the row with the most beside its name.
   ['claude-opus-5.5', 2.5, 12.5, [5, 25], [], {}, [{ min: 200000, label: '>200K', input: 5, output: 25 }]],
   ['deepseek-custom', 0.25, 1, null, [], { name: 'My model' }],
+  // On the list with no price in the catalog.
+  ['deepseek-unpriced', null, null, null, []],
   ['deepseek-very-long-model-name-instruct-2026-12-24-preview-thinking', 12.3456, 123.4567, [24.6912, 246.9134], peak('2.25')],
+];
+// Names the gateway really has that are too long, or nearly, for a card beside two others: with a discount, without one, and in its peak hours.
+const LONG = [
+  ['kimi-k3.1-pro-highspeed', 2.2119, 11.5701, [3.9, 20], []],
+  ['gemini-3.1-pro-preview', 2, 12, null, []],
+  ['deepseek-v4.1-flash-1017', 0.0672, 0.2687, [0.1343, 0.5373], peak()],
 ];
 const RECOMMENDED = ['claude-opus-5.5', 'deepseek-flash', 'deepseek-v4-pro'];
 
-const mounted = async (lang, time) => {
+const mounted = async (lang, time, recommended = RECOMMENDED, listed = MODELS) => {
   const [prices, official] = [{}, {}];
-  const models = MODELS.map(([id, input, output, was, rules, more, tiers]) => {
+  const models = listed.map(([id, input, output, was, rules, more, tiers]) => {
+    if (input === null) return { id, defaultName: id, name: '', shown: true, image: true, contextWindow: 200000, ...more };
     const read = parsePrice({ id, model_id: id, name: id, display_name: id, pricing: { input_per_1m: String(input), output_per_1m: String(output), cache_read_per_1m: String(input / 50), currency: 'USD', mode: 'token', per_call_price: '0' }, pricing_rules: rules });
     const price = { ...(read.price ?? read), ...(tiers ? { tiers } : {}) };
     prices[id] = price;
     if (was) official[id] = { input: was[0], output: was[1], from: 'catalog', official: false, discount: discountFor(price, { input: was[0], output: was[1], currency: 'USD' }, { currency: 'USD' }) };
     return { id, defaultName: id, name: '', shown: true, image: true, contextWindow: 200000, price, ...more };
   });
-  const byUse = { checked: '2026-12-23', scenes: [{ id: 'code', models: RECOMMENDED.map((id, i) => ({ id, position: i ? 'value' : 'best', figures: { score: 70 - i, cost: 1.2 + i, topScore: 70, topCost: 3 }, facts: [{ context: 200000 }, { peak: 2 }] })) }] };
+  const byUse = { checked: '2026-12-23', scenes: [{ id: 'code', models: recommended.map((id, i) => ({ id, position: ['best', 'balanced', 'budget'][i], figures: { score: 70 - i, cost: 1.2 + i, topScore: 70, topCost: 3 }, facts: [{ context: 200000 }, { peak: 2 }] })) }] };
   const answers = {
     models: { models, showNew: true, untouched: true, pinned: 0, writable: true },
     image: { available: true, enabled: false, model: '', dir: '/images', models: [], unread: 0 },
@@ -63,16 +72,19 @@ const mounted = async (lang, time) => {
 const chrome = chromePath();
 const skip = !chrome && !process.env.CI ? 'no Chrome on this machine (set CHROME_PATH to use another one)' : false;
 for (const situation of ['rest', 'hover', 'touch']) {
-  test(`model rows in a real Chrome, ${situation}: nothing covers anything, recommended names show in full, columns above 900 px (#40)`, { skip }, async () => {
+  test(`model rows in a real Chrome, ${situation}: nothing covers anything, recommended names show in full, columns above 820 px (#40)`, { skip }, async () => {
     assert.ok(chrome, 'CI has a Chrome; without one the layout goes unchecked');
     const pages = { 'zh peak': await mounted('zh', PEAK), 'en peak': await mounted('en', PEAK), 'zh calm': await mounted('zh', CALM), 'en calm': await mounted('en', CALM) };
     const rows = await measureRows(chrome, { css: pages['en peak'].css, cases: Object.fromEntries(Object.entries(pages).map(([name, { html }]) => [name, html])), widths: WIDTHS, situation });
     assert.equal(rows.length, Object.keys(pages).length * WIDTHS.length * MODELS.length);
     assert.ok(rows.every((row) => row.name[1] > 0), 'the rows are laid out, not hidden');
     const at = (row) => `${row.case} ${row.width}px ${row.id}`;
+    assert.deepEqual([...new Set(rows.filter((row) => row.priceLine === undefined).map((row) => row.id))], ['deepseek-unpriced'], 'only a model with no price has no price line');
     assert.deepEqual(rows.filter((row) => row.covered.length).map((row) => `${at(row)}: ${row.covered.join('; ')}`), []);
     assert.deepEqual(rows.filter((row) => RECOMMENDED.includes(row.id) && row.name[0] < row.name[1]).map((row) => `${at(row)}: ${row.name.join('/')}`), []);
     assert.deepEqual(rows.filter((row) => row.struck).map(at), []);
+    // The peak chip never stands above the price: in peak hours the price stays on its row's line, like the prices of the other rows.
+    assert.deepEqual(rows.filter((row) => RECOMMENDED.includes(row.id) && !row.stacked && row.priceLine > 22).map((row) => `${at(row)}: ${row.priceLine} px`), []);
     assert.deepEqual(rows.filter((row) => row.reachable !== (situation !== 'rest' || row.stacked)).map(at), []);
     // A line of its own for a hidden button would be 26 px and more of nothing.
     assert.deepEqual(rows.filter((row) => row.blank > 16).map((row) => `${at(row)}: ${row.blank} px of nothing`), []);
@@ -89,10 +101,68 @@ for (const situation of ['rest', 'hover', 'touch']) {
   });
 }
 
+test('a long discounted price and the chat action share one row, aligned with undiscounted cards', { skip }, async () => {
+  const cards = ['deepseek-calm', 'deepseek-custom', 'deepseek-flash'];
+  for (const lang of ['zh', 'en']) {
+    const { css, html } = await mounted(lang, CALM, cards);
+    const peak = await mounted(lang, PEAK, cards);
+    const pages = await measurePages(chrome, { css, cases: { calm: html, peak: peak.html }, widths: [420, 541, 760, 761, 820, 821, 884, 885, 895, 1040], situation: 'rest' });
+    for (const { width, recommendations, case: mode } of pages) {
+      const at = `${lang} ${width}px ${mode}`;
+      assert.equal(recommendations.length, 3, at);
+      assert.ok(recommendations.every((row) => row.inline), at);
+      if (width > 760) assert.equal(new Set(recommendations.map((row) => row.top)).size, 1, at);
+    }
+  }
+});
+
+test('recommendation cards in a real Chrome: with a discount or without, every part of a card is level with its neighbours\', and nothing is left blank between them', { skip }, async () => {
+  assert.ok(chrome, 'CI has a Chrome; without one the layout goes unchecked');
+  // The longest price, one without a discount and one in its peak hours; then the long names, each of them in every place.
+  const [a, b, c] = LONG.map(([id]) => id);
+  const rosters = { longest: [MODELS.at(-1)[0], 'deepseek-custom', 'deepseek-v4-pro'], first: [a, b, c], second: [c, a, b], third: [b, c, a] };
+  const listed = [...MODELS, ...LONG];
+  const discounted = new Set(listed.filter(([, , , was]) => was).map(([id]) => id));
+  const pages = {};
+  for (const [roster, uses] of Object.entries(rosters)) for (const lang of ['zh', 'en']) for (const [hours, time] of [['peak', PEAK], ['calm', CALM]]) pages[`${roster} ${lang} ${hours}`] = await mounted(lang, time, uses, listed);
+  const widths = [360, 420, 540, 541, 700, 760, 761, 800, 820, 821, 863, 895, 980, 981, 1100, 1400, 1800];
+  const measured = await measureCards(chrome, { css: Object.values(pages)[0].css, cases: Object.fromEntries(Object.entries(pages).map(([name, { html }]) => [name, html])), widths, situation: 'rest' });
+  assert.equal(measured.length, Object.keys(pages).length * widths.length);
+  const near = (a, b) => Math.abs(a - b) < 0.6; // Fractional grid tracks can round to subpixels.
+  const middle = (part) => (part.top + part.bottom) / 2;
+  for (const { case: name, width, cards } of measured) {
+    const at = `${name} ${width}px`;
+    const uses = rosters[name.split(' ')[0]];
+    assert.deepEqual(cards.map((card) => card.id.text), uses, at);
+    assert.deepEqual(cards.map((card) => Boolean(card.badge)), uses.map((id) => discounted.has(id)), at);
+    // Above 760 px the cards are side by side; below, one under the other, each laid out like the others.
+    const beside = width > 760;
+    assert.equal(near(cards[0].card.top, cards[1].card.top), beside, at);
+    // A price too long for its line takes two, still in the middle of the button's height: its middle is what counts.
+    const top = (card, part) => (part === 'price' ? middle(card.price) : card[part].top) - (beside ? 0 : card.card.top);
+    for (const part of ['name', 'figures', 'footer', 'unit', 'price', 'button']) for (const card of cards) assert.ok(near(top(card, part), top(cards[0], part)), `${at}: ${part} at ${cards.map((one) => top(one, part))}`);
+    for (const card of cards) {
+      // Against the card itself: parts pushed out of it together are still level with each other.
+      for (const part of ['name', 'id', 'position', 'figures', 'footer', 'unit', 'price', 'button', ...(card.badge ? ['badge'] : [])]) assert.ok(card[part].left >= card.inside.left - 0.6 && card[part].right <= card.inside.right + 0.6, `${at} ${card.id.text}: ${part} at ${card[part].left}–${card[part].right}, the card has ${card.inside.left}–${card.inside.right}`);
+      for (const part of ['position', 'footer', 'button']) assert.ok(near(card[part].right, card.inside.right), `${at} ${card.id.text}: ${part} at the right edge`);
+      // A name without room ends in dots before the position, and says itself in full when pointed at.
+      assert.ok(card.id.right <= card.position.left && card.id.dots && card.id.title === card.id.text, `${at}: ${card.id.text}`);
+      // Whether the others fit is up to the machine's fonts; this one never does.
+      if (beside && width <= 1100 && card.id.text === MODELS.at(-1)[0]) assert.ok(card.id.cut, `${at}: ${card.id.text} is cut short`);
+      assert.ok(Math.abs(middle(card.price) - middle(card.button)) < 2 && card.price.right <= card.button.left, `${at}: the price beside the button, not under it`);
+      // The gateway's own prices keep to one line at the usual width of a settings page.
+      if (width >= 820 && !name.startsWith('longest')) assert.ok(card.price.bottom - card.price.top < 20, `${at}: ${card.id.text}'s price on one line`);
+      if (card.badge) assert.ok(Math.abs(middle(card.badge) - middle(card.price)) < 2 && card.price.right <= card.badge.left && card.badge.right <= card.button.left, `${at}: the discount between the price and the button`);
+      if (beside) assert.ok(card.footer.top - card.figures.bottom < 18, `${at}: ${card.footer.top - card.figures.bottom} px of nothing above the line`);
+      assert.ok(card.footer.bottom - card.button.bottom < 1, `${at}: ${card.footer.bottom - card.button.bottom} px of nothing under the button`);
+    }
+  }
+});
+
 test('model rows from the keyboard in a real Chrome: Tab stops at Rename and New chat of every row, both show then, and no row changes its height', { skip }, async () => {
   assert.ok(chrome, 'CI has a Chrome; without one the keyboard goes unchecked');
   const { css, html } = await mounted('en', PEAK);
-  const widths = [420, 1100];
+  const widths = [420, 895, 1100];
   for (const [i, stops] of (await Promise.all(widths.map((width) => measureKeys(chrome, { css, html, width })))).entries()) {
     const width = widths[i];
     for (const stop of ['mgo-rename', 'mgo-go']) assert.equal(stops.filter((at) => at.stop === stop).length, MODELS.length, `${width}px: ${stop} in every row`);
@@ -103,7 +173,7 @@ test('model rows from the keyboard in a real Chrome: Tab stops at Rename and New
 test('the notes of a model row in a real Chrome: what its icons mean and what a discount is off from show when pointed at, reached with Tab and tapped', { skip }, async () => {
   assert.ok(chrome, 'CI has a Chrome; without one the notes go unchecked');
   const { css, html } = await mounted('zh', CALM);
-  for (const [selector, count, text] of [['.mgo-item .mgo-vis', MODELS.length, /^输入：文本、图片 · 输出：文本$/], ['.mgo-item .mgo-rate', MODELS.filter(([, , , was]) => was).length, /标价：ModelGo 价格目录里的折前价$/]]) {
+  for (const [selector, count, text] of [['.mgo-item .mgo-vis', MODELS.length, /^输入：文本、图片 · 输出：文本$/], ['.mgo-item .mgo-rate', MODELS.filter(([, , , was]) => was).length, /^标价 \$[\d.]+ \/ \$[\d.]+\s*标价：ModelGo 价格目录里的折前价$/]]) {
     const widths = [420, 1100];
     for (const [i, tips] of (await Promise.all(widths.map((width) => measureTips(chrome, { css, html, width, selector })))).entries()) {
       const width = widths[i];
@@ -136,11 +206,11 @@ const usagePage = async (lang, { folded = false, dearer = false } = {}) => {
   return { css: styles.map((element) => element.textContent ?? '').join('\n'), html: toHtml(page.find((n) => n.props['data-mgo-panel'])[0].children) };
 };
 
-test('the banner, the usage page and the self-check under it in a real Chrome: nothing covers anything, and savings stand out', { skip }, async () => {
+test('the banner, the usage page and the self-check under it in a real Chrome: the header is compact and usage figures align', { skip }, async () => {
   assert.ok(chrome, 'CI has a Chrome; without one the layout goes unchecked');
   const pages = {};
   for (const lang of ['zh', 'en']) for (const [name, options] of [['open', {}], ['folded', { folded: true }], ['dearer', { dearer: true }]]) pages[`${lang} ${name}`] = await usagePage(lang, options);
-  const widths = [420, 700, 1040];
+  const widths = [420, 700, 895, 1040];
   const cases = Object.fromEntries(Object.entries(pages).map(([name, { html }]) => [name, html]));
   for (const situation of ['rest', 'touch']) {
     const areas = await measurePages(chrome, { css: pages['zh open'].css, cases, widths, situation });
@@ -149,15 +219,59 @@ test('the banner, the usage page and the self-check under it in a real Chrome: n
       const at = `${situation} ${area.case} ${area.width}px`;
       const shows = (text) => area.texts.some((t) => text.test(t));
       assert.deepEqual(area.covered, [], at);
+      assert.ok(area.charts.square, `${at}: daily activity uses square cells`);
       assert.ok(area.charts.full, `${at}: activity spans the row above the charts`);
       assert.ok(area.width <= 740 ? area.charts.stacked : area.charts.paired, `${at}: trend and model mix`);
       assert.ok(shows(/^(连接自检与更新|Self-check and updates)$/), `${at}: the way to the self-check is there`);
       for (const text of [/^(重新自检|Run again)$/, /^(自动更新|Update automatically)$/, /^(立即检查|Check now)$/, /HTTP 401/]) assert.equal(shows(text), !area.case.endsWith('folded'), `${at}: ${text}`);
-      // The two places that say what is saved: the banner's first point, and the first figure of the usage page.
-      assert.ok(area.lead > area.promo * 1.2, `${at}: ${area.lead} against ${area.promo}`);
-      assert.ok(area.figures.length === 6 && area.figures.slice(1).every((size) => size < area.figures[0]), `${at}: ${area.figures}`);
+      assert.equal(area.promo.length, 4, at);
+      assert.equal(area.promo[0].fontSize, '12px', at);
+      for (const point of area.promo) assert.deepEqual(point, area.promo[0], at);
+      const emphasis = area.case.endsWith('dearer') ? 0 : 2;
+      assert.ok(area.figures.length === 6 && area.figures.slice(1).every((size) => Math.abs(area.figures[0] - size - emphasis) < 0.01), `${at}: ${area.figures}`);
     }
   }
+});
+
+test('the activity squares in a real Chrome: large enough to pick at every width, and the twelve months where there is room', { skip }, async () => {
+  assert.ok(chrome, 'CI has a Chrome; without one the layout goes unchecked');
+  const now = Date.UTC(2026, 11, 25, 4);
+  const cases = {};
+  let css;
+  for (const lang of ['zh', 'en']) { const page = await insightPage(lang, 'list', { now }); cases[lang] = page.html; css = page.css; }
+  // A chosen day is marked: the markup carries which button is pressed.
+  assert.match(cases.zh, /class="mgo-heat-day [^"]*" [^>]*aria-pressed="false"/);
+  for (const { case: lang, width, cell, covered } of await measurePages(chrome, { css, cases, widths: [360, 480, 820, 821, 895], situation: 'rest' })) {
+    const at = `${lang} ${width}px: ${JSON.stringify(cell)}`;
+    assert.ok(cell.width >= 12 && Math.abs(cell.width - cell.height) < 1, at);
+    // From 2026-01-01 to 2026-12-25 there are 52 Monday weeks, 13 of them (or 14, by the weekday) with records.
+    assert.ok(width <= 820 ? cell.shown === 13 || cell.shown === 14 : cell.shown === 52, at);
+    assert.ok(cell.width <= 28, at);
+    assert.deepEqual(covered, [], at);
+  }
+});
+
+test('the note of every activity square in a real Chrome stays inside the panel, pointed at and reached with the keys', { skip }, async () => {
+  assert.ok(chrome, 'CI has a Chrome; without one the layout goes unchecked');
+  const now = Date.UTC(2026, 11, 25, 4);
+  const cases = {};
+  let css;
+  for (const lang of ['zh', 'en']) {
+    cases[`${lang} insight`] = (await insightPage(lang, 'list', { now })).html;
+    const usage = await usagePage(lang, { folded: true });
+    cases[`${lang} usage`] = usage.html;
+    css = usage.css;
+  }
+  const widths = [360, 480, 820, 895];
+  // Besides its own words, the longest there are: a week, with large figures.
+  const label = '2026-12-21 – 2026-12-27 · 1,234 sessions · 1,234,567,890 tokens · 123,456 calls';
+  const notes = (await Promise.all(Object.entries(cases).map(([name, html]) => measureDays(chrome, { css, cases: { [name]: html }, widths, label })))).flat();
+  for (const page of Object.keys(cases)) for (const width of widths) for (const by of ['pointer', 'keys']) {
+    assert.ok(notes.filter((one) => one.page === page && one.width === width && one.by === by).length >= (by === 'keys' ? 2 : 1) * 80, `${page} ${width}px ${by}: every day`);
+  }
+  assert.deepEqual(notes.filter((one) => !one.shown).slice(0, 5), [], 'every note shows');
+  const out = notes.filter((one) => one.left < 0 || one.right < 0);
+  assert.deepEqual(out.slice(0, 5), [], `${out.length} of ${notes.length} stick out`);
 });
 
 /** The session tab of a session that is large in every figure, some of its calls not compared. */
@@ -288,7 +402,7 @@ test('the Insight tab in a real Chrome: its lists, a session with a step opened,
   assert.ok(chrome, 'CI has a Chrome; without one the layout goes unchecked');
   const cases = {};
   let css;
-  for (const lang of ['zh', 'en']) for (const view of ['list', 'session', 'team', 'reading', 'off']) { const page = await insightPage(lang, view); cases[`${lang} ${view}`] = page.html; css = page.css; }
+  for (const lang of ['zh', 'en']) for (const view of ['list', 'cards', 'detail', 'session', 'execution', 'team', 'reading', 'off']) { const page = await insightPage(lang, view); cases[`${lang} ${view}`] = page.html; css = page.css; }
   const widths = [420, 700, 1040];
   // Dark: with label and card colours like those DSH gives in its dark theme.
   const night = 'body{--dsw-alias-label-primary:#f2f3f5;--dsw-alias-label-secondary:#b4b9c2;--dsw-alias-label-tertiary:#8b919c;--dsw-alias-bg-layer-1:#1b1c20;--dsw-alias-border-l2:rgba(255,255,255,.14);color:#f2f3f5}';
@@ -301,13 +415,23 @@ test('the Insight tab in a real Chrome: its lists, a session with a step opened,
       if (dark) assert.deepEqual(area.faint, [], at);
       const shows = (text) => area.texts.some((t) => text.test(t));
       const view = area.case.split(' ')[1];
-      if (view === 'off') { assert.ok(shows(/^(开启洞察|Turn Insight on)$/), at); continue; }
+      if (view === 'off') { assert.ok(shows(/^(开启会话洞察|Turn Insight on)$/), at); continue; }
       if (view === 'team') { for (const text of [/^(Agent 网络|Agent network)$/, /^(协作任务|Shared tasks)$/, /^reviewer$/]) assert.ok(shows(text), `${at}: ${text}`); continue; }
-      assert.deepEqual([shows(/^≈ \$\d/), shows(/^≈ [\d.]+ CNY/)], [true, view !== 'session'], `${at}: the saving, by currency`);
-      assert.ok(shows(view === 'session' ? /^(上下文浏览器|Context browser)$/ : /^(技能加载|Skills loaded)$/), at);
-      assert.ok(shows(/^(没有计入用量：|Usage not counted: )/), `${at}: calls without usage`);
-      if (view === 'list') assert.ok(shows(/^(多花 ≈ \$1\.25|≈ \$1\.25 more)$/), `${at}: a session that cost more`);
-      assert.equal(shows(/正在后台读取|Reading session logs/), view === 'reading', at);
+      if (view === 'session') { assert.ok(shows(/^(上下文浏览器|Context browser)$/), at); continue; }
+      if (view === 'execution') { assert.ok(shows(/^(文件活动|File activity)$/), at); continue; }
+      if (view === 'detail') {
+        for (const text of [/^(用量概览|Usage)$/, /^(Token 构成|Token breakdown)$/, /^(耗时分布|Time breakdown)$/, /^(分步明细|Step breakdown)$/, /^≈ \$\d/]) assert.ok(shows(text), `${at}: ${text}`);
+        assert.ok(shows(/失败或中断 \d+ 次|Failed or interrupted: \d+/), at);
+        continue;
+      }
+      assert.deepEqual([shows(/^≈ \$\d/), shows(/^≈ [\d.]+ CNY/)], [true, true], `${at}: the saving, by currency`);
+      assert.ok(shows(/^(技能加载|Skills loaded)$/), at);
+      if (view === 'list' || view === 'reading') {
+        assert.ok(shows(/^(次数|Count)$/) && shows(/^(最近|Recent)$/), `${at}: skill sorting controls`);
+      }
+      assert.ok(shows(/失败或中断 \d+ 次|Failed or interrupted: \d+/), `${at}: calls without usage`);
+      if (view === 'list' || view === 'cards') assert.ok(shows(/^(增加 ≈ \$1\.25|≈ \$1\.25 more)$/), `${at}: a session that cost more`);
+      assert.equal(shows(/正在统计会话|Reading session logs/), view === 'reading', at);
     }
   }
 });

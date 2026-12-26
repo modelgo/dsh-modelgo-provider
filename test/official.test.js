@@ -245,8 +245,9 @@ test('a call billed above a model\'s first context band is not compared: the off
 
 test('the shipped list holds no supplement that is still waiting to be confirmed; those stay in a file the plugin never reads', () => {
   const shipped = loadOfficial(fileURLToPath(new URL('../data/official-prices.json', import.meta.url)));
-  assert.deepEqual(shipped.models, {});
+  assert.deepEqual(Object.keys(shipped.models).sort(), ['deepseek-flash', 'deepseek-v4-pro']);
   const pending = JSON.parse(readFileSync(new URL('../scripts/official-prices-pending.json', import.meta.url), 'utf8'));
+  for (const id of Object.keys(pending.models)) assert.equal(shipped.models[id], undefined);
   assert.deepEqual(Object.keys(pending.models).sort(), ['gpt-5.6-sol']);
   // 2026-12-23: the catalog now lists the Gemini 4 vendor prices, so they are no supplements; the backend named
   // their catalog price as wrong the day before, so the map holds them until a person confirms (not checked, not shown as official).
@@ -415,6 +416,49 @@ test('a call is compared at the band it actually hit: an open-ended first band d
     assert.equal(discountFor(unknown, official, { currency: 'USD' }), undefined, 'no definite discount either');
   }
   assert.ok(discountFor(flat, official, { currency: 'USD' }));
+});
+
+test('DeepSeek USD comparisons use the call start and vendor calendar, independently of the ModelGo rate', () => {
+  const shipped = loadOfficial(new URL('../data/official-prices.json', import.meta.url));
+  const price = { currency: 'USD', input: 0.075, output: 0.3, cacheRead: 0.0015 };
+  const checked = (id) => officialOnly(officialFor(id, price, shipped));
+  const flash = checked('deepseek-flash');
+  const pro = checked('deepseek-v4-pro');
+  assert.equal(flash.checkedOn, '2026-12-25');
+  assert.equal(checked('deepseek-v4.1-flash'), undefined);
+  assert.equal(officialFor('deepseek-flash', price, shipped, { hidden: ['deepseek-flash'] }), undefined);
+  const usage = { inputTokens: 1e6, outputTokens: 1e6, cacheReadTokens: 1e6 };
+  for (const [at, factor] of [
+    ['2026-12-25T08:59:59', 1], ['2026-12-25T09:00:00', 2], ['2026-12-25T12:00:00', 1],
+    ['2026-12-25T14:00:00', 2], ['2026-12-25T17:59:59', 2], ['2026-12-25T18:00:00', 1],
+    ['2026-12-26T10:00:00', 1], ['2027-01-01T10:00:00', 1], ['2027-02-08T15:00:00', 1],
+  ]) {
+    const time = Date.parse(`${at}+08:00`);
+    assert.equal(officialAtCall(price, flash, usage, time), 0.753 * factor, at);
+    assert.equal(officialAtCall(price, pro, usage, time), 2.662 * factor, at);
+    assert.equal(discountFor(price, flash, { time }).ratio, 0.5 / factor);
+  }
+  assert.equal(officialAtCall(price, flash, usage), undefined);
+  assert.equal(officialAtCall(price, flash, usage, Date.parse('2028-01-03T02:00Z')), undefined);
+  // DeepSeek's page has no cache-write price: writes ModelGo bills above its input price are not compared.
+  assert.equal(officialAtCall({ ...price, cacheWrite: 0.1 }, flash, { cacheWriteTokens: 1 }, PEAK), undefined);
+  assert.equal(officialAtCall({ ...price, currency: 'CNY' }, flash, usage, PEAK), undefined);
+});
+
+test('DeepSeek calls with cache writes: the writes count at the official input price, and the whole call at the vendor\'s rate for its hour', () => {
+  const shipped = loadOfficial(new URL('../data/official-prices.json', import.meta.url));
+  // As the public catalog has it: no cache-write price of its own, so ModelGo's is estimated at the input price; ModelGo's own peak hours are × 2 too.
+  const price = parsePrice({ model_id: 'deepseek-flash', pricing: { currency: 'USD', input_per_1m: '0.0746', output_per_1m: '0.2985', cache_read_per_1m: '0.0015' }, pricing_rules: [{ dimension: 'peak_time', mode: 'multiplier', rate: '2', start_time: '09:00', end_time: '12:00', timezone: 'Asia/Shanghai' }] }).price;
+  assert.equal(price.cacheWriteAssumed, true);
+  assert.equal(price.peaks.length, 1);
+  const official = officialOnly(officialFor('deepseek-flash', price, shipped));
+  const usage = { inputTokens: 100_000, outputTokens: 10_000, cacheReadTokens: 500_000, cacheWriteTokens: 100_000 };
+  // By hand: 200,000 × 0.15 + 10,000 × 0.6 + 500,000 × 0.003 = 37,500 per million, twice that in peak hours.
+  for (const [at, cost] of [['2026-12-25T10:00:00', 0.075], ['2026-12-25T18:30:00', 0.0375], ['2026-12-26T10:00:00', 0.0375]]) {
+    assert.ok(Math.abs(officialAtCall(price, official, usage, Date.parse(`${at}+08:00`)) - cost) < 1e-12, at);
+  }
+  assert.equal(officialAtCall(price, official, usage), undefined, 'the hour is not known: not compared');
+  assert.equal(officialAtCall({ ...price, cacheWrite: 0.09, cacheWriteAssumed: undefined }, official, usage, Date.parse('2026-12-25T18:30:00+08:00')), undefined, 'writes dearer than input: not compared');
 });
 
 // ------------------------------------------- cache writes without an official price of their own

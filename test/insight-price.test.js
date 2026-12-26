@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { PRICE_GRACE_MS, PRICE_KEEP_MS, PriceHistory, comparer, modelMatcher } from '../lib/insight-price.js';
-import { parseOfficial } from '../lib/official.js';
+import { HOLIDAY_YEARS, loadOfficial, parseOfficial } from '../lib/official.js';
 import { parsePrice } from '../lib/pricing.js';
 
 const HOUR = 3_600_000;
@@ -125,4 +125,26 @@ test('the history is kept on disk, shared by processes, trimmed, and survives a 
   assert.equal(fs.existsSync(a.file), false);
   assert.deepEqual(a.load(), []);
   a.clear();
+});
+
+test('a DeepSeek snapshot spans both peak and off-peak calls without freezing the rate at fetch time', () => {
+  const h = history();
+  const shipped = loadOfficial(new URL('../data/official-prices.json', import.meta.url));
+  h.note(table(T, { 'deepseek-flash': price([0.075, 0.3]) }), shipped);
+  const compare = comparer(new PriceHistory({ file: h.file }).load());
+  assert.equal(compare(row('deepseek/deepseek-flash', T)).oc, 150_000_000);
+  assert.equal(compare(row('deepseek/deepseek-flash', T + HOUR)).oc, 75_000_000);
+});
+
+test('peak hours in a year whose holidays are not known are said to be that; what else is in the way comes first', () => {
+  const shipped = loadOfficial(new URL('../data/official-prices.json', import.meta.url));
+  const year = Math.max(...HOLIDAY_YEARS) + 1;
+  // The first Wednesday of March, in Beijing's peak hours (03:00 UTC) and out of them (11:00 UTC).
+  const wednesday = Array.from({ length: 7 }, (_, i) => Date.UTC(year, 2, 1 + i, 3)).find((t) => new Date(t).getUTCDay() === 3);
+  const h = history(() => wednesday);
+  h.note(table(wednesday - HOUR, { 'deepseek-flash': price([0.075, 0.3], undefined, { tiers: [{ min: 0, max: 5e6, ...rates(0.075, 0.3) }, { min: 5_000_001, ...rates(0.15, 0.6) }] }) }), shipped);
+  const compare = comparer(h.load());
+  assert.deepEqual(compare(row('deepseek-flash', wednesday)), { why: 'calendar' });
+  assert.ok(compare(row('deepseek-flash', wednesday + 8 * HOUR)).oc > 0, 'off-peak hours need no calendar');
+  assert.deepEqual(compare(row('deepseek-flash', wednesday, { i: 6e6 })), { why: 'rule' }, 'a higher context band is not compared in any year');
 });

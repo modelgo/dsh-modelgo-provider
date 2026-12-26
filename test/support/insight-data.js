@@ -74,13 +74,23 @@ export function insightData({ now = Date.now(), count = 30, seed = 4, reading = 
   };
 }
 
-/** The page with the Insight tab open, mounted without a browser: `{ css, html }` for a real one to lay out. `view`: `list`, `session`, `team`, `reading` or `off`. */
+/** The page with the Insight tab open, mounted without a browser: `{ css, html }` for a real one to lay out. `view`: `list`, `cards`, `detail`, `session` (context), `execution`, `team`, `reading` or `off`. */
 export async function insightPage(lang, view, { now = Date.now(), range = 'all' } = {}) {
   const { loadClient } = await import('./browser.js');
   const { toHtml } = await import('./render.js');
   const data = insightData({ now, lang, reading: view === 'reading' });
   // One session in the list was dearer on ModelGo (peak hours), so the card's words for it are laid out too.
-  const insight = (name, payload) => { const value = data.answer(name, payload); if (value.sessions?.[1]) value.sessions[1].money = [{ currency: 'USD', calls: 9, official: 12.4, modelgo: 13.65, saved: -1.25 }]; return value; };
+  const insight = (name, payload) => {
+    const value = data.answer(name, payload);
+    if (value.sessions?.[1]) value.sessions[1].money = [{ currency: 'USD', calls: 9, official: 12.4, modelgo: 13.65, saved: -1.25 }];
+    // Exercise the skill sort in the header, with and without a separate search field.
+    if (value.ever?.skills && (view === 'list' || view === 'reading')) {
+      const names = ['dsh-doc', 'dsh-plugin-upgrade', 'genui', 'official-plugins', 'browser-verify', 'modelgo-inspect', 'review', 'tests', 'build'];
+      const rows = names.slice(0, view === 'list' ? 6 : 9).map((name, i) => ({ name, calls: i === 0 ? 3 : i < 4 ? 2 : 1, last: now - i * 60000 }));
+      value.ever.skills = { rows, count: rows.length, calls: rows.reduce((sum, row) => sum + row.calls, 0) };
+    }
+    return value;
+  };
   const answers = {
     models: { models: ['claude-opus-5.5', 'gpt-6.2-sol'].map((id) => ({ id, defaultName: id, name: '', shown: true })), showNew: true, untouched: true, pinned: 0, writable: true },
     image: { available: true, enabled: false, model: '', dir: '/images', models: [], unread: 0 },
@@ -98,11 +108,15 @@ export async function insightPage(lang, view, { now = Date.now(), range = 'all' 
   await page.settle();
   const inside = () => { const found = []; const walk = (n) => { if (Array.isArray(n)) n.forEach(walk); else if (n && typeof n === 'object') { found.push(n); walk(n.children); } }; walk(page.find((n) => n.props.id === 'mgo-panel-insight')); return found; };
   if (view !== 'off') { inside().find((n) => n.props['data-pick'] === range).props.onClick(); await page.settle(); }
-  if (view === 'session' || view === 'team') {
-    inside().find((n) => n.props.className === 'mgo-in-card').props.onClick();
+  if (view === 'cards') { inside().find((n) => n.props['data-view'] === 'cards').props.onClick(); await page.settle(); }
+  if (['detail', 'session', 'execution', 'team'].includes(view)) {
+    inside().find((n) => n.props.className === 'mgo-in-open').props.onClick();
     await page.settle();
-    if (view === 'team') inside().find((n) => n.props['data-pick'] === 'team').props.onClick();
-    else {
+    if (view !== 'detail') {
+      inside().find((n) => n.props['data-pick'] === (view === 'session' ? 'context' : view)).props.onClick();
+      await page.settle();
+    }
+    if (view === 'session') {
       inside().filter((n) => n.props.className === 'hit')[7].props.onClick();
       // Every class of the context opened in turn would be too tall: the system prompt, with its sections.
       inside().find((n) => / mgo-in-cat( |$)/.test(n.props.className ?? '')).children[0].props.onClick();

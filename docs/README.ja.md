@@ -44,7 +44,7 @@ DSH 0.2.1-rc.1 以降、0.5.0 未満が必要です（0.5.0 とそのプレリ�
 <td width="50%" align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-key-en-dark.png">
-  <img alt="左サイドバーの ModelGo ページの Get started タブ。キーは未設定（Not set）。バナーの先頭は最大 70% 節約（ベンダー公式価格比）、続いて 1 つのキーで 100+ モデル、OpenAI・Anthropic・Gemini などの API、SLA 99.5%。タブは Get started、Usage、Insight、Models、Images。Connect ModelGo の下に 3 つの手順、API key 入力欄、Verify and save ボタン" src="images/screenshot-key-en-light.png" width="100%">
+  <img alt="左サイドバーの ModelGo ページの Get started タブ。キーは未設定（Not set）。タイトルの下にグレーの小さな文字で、最大 70% 節約（ベンダー公式価格比）、1 つのキーで 100+ モデル、OpenAI・Anthropic・Gemini などの API、SLA 99.5%。タブは Get started、Usage、Insight、Models、Images。Connect ModelGo の下に 3 つの手順、API key 入力欄、Verify and save ボタン" src="images/screenshot-key-en-light.png" width="100%">
 </picture>
 <br><sub>② ここにキーを貼り付け、Verify and save をクリック（キーを貼り付ける前の画面）</sub>
 </td>
@@ -97,7 +97,7 @@ export MODELGO_API_KEY=mgk_...
 <br><sub>ベンダーごとにまとまったモデル。表示するモデルを選び、名前も変更できます</sub>
 </td>
 <td width="50%" align="center">
-<img alt="ModelGo ページの Usage タブ（過去 7 日間）。先頭の最も大きな数値は公式価格に対する節約額。続いて推定費用、トークン、呼び出し回数、キャッシュヒット、キャッシュによる節約額。その下に 13 週間の Token Activity のマス目、続いて使用量の推移とモデル別の内訳" src="images/screenshot-usage-en.png" width="100%">
+<img alt="ModelGo ページの Usage タブ（過去 7 日間）。先頭の項目は公式価格に対する節約額。続いて推定費用、トークン、呼び出し回数、キャッシュヒット、キャッシュによる節約額。その下に Token Activity のマス目（12 か月分の並びで、記録があるのは直近 13 週間）、続いて使用量の推移とモデル別の内訳" src="images/screenshot-usage-en.png" width="100%">
 <br><sub>Usage タブ：いくら、何に使ったか</sub>
 </td>
 </tr>
