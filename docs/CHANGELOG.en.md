@@ -11,11 +11,12 @@
 - 🐞 On models that use the OpenAI protocol, cache writes are estimated at their own price, so the cost of amazon.ergo-1.0 and others no longer reads too low; reasoning tokens are recorded too.
 - 🐞 On a Models page left open, the peak tag and peak price now follow the start and end of peak hours, and the peak hint above the message box no longer comes minutes late; billing is not affected.
 - 🐞 Official prices of GLM, Kimi, MiniMax, StepFun and Qwen are now the vendors' yuan prices for mainland China at the ModelGo catalog's exchange rate, so they can still be compared after that rate changes; qwen4-max shows its discount again.
-- ⚡ Calls without a verified official price are left out of **Saved vs. official**: those to minimax-m2.7 (its discount now says “List price”), Qwen calls that read the cache, and calls with cache writes on models that charge more for them than for input.
+- ⚡ Calls without a verified official price are left out of **Saved vs. official**: minimax-m2.7 (its discount now says “List price”), Qwen calls that read the cache, and calls with cache writes on OpenAI-protocol models that price them above input.
 - ⚡ At common panel widths the **Models** tab shows one model per line, with prices, discounts and switches lined up; on the pick cards the price, the discount and **New chat** share one line too.
 - ⚡ **Insight**: sessions start as a compact list that you can switch to cards; an open session is split into **Usage**, **Context** and **Activity log**, plus **Fleet** when it used subagents.
 - ⚡ The Token Activity squares are laid out over 12 months, with records still for the last 13 weeks; narrow panels show only those 13 weeks.
 - ⚡ The facts at the top of the page are now one line of small gray text, and the foot of the **Models** tab gives the earliest day any official price was checked on.
+- 🆕 The **Insight** home page adds **Usage mix** by provider, model or project, where choosing a model or project filters the sessions below; **Usage over time** can show ModelGo and other providers separately, and **Avg. first token latency** is new.
 - 🆕 deepseek-flash and deepseek-v4-pro are compared with the official prices and peak hours DeepSeek itself publishes.
 - 👉 The first time you open **Insight** after updating, it reads the session logs again, which takes a while when there are many; existing usage records stay as they are.
 
