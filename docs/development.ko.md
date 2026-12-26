@@ -11,9 +11,9 @@ node scripts/mock-gateway.mjs   # 모의 게이트웨이만 실행해 키 입력
 node scripts/official-prices.mjs   # 카탈로그의 할인 전 가격을 공급사 공개 가격과 직접 대조, 쓰기 없음
 ```
 
-`scripts/official-prices.mjs`는 배포 전에 직접 실행하는 점검 도구입니다. CI에 포함되지 않으며 정기 실행도 하지 않습니다. models.dev와 LiteLLM에서 공급사 공개 가격을 읽어 ModelGo 가격 카탈로그와 비교하고 결과를 출력합니다. `--write`를 붙이면 `data/official-prices.json`을 갱신합니다. `catalog_verified`는 확인을 마쳐 페이지에서 "official price"로 부르는 모델이고, `catalog_overstated`는 할인 전 가격이 찾은 모든 공급사 가격보다 높아 할인을 표시하지 않는 모델입니다. 카탈로그 가격보다 높은 보충 가격은 아직 공급사 페이지에서 하나씩 확인하지 않았으므로 `--write`는 이를 `scripts/official-prices-pending.json`에 둡니다(플러그인이 읽지 않고 패키지에도 없음). 확인한 뒤 `--with-supplements`로 배포 목록에 기록합니다. IPv6에서 멈추면 먼저 `NODE_OPTIONS=--network-family-autoselection-attempt-timeout=500`을 설정하세요.
+`scripts/official-prices.mjs`는 배포 전에 직접 실행하는 점검 도구입니다. CI에 포함되지 않으며 정기 실행도 하지 않습니다. models.dev와 LiteLLM에서 공급사의 달러 공개 가격을 읽어 ModelGo 가격 카탈로그와 비교하고 결과를 출력합니다. `--write`를 붙이면 `data/official-prices.json`을 갱신합니다. `catalog_verified`는 확인을 마쳐 페이지에서 "official price"로 부르는 모델이고, `catalog_overstated`는 할인 전 가격이 공급사 공식 가격보다 높다고 사람이 확인해 할인을 표시하지 않는 모델입니다(현재 없음). 카탈로그 가격보다 높은 보충 가격은 아직 공급사 페이지에서 하나씩 확인하지 않았으므로 `--write`는 이를 `scripts/official-prices-pending.json`에 둡니다(플러그인이 읽지 않고 패키지에도 없음). 확인한 뒤 `--with-supplements`로 배포 목록에 기록합니다. IPv6에서 멈추면 먼저 `NODE_OPTIONS=--network-family-autoselection-attempt-timeout=500`을 설정하세요.
 
-실행할 때마다 직접 확인해야 할 항목을 마지막에 출력합니다. `models`에 직접 입력한 공식 가격(현재 DeepSeek 모델 2개)은 피크 시간대를 포함해 공급사 페이지와 대조하고 `checked_on`을 갱신합니다. `lib/official.js`의 공휴일 표 `CN_HOLIDAYS`는 **매년 갱신해야** 합니다. 중국 국무원이 다음 해 공휴일을 발표하면(보통 연말 전) 그해를 추가하세요. 등록되지 않은 해에는 피크 시간대의 DeepSeek 호출을 공식 가격과 비교하지 않습니다.
+실행할 때마다 직접 확인해야 할 항목을 마지막에 출력합니다. `models`에 직접 입력한 공식 가격(현재 DeepSeek 모델 2개)은 피크 시간대를 포함해 공급사 페이지와 대조하고 `checked_on`을 갱신합니다. `catalog_verified`에서 `currency`가 `CNY`인 위안화 가격(GLM, Kimi, MiniMax, StepFun, Qwen)은 `source`에 적힌 공급사의 중국 본토 가격 페이지와 하나씩 대조해 가격과 `checked_on`을 갱신합니다. `--write`는 이 값을 바꾸지 않습니다. 페이지에 없는 단가는 `unconfirmed`에 적습니다. 스크립트는 카탈로그의 현재 환율과 카탈로그와 더 이상 맞지 않는 모델도 출력합니다. `lib/official.js`의 공휴일 표 `CN_HOLIDAYS`는 **매년 갱신해야** 합니다. 중국 국무원이 다음 해 공휴일을 발표하면(보통 연말 전) 그해를 추가하세요. 등록되지 않은 해에는 피크 시간대의 DeepSeek 호출을 공식 가격과 비교하지 않습니다.
 
 `smoke:e2e`를 실행하려면 `PATH`에 `dsh`가 있어야 합니다(또는 `DSH_BIN` 설정). 패키징한 tarball을 격리된 `DSH_HOME`에 설치하며 실제 키는 사용하지 않습니다.
 

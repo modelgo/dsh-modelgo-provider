@@ -10,6 +10,10 @@
  * Supplements (vendor prices above the catalog's) are not yet confirmed against
  * the vendors' own pages, so --write keeps them in scripts/official-prices-pending.json,
  * which the plugin never reads, and preserves directly checked time-dependent vendor rates.
+ * Prices in CNY (GLM, Kimi, MiniMax, StepFun, Qwen) are read on the vendors' own
+ * pages by a person and kept in the list with their source and date; --write
+ * leaves them as they are, and every run lists them with whether the catalog's
+ * list price still is that price at the catalog's own exchange rate.
  * --with-supplements writes them into the shipped list, once a person has
  * confirmed each one; --pending <file> moves the pending file.
  *
@@ -34,7 +38,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SOURCES, band, buildFile, compare, discount, guard, officialFor, aboveListings } from './official-prices-lib.mjs';
+import { SOURCES, band, buildFile, compare, discount, guard, keptCny, listingAgrees, officialFor, aboveListings, rateOf } from './official-prices-lib.mjs';
 import { HOLIDAY_YEARS, listProblems } from '../lib/official.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -81,11 +85,13 @@ async function catalogItems(where) {
 const pct = (r) => `${Math.round((1 - r) * 100)}%`;
 const fmt = (p) => (p ? `${p.input}/${p.output}` : '-');
 
-function report(rows, overstatedIds = new Set()) {
+const cnyAt = (usd, rate) => Number((usd * rate).toFixed(2));
+
+function report(rows, overstatedIds = new Set(), rate = undefined) {
   const by = (s) => rows.filter((r) => r.status === s);
   const lines = [];
   lines.push(`priced text models in the catalog: ${rows.length}`);
-  for (const s of ['match', 'disputed', 'mismatch', 'no_source', 'skip', 'unmapped']) lines.push(`  ${s}: ${by(s).length}`);
+  for (const s of ['cny', 'cny_off', 'match', 'disputed', 'mismatch', 'no_source', 'skip', 'unmapped']) lines.push(`  ${s}: ${by(s).length}`);
   const srcCount = (name) => rows.filter((r) => r.obs.some((o) => o.source === name)).length;
   lines.push(`listings found: models.dev ${srcCount('models.dev')}, litellm ${srcCount('litellm')}`);
   lines.push('', 'catalog list price differs from every vendor listing:');
@@ -93,9 +99,14 @@ function report(rows, overstatedIds = new Set()) {
     const o = officialFor(r);
     lines.push(`  ${r.id}: catalog ${fmt(r.list)} (${r.listFrom}); ${r.obs.map((x) => `${x.source}:${x.ref} ${fmt(x)}`).join('; ')} → ${o ? 'supplement' : 'left out'}`);
   }
+  const unkept = by('mismatch').filter((r) => r.listFrom === 'promotion' && r.obs.some((o) => o.region === 'cn'));
+  if (unkept.length) {
+    lines.push('', "priced in CNY by the vendor and not checked by hand, so shown as the list price; to call it official, read the price on the vendor's page and add it to catalog_verified in CNY:");
+    for (const r of unkept) lines.push(`  ${r.id}: catalog ${fmt(r.list)}${rate ? `, about CNY ${cnyAt(r.list.input, rate)}/${cnyAt(r.list.output, rate)} at its rate` : ''}`);
+  }
   lines.push('', 'disputed: one listing confirms the catalog, another for the same region does not (left out):');
   for (const r of by('disputed')) lines.push(`  ${r.id}: catalog ${fmt(r.list)}; ${r.obs.map((x) => `${x.source}:${x.ref} ${fmt(x)}`).join('; ')}`);
-  lines.push('', 'struck-out price above every vendor listing by more than 2%, to check by hand (not written; a CNY price converted at another rate, or a vendor promotion, can look like this):');
+  lines.push('', 'struck-out price above every vendor listing by more than 2%, to check by hand (not written; a CNY price nobody checked, converted at another rate, or a vendor promotion, can look like this):');
   for (const r of rows.filter(aboveListings)) lines.push(`  ${r.id}: catalog ${fmt(r.list)}; ${r.obs.map((x) => `${x.source}:${x.ref} ${fmt(x)}`).join('; ')}${overstatedIds.has(r.id) ? ' (already in catalog_overstated)' : ''}`);
   lines.push('', 'no first-party listing:');
   for (const r of [...by('skip'), ...by('no_source'), ...by('unmapped')]) lines.push(`  ${r.id} (${r.status})${r.reason ? `: ${r.reason}` : ''}`);
@@ -124,6 +135,23 @@ function handChecks(scheduled, rows) {
     `  public holidays (off-peak) are known for ${HOLIDAY_YEARS.join(', ')}: add the next year to CN_HOLIDAYS in lib/official.js once it is announced. Peak-hour calls of other years are not compared.`];
 }
 
+/** The CNY prices, all kept by hand: the vendors' pages have no feed to read, so each run names every one with its page and date. */
+function cnyChecks(kept, rows, rate) {
+  const ids = Object.keys(kept);
+  if (!ids.length) return [];
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const off = ids.filter((id) => byId.get(id)?.status === 'cny_off');
+  return ['', "needs checking by hand (需人工核对): CNY prices, kept as they are and never updated by this script. Compare each with the vendor page, then set checked_on:",
+    rate ? `  the catalog converts CNY at ${rate} per USD today` : '  the catalog gives no single CNY rate today: none of these is shown as the official price',
+    ...ids.sort().map((id) => {
+      const [entry, row] = [kept[id], byId.get(id)];
+      const listing = row?.obs.find((o) => o.region === 'cn');
+      const today = !row ? 'not in the catalog' : row.status === 'cny' ? `catalog ${fmt(row.list)} is that price` : `catalog ${fmt(row.list)} is NOT that price${rate ? ` (about CNY ${cnyAt(row.list.input, rate)}/${cnyAt(row.list.output, rate)})` : ''}`;
+      return `  ${id}: CNY ${fmt(entry)}, cache read ${entry.cache_read ?? '-'}, checked on ${entry.checked_on ?? 'no date'}, ${entry.source ?? 'no source'}${entry.unconfirmed?.length ? `; not on the vendor's page: ${entry.unconfirmed.join(', ')}` : ''}; ${today}${listing && !listingAgrees(entry, listing) ? `; ${listing.source}:${listing.ref} ${fmt(listing)} is another price` : ''}`;
+    }),
+    ...(off.length ? [`  the catalog no longer agrees with ${off.join(', ')}: shown as the list price until the vendor's page is read again and the entry updated.`] : [])];
+}
+
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   const out = path.resolve(opts.out ?? path.join(root, 'data', 'official-prices.json'));
@@ -140,7 +168,6 @@ async function main() {
     console.error(`could not read a source: ${error.message}`);
     return 2;
   }
-  const rows = compare(items, map, sources);
   // The last file: none yet is the first generation; one that cannot be read
   // is not, and --write stops rather than write a file without its hand-kept list.
   let last;
@@ -156,20 +183,24 @@ async function main() {
     last = undefined;
     if (error.code !== 'ENOENT') unreadable = error.message;
   }
+  const cny = keptCny(last);
+  const rate = rateOf(items, cny);
+  const rows = compare(items, map, sources, cny);
   if (unreadable) console.error(`${path.relative(root, out)} cannot be read (${unreadable}); its catalog_overstated is unknown.`);
   const kept = Array.isArray(last?.catalog_overstated) ? last.catalog_overstated.filter((id) => typeof id === 'string' && id) : [];
-  console.log(report(rows, new Set(kept)));
+  console.log(report(rows, new Set(kept), rate));
   // Aggregators can report either the peak or off-peak price. Keep directly
   // verified schedules separate from flat catalog matches and pending supplements.
   const scheduled = Object.fromEntries(Object.entries(last?.models ?? {}).filter(([, entry]) => entry.peak_rule));
   const byHand = handChecks(scheduled, rows);
+  byHand.push(...cnyChecks(cny, rows, rate));
   if (byHand.length) console.log(byHand.join('\n'));
   if (opts.json) fs.writeFileSync(opts.json, `${JSON.stringify(rows, null, 1)}\n`);
   if (!opts.write) return 0;
   if (unreadable) { console.error('Nothing written: fix or restore the file first (git checkout), then run again.'); return 2; }
 
   const date = opts.date ?? new Date().toISOString().slice(0, 10);
-  const next = buildFile(rows, { date, overstated: kept });
+  const next = buildFile(rows, { date, overstated: kept, kept: cny });
   for (const id of Object.keys(scheduled)) {
     delete next.catalog_verified[id];
     delete next.models[id];
@@ -198,7 +229,7 @@ async function main() {
     updated: next.updated, currency: next.currency, models: next.models,
   }, null, 2)}\n`);
   const checked = Object.values(next.catalog_verified);
-  console.log(`\nwrote ${path.relative(root, out)}: ${checked.length} catalog list prices confirmed (${checked.filter((c) => c.cache_read !== undefined).length} with a checked cache-read price); catalog_overstated ${JSON.stringify(next.catalog_overstated ?? [])}; ${Object.keys(next.models).length} supplement(s) kept in ${path.relative(root, pending)}`);
+  console.log(`\nwrote ${path.relative(root, out)}: ${checked.length} list prices, ${Object.keys(cny).length} of them in CNY kept by hand (${checked.filter((c) => c.cache_read !== undefined).length} with a checked cache-read price); catalog_overstated ${JSON.stringify(next.catalog_overstated ?? [])}; ${Object.keys(next.models).length} supplement(s) kept in ${path.relative(root, pending)}`);
   return 0;
 }
 

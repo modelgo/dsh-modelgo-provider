@@ -57,10 +57,10 @@ test('the check names a figure that moved, and mentions a deeper discount withou
 });
 
 /** What is wrong with a record's own figures, against the official prices the package ships. */
-const wrong = ({ rows }, { verified }) => rows.flatMap(({ id, official, modelgo, off }) => {
+const wrong = ({ rows, rate }, { verified }) => rows.flatMap(({ id, official, modelgo, off }) => {
   const shown = (1 - modelgo / official) * 100;
   return [
-    ...(cents(verified.get(id)?.output) === official ? [] : [`${id}: official price`]),
+    ...(cents(verified.get(id)?.currency === 'CNY' ? verified.get(id).output / rate : verified.get(id)?.output) === official ? [] : [`${id}: official price`]),
     ...(off <= shown + 1e-6 && off > shown - 2 ? [] : [`${id}: ${off}% is not what $${official} and $${modelgo} give`]),
     ...(off <= 70 ? [] : [`${id}: above the headline's 70%`]),
   ];

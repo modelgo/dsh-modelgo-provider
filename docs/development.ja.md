@@ -11,9 +11,9 @@ node scripts/mock-gateway.mjs   # モックだけを起動し、キー入力欄�
 node scripts/official-prices.mjs   # カタログの割引前価格をベンダーの公開価格と手動で照合（書き込みなし）
 ```
 
-`scripts/official-prices.mjs` は、リリース前に手動で実行する確認ツールです。CI には含まれず、定期実行もしません。models.dev と LiteLLM からベンダーの公開価格を読み取り、ModelGo の価格カタログと比較して結果を表示します。`--write` を付けると `data/official-prices.json` を更新します。`catalog_verified` は確認済みでページに「Official price」と表示するモデル、`catalog_overstated` は割引前価格が見つかったすべてのベンダー価格より高く、割引を表示しないモデルです。カタログ価格を上回る補足価格は、ベンダーのページでまだ 1 件ずつ確認していないため、`--write` では `scripts/official-prices-pending.json` に置きます（プラグインは読み取らず、パッケージにも含まれません）。確認後に `--with-supplements` で同梱のリストに書き込みます。IPv6 で応答が止まる場合は、先に `NODE_OPTIONS=--network-family-autoselection-attempt-timeout=500` を設定してください。
+`scripts/official-prices.mjs` は、リリース前に手動で実行する確認ツールです。CI には含まれず、定期実行もしません。models.dev と LiteLLM からベンダーの米ドル建て公開価格を読み取り、ModelGo の価格カタログと比較して結果を表示します。`--write` を付けると `data/official-prices.json` を更新します。`catalog_verified` は確認済みでページに「Official price」と表示するモデル、`catalog_overstated` は割引前価格がベンダーの公式価格より高いと人が確認し、割引を表示しないモデルです（現在は該当なし）。カタログ価格を上回る補足価格は、ベンダーのページでまだ 1 件ずつ確認していないため、`--write` では `scripts/official-prices-pending.json` に置きます（プラグインは読み取らず、パッケージにも含まれません）。確認後に `--with-supplements` で同梱のリストに書き込みます。IPv6 で応答が止まる場合は、先に `NODE_OPTIONS=--network-family-autoselection-attempt-timeout=500` を設定してください。
 
-実行するたびに、手作業で確認する項目を最後に表示します。`models` に手入力した公式価格（現在は DeepSeek の 2 モデル）は、ピーク時間帯も含めてベンダーのページと照合し、`checked_on` を更新します。`lib/official.js` の祝日表 `CN_HOLIDAYS` は**毎年更新が必要**です。中国国務院が翌年の祝日を発表したら（通常は年内）、その年を追加してください。登録のない年は、ピーク時間帯の DeepSeek の呼び出しを公式価格と比較しません。
+実行するたびに、手作業で確認する項目を最後に表示します。`models` に手入力した公式価格（現在は DeepSeek の 2 モデル）は、ピーク時間帯も含めてベンダーのページと照合し、`checked_on` を更新します。`catalog_verified` のうち `currency` が `CNY` の人民元価格（GLM、Kimi、MiniMax、StepFun、Qwen）は、`source` にあるベンダーの中国本土向け価格ページと 1 件ずつ照合し、価格と `checked_on` を更新します。`--write` はこれらを変更しません。ページに載っていない単価は `unconfirmed` に書きます。スクリプトは、カタログの現在の為替レートと、カタログと合わなくなったモデルも表示します。`lib/official.js` の祝日表 `CN_HOLIDAYS` は**毎年更新が必要**です。中国国務院が翌年の祝日を発表したら（通常は年内）、その年を追加してください。登録のない年は、ピーク時間帯の DeepSeek の呼び出しを公式価格と比較しません。
 
 `smoke:e2e` には `PATH` 上の `dsh`（または `DSH_BIN`）が必要です。パッケージ化した tarball を隔離した `DSH_HOME` にインストールし、実際のキーは使いません。
 

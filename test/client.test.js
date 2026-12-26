@@ -2326,6 +2326,23 @@ test('a recommendation says the discount as its row does, beside the price, with
   }
 });
 
+test('an official price checked in CNY says so: the CNY price, the day, the catalog\'s rate, and when it is not from the vendor\'s own page', async () => {
+  const pricing = usePrices(BY_USE);
+  const price = Object.assign(pricing.prices['gpt-x'], { input: 0.7485, output: 3.9152 });
+  const original = { input: 1.9697, output: 10.303 };
+  const cases = [
+    ['zh', {}, '官方价：厂商中国区公开价 ¥13 / ¥68，核对于 2026-12-26，按 ModelGo 价格目录的汇率 6.6 折算'],
+    ['zh', { unconfirmed: true }, '官方价：第三方数据源列出的厂商中国区价格 ¥13 / ¥68，核对于 2026-12-26，按 ModelGo 价格目录的汇率 6.6 折算'],
+    ['en', {}, "Official price: the vendor's published price for mainland China, ¥13 / ¥68, checked on 2026-12-26, converted at the ModelGo price catalog's exchange rate of 6.6"],
+    ['en', { unconfirmed: true }, "Official price: the vendor's mainland China price as listed by a third-party source, ¥13 / ¥68, checked on 2026-12-26, converted at the ModelGo price catalog's exchange rate of 6.6"],
+  ];
+  for (const [lang, more, source] of cases) {
+    pricing.official.models['gpt-x'] = { ...original, from: 'catalog', official: true, checkedOn: '2026-12-26', cny: { input: 13, output: 68, rate: 6.6, ...more }, discount: { ...discountFor(price, original), official: true } };
+    const { page } = await openModels({ lang, answer: keeper([model('gpt-x'), model('b'), model('c')], { more: { pricing } }).answer });
+    assert.deepEqual(tipLines(rowOf(page, 'gpt-x')), [`${lang === 'zh' ? '官方价' : 'Official price'} $1.9697 / $10.303`, source]);
+  }
+});
+
 test('recommended unit and official prices show up to four decimal places', async () => {
   const pricing = usePrices(BY_USE);
   const price = Object.assign(pricing.prices['gpt-x'], { input: 0.73134, output: 2.92539 });
