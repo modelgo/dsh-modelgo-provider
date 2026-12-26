@@ -163,7 +163,7 @@ export async function apply(ctx) {
     for (const until = Date.now() + 20000; Date.now() < until; await new Promise((done) => setTimeout(done, 100))) {
       try {
         for await (const chunk of ctx.llm.stream({ provider: 'modelgo', model, messages: [{ role: 'user', content: [{ type: 'text', text: 'sampling' }] }], maxTokens: 1024, purpose: 'extension', ...extra })) if (chunk.type === 'finish') last = chunk.reason;
-        return last;
+        if (last?.failure?.code !== 'NO_ADAPTER') return last;
       } catch (error) { last = { kind: 'thrown', message: String(error) }; }
     }
     return last;
