@@ -45,8 +45,8 @@ Before a request runs, ModelGo sets aside the cost of its maximum output and ret
 
 | Where the number comes from | At most |
 |---|---|
-| No `maxTokens`, or DSH names one itself (to compact the context, say) | 128,000, and no more than a quarter of the context |
+| No `maxTokens`, or DSH names one itself (to compact the context, say) | 128,000, and no more than the model's output limit where that is known |
 | Your `maxTokens`, for a model whose output limit is known | That limit; where it is nearly the whole context, half the context |
-| Your `maxTokens`, for a model whose output limit is not known | 128,000, and no more than a quarter of the context |
+| Your `maxTokens`, for a model whose output limit is not known | 128,000 |
 
 Known limits are the ones ModelGo publishes and those shipped with the plugin. When your value is over the limit, the **Models** tab says under that model what you wrote, what is sent and why. A value below the limit is sent as you wrote it.

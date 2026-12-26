@@ -284,8 +284,8 @@ window.__ModuleLoader__.load({
       fundsAsOf: (when) => `更新于 ${when} · 金额为估算值，未计入进行中的调用`,
       fundsStale: (when) => `更新失败，当前显示 ${when} 的数据。`,
       blocked: {
-        billing_insufficient: 'ModelGo 账户没有可用余额，这次调用没有成功。充值后点“重试”；用的是团队的密钥时，请联系管理员充值。',
-        reservation_exceeds_funds: '可用余额不够预留这次请求：ModelGo 会先按最大输出预留费用。充值，或换一个便宜些的模型后点“重试”；用的是团队的密钥时，请联系管理员充值。',
+        billing_insufficient: 'ModelGo 账户余额不足，这次调用没有成功。充值后点“重试”；用的是团队的密钥时，请联系管理员充值。',
+        reservation_exceeds_funds: '余额已用完，或不够预留这次请求：ModelGo 会先按最大输出预留费用。请充值后点“重试”；还有余额时，也可以换一个便宜些的模型。用的是团队的密钥时，请联系管理员充值。',
         temporary_hold: '余额暂时被其他进行中的请求占用，这次调用没有成功。不用充值，等那些请求结束后再重试。',
         api_key_limit_reached: '这把密钥剩余的消费限额不够这次请求。可以在 ModelGo 控制台调高限额，或等限额重置后重试。',
         key_budget_limit_reached: '这把密钥的剩余预算不够这次请求。请联系管理员调高预算，或等预算重置后重试。',
@@ -294,8 +294,8 @@ window.__ModuleLoader__.load({
       },
       // Where DSH cannot send the retry itself.
       blockedByHand: {
-        billing_insufficient: 'ModelGo 账户没有可用余额，这次调用没有成功。充值后，在输入框里再发一次消息继续；用的是团队的密钥时，请联系管理员充值。',
-        reservation_exceeds_funds: '可用余额不够预留这次请求：ModelGo 会先按最大输出预留费用。充值，或换一个便宜些的模型后，在输入框里再发一次消息；用的是团队的密钥时，请联系管理员充值。',
+        billing_insufficient: 'ModelGo 账户余额不足，这次调用没有成功。充值后，在输入框里再发一次消息继续；用的是团队的密钥时，请联系管理员充值。',
+        reservation_exceeds_funds: '余额已用完，或不够预留这次请求：ModelGo 会先按最大输出预留费用。请充值后，在输入框里再发一次消息；还有余额时，也可以换一个便宜些的模型。用的是团队的密钥时，请联系管理员充值。',
       },
       blockedRetry: '重试（发一条“继续”）',
       blockedQueued: '已有排队中的消息，这里不再发送。',
@@ -329,7 +329,7 @@ window.__ModuleLoader__.load({
       hiddenHint: '已从会话的模型选择器中隐藏',
       filterUnlisted: '广场未收录',
       unlistedHint: '当前密钥可用，但模型广场未列出',
-      outputCut: ({ asked, sent, why }) => `配置里的 maxTokens 写了 ${asked.toLocaleString('en-US')}，实际按 ${sent.toLocaleString('en-US')} 发送：${{ model: '这是该模型的输出上限', context: '不超过上下文的一半，给输入留出空间', unknown: '不知道该模型的输出上限，最多按 128,000 且不超过上下文的四分之一' }[why]}。`,
+      outputCut: ({ asked, sent, why }) => `配置里的 maxTokens 写了 ${asked.toLocaleString('en-US')}，实际按 ${sent.toLocaleString('en-US')} 发送：${{ model: '这是该模型的输出上限', context: '不超过上下文的一半，给输入留出空间', unknown: '不知道该模型的输出上限，这时最多发送 128,000' }[why]}。`,
       unlistedTag: '未在模型广场展示',
       unlistedNote: '这些模型未在模型广场展示，默认不列出。需要的话在这里打开，就会出现在选择器里。',
       unlistedFound: (n) => `另有 ${n} 个匹配的模型未在模型广场展示。`,
@@ -959,8 +959,8 @@ window.__ModuleLoader__.load({
       fundsAsOf: (when) => `Updated ${when} · Estimates exclude calls in progress`,
       fundsStale: (when) => `Update failed. Showing data from ${when}.`,
       blocked: {
-        billing_insufficient: 'The ModelGo account has no balance left, so this call did not go through. Top up, then choose Try again. With a team\'s key, ask your admin to top up.',
-        reservation_exceeds_funds: 'Your available balance does not cover this request: ModelGo first sets aside the cost of the longest possible reply. Top up or switch to a cheaper model, then choose Try again. With a team\'s key, ask your admin to top up.',
+        billing_insufficient: 'The ModelGo account balance is too low, so this call did not go through. Top up, then choose Try again. With a team\'s key, ask your admin to top up.',
+        reservation_exceeds_funds: 'Your balance is used up, or cannot cover this request: the cost of the longest possible reply is set aside first. Top up, then choose Try again; with balance left, a cheaper model may do. With a team\'s key, ask your admin to top up.',
         temporary_hold: 'Your balance is held by other calls that are still running, so this one did not go through. No need to top up: try again once they have finished.',
         api_key_limit_reached: 'What is left of this key\'s spending limit does not cover this request. Raise the limit in the ModelGo console, or retry after it resets.',
         key_budget_limit_reached: 'What is left of this key\'s budget does not cover this request. Ask your admin to raise it, or retry after it resets.',
@@ -969,8 +969,8 @@ window.__ModuleLoader__.load({
       },
       // Where DSH cannot send the retry itself.
       blockedByHand: {
-        billing_insufficient: 'The ModelGo account has no balance left, so this call did not go through. Top up, then send your message again from the message box. With a team\'s key, ask your admin to top up.',
-        reservation_exceeds_funds: 'Your available balance does not cover this request: ModelGo first sets aside the cost of the longest possible reply. Top up or switch to a cheaper model, then send your message again from the message box. With a team\'s key, ask your admin to top up.',
+        billing_insufficient: 'The ModelGo account balance is too low, so this call did not go through. Top up, then send your message again from the message box. With a team\'s key, ask your admin to top up.',
+        reservation_exceeds_funds: 'Your balance is used up, or cannot cover this request: the cost of the longest possible reply is set aside first. Top up, then send your message again from the message box; with balance left, a cheaper model may do. With a team\'s key, ask your admin to top up.',
       },
       blockedRetry: 'Try again (sends "Continue")',
       blockedQueued: 'A message is already waiting in the queue, so nothing more is sent here.',
@@ -1004,7 +1004,7 @@ window.__ModuleLoader__.load({
       hiddenHint: 'Hidden from the chat model picker',
       filterUnlisted: 'Not in marketplace',
       unlistedHint: 'Available to your key but absent from the marketplace',
-      outputCut: ({ asked, sent, why }) => `maxTokens is set to ${asked.toLocaleString('en-US')} in the configuration; ${sent.toLocaleString('en-US')} is sent: ${{ model: 'that is the model\'s output limit', context: 'at most half the context, to leave room for the input', unknown: 'the model\'s output limit is not known, so at most 128,000 and a quarter of the context' }[why]}.`,
+      outputCut: ({ asked, sent, why }) => `maxTokens is set to ${asked.toLocaleString('en-US')} in the configuration; ${sent.toLocaleString('en-US')} is sent: ${{ model: 'that is the model\'s output limit', context: 'at most half the context, to leave room for the input', unknown: 'the model\'s output limit is not known, so at most 128,000' }[why]}.`,
       unlistedTag: 'Not shown in the model marketplace',
       unlistedNote: 'The model marketplace does not show these models, so they are not listed by default. Turn one on here and it appears in the picker.',
       unlistedFound: (n) => `${n} more matching model${n === 1 ? ' is' : 's are'} not shown in the model marketplace.`,

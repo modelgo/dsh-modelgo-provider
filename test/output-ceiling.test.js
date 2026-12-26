@@ -4,49 +4,69 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { MOCK_KEY, startMockGateway } from '../scripts/mock-gateway.mjs';
 import { startPlugin } from './support/host.js';
-import { DEFAULT_MAX_TOKENS, OUTPUT_CEILING, outputCeiling, resolveModel, shippedOutputLimits } from '../lib/profiles.js';
+import { DEFAULT_MAX_TOKENS, resolveModel } from '../lib/profiles.js';
+import { compareCaps, justified } from '../scripts/output-caps.mjs';
 import { resolveSites } from '../lib/sites.js';
 
 const [site] = resolveSites({});
 const M = 1_048_576;
+const { models } = JSON.parse(fs.readFileSync(new URL('./fixtures/chat-models.json', import.meta.url), 'utf8'));
 const cap = (entry, options) => resolveModel(site, { id: 'brand-new-model', ...entry }, options);
 
-test('what the site, the snapshot or the default gives is held to 128,000 and to a quarter of the context', () => {
-  for (const [contextWindow, most] of [[M, 128_000], [1_000_000, 128_000], [512_000, 128_000], [262_144, 65_536], [200_000, 50_000], [8192, 2048]]) {
-    assert.equal(outputCeiling(contextWindow), most);
-    assert.equal(cap({ contextWindow, maxTokens: contextWindow }).model.maxTokens, most, 'published by the site');
-    assert.equal(cap({ contextWindow }, { profiles: { 'brand-new-model': { maxTokens: contextWindow } } }).model.maxTokens, most, 'from the snapshot');
-    assert.equal(cap({ contextWindow }).model.maxTokens, Math.min(DEFAULT_MAX_TOKENS, most), 'by default');
+test('what the site, the snapshot or the default gives is held to 128,000, and a small context changes nothing', () => {
+  for (const contextWindow of [M, 500_000, 262_144, 200_000]) {
+    assert.equal(cap({ contextWindow, maxTokens: contextWindow }).model.maxTokens, 128_000, 'published by the site');
+    assert.equal(cap({ contextWindow }, { profiles: { 'brand-new-model': { maxTokens: contextWindow } } }).model.maxTokens, 128_000, 'from the snapshot');
+    assert.equal(cap({ contextWindow }).model.maxTokens, DEFAULT_MAX_TOKENS, 'by default');
   }
   assert.equal(cap({ contextWindow: M, maxTokens: 64_000 }).model.maxTokens, 64_000, 'a lower one stays');
+  assert.equal(cap({ contextWindow: 32_000 }).model.maxTokens, 16_000, 'half of a small context, as before');
+  assert.equal(cap({}).model.maxTokens, DEFAULT_MAX_TOKENS, 'no context known');
   assert.equal(cap({ contextWindow: M }).cut, undefined, 'nobody set anything: nothing to tell');
 });
 
-test('no model on record, new or old, is sent more than its ceiling by default', () => {
-  for (const id of Object.keys(shippedOutputLimits())) for (const contextWindow of [M, 200_000]) {
-    assert.ok(resolveModel(site, { id, contextWindow }).model.maxTokens <= outputCeiling(contextWindow), id);
+test('of the chat models on sale, only what is over 128,000 or over the known limit is sent smaller than before', () => {
+  const smaller = {};
+  for (const contextWindow of [undefined, 200_000, 100_000, 32_000]) {
+    const rows = compareCaps(models, contextWindow ? { contextWindow } : {});
+    assert.equal(rows.length, models.length * 3);
+    for (const row of rows) {
+      assert.ok(row.after === row.before || (row.after < row.before && justified(row)), JSON.stringify({ contextWindow, ...row }));
+      if (row.after < row.before) (smaller[row.case] ??= new Set()).add(row.id);
+    }
   }
+  assert.equal(smaller.default, undefined, 'no default is lower');
+  assert.deepEqual([...smaller.compaction], ['gemini-3.1-flash-lite', 'qwen3.6-plus', 'qwen3.7-max', 'qwen3.7-plus', 'step-5', 'step-5-preview']);
+  assert.equal(smaller['DSH asks 128,000'].size, 14);
+  // Not on sale, with a context of 200,000 and a known limit of 64,000: the default stays.
+  for (const id of ['claude-opus-4.5', 'claude-sonnet-4.5', 'claude-haiku-4.5']) assert.equal(resolveModel(site, { id, contextWindow: 200_000 }).model.maxTokens, 64_000, id);
 });
 
-test('the user\'s own value goes as far as the model\'s limit, where that is known', () => {
-  const pin = (id, maxTokens, entry) => { const { model, pinnedMaxTokens, cut } = resolveModel(site, { id, contextWindow: 1_000_000, ...entry }, { override: { id, maxTokens } }); assert.equal(model.maxTokens, pinnedMaxTokens); return [pinnedMaxTokens, cut]; };
-  assert.deepEqual(pin('deepseek-flash', 393_216), [393_216, undefined], 'more than any default');
-  assert.deepEqual(pin('deepseek-flash', 1_000_000), [393_216, { asked: 1_000_000, sent: 393_216, why: 'model' }]);
-  assert.deepEqual(pin('claude-sonnet-4.6', 128_000), [128_000, undefined], 'the default stays at 64,000');
-  assert.deepEqual(pin('claude-opus-5', 200_000), [128_000, { asked: 200_000, sent: 128_000, why: 'model' }], 'a limit the snapshot has');
-  assert.deepEqual(pin('glm-5', 128_000, { contextWindow: 200_000 }), [128_000, undefined], 'over a quarter of the context, but known to be taken');
-  assert.deepEqual(pin('new-one', 300_000, { maxTokens: 256_000 }), [256_000, { asked: 300_000, sent: 256_000, why: 'model' }], 'a limit the site publishes');
-  assert.deepEqual(pin('deepseek-flash', 8_000), [8_000, undefined], 'lower is always the user\'s to choose');
+const pin = (id, contextWindow, override) => { const { model, pinnedMaxTokens, cut } = resolveModel(site, { id, contextWindow, ...override.site }, { override: { id, ...override } }); assert.equal(model.maxTokens, pinnedMaxTokens); return cut ?? pinnedMaxTokens; };
+test('the user\'s own value goes as far as the model\'s limit, where that is known, and to 128,000 where it is not', () => {
+  assert.equal(pin('deepseek-flash', 1_000_000, { maxTokens: 393_216 }), 393_216, 'more than any default');
+  assert.deepEqual(pin('deepseek-flash', 1_000_000, { maxTokens: 1_000_000 }), { asked: 1_000_000, sent: 393_216, why: 'model' });
+  assert.equal(pin('claude-sonnet-4.6', 1_000_000, { maxTokens: 128_000 }), 128_000, 'the default stays at 64,000');
+  assert.deepEqual(pin('claude-opus-5', 1_000_000, { maxTokens: 200_000 }), { asked: 200_000, sent: 128_000, why: 'model' }, 'a limit the snapshot has');
+  assert.equal(pin('glm-5', 200_000, { maxTokens: 128_000 }), 128_000);
+  assert.deepEqual(pin('new-one', 1_000_000, { maxTokens: 300_000, site: { maxTokens: 256_000 } }), { asked: 300_000, sent: 256_000, why: 'model' }, 'a limit the site publishes');
+  assert.equal(pin('deepseek-flash', 1_000_000, { maxTokens: 8000 }), 8000, 'lower is always the user\'s to choose');
+  assert.deepEqual(pin('brand-new-model', M, { maxTokens: M }), { asked: M, sent: 128_000, why: 'unknown' });
+  assert.equal(pin('brand-new-model', 200_000, { maxTokens: 64_000 }), 64_000);
+  assert.equal(pin('qwen3.8-max', 1_000_000, { maxTokens: 128_000 }), 128_000, 'its limit is not on record');
 });
 
-test('a limit that is the whole context leaves half of it for the input; an unknown one goes by the ceiling', () => {
-  const pin = (id, contextWindow, maxTokens) => resolveModel(site, { id, contextWindow }, { override: { id, maxTokens } }).cut;
-  assert.deepEqual(pin('kimi-k2.6', 262_144, 262_144), { asked: 262_144, sent: 131_072, why: 'context' });
-  assert.deepEqual(pin('grok-4.7', 500_000, 500_000), { asked: 500_000, sent: 250_000, why: 'context' });
-  assert.deepEqual(pin('brand-new-model', M, M), { asked: M, sent: OUTPUT_CEILING, why: 'unknown' });
-  assert.deepEqual(pin('brand-new-model', 200_000, 64_000), { asked: 64_000, sent: 50_000, why: 'unknown' });
+test('a limit that is the whole context leaves half of it for the input: the model\'s own context, not a smaller one the user set nor the assumed one', () => {
+  assert.deepEqual(pin('kimi-k2.6', 262_144, { maxTokens: 262_144 }), { asked: 262_144, sent: 131_072, why: 'context' });
+  assert.deepEqual(pin('grok-4.7', 500_000, { maxTokens: 500_000 }), { asked: 500_000, sent: 250_000, why: 'context' });
+  assert.equal(pin('claude-opus-5.6', 1_000_000, { maxTokens: 64_000, contextWindow: 100_000 }), 64_000);
+  assert.equal(pin('claude-opus-5', undefined, { maxTokens: 64_000, contextWindow: 100_000 }), 64_000, 'the site gives no context');
+  assert.equal(pin('gpt-5.6-sol', undefined, { maxTokens: 100_000 }), 100_000, 'the snapshot has an outdated context');
+  assert.deepEqual(pin('kimi-k2.6', undefined, { maxTokens: 262_144 }), { asked: 262_144, sent: 131_072, why: 'context' }, 'known without the site saying so');
+  assert.equal(pin('gpt-6.3-astra', undefined, { maxTokens: 100_000 }), 100_000, 'no context known anywhere');
 });
 
 // pi-ai 1.9 to 1.12, as far as the cap goes; the real one runs in scripts/smoke-e2e.mjs.
@@ -99,10 +119,11 @@ test('on every protocol, a call goes out under the ceiling, also when DSH names 
   assert.deepEqual(out, ['max_completion_tokens', 'max_output_tokens', 'max_tokens'].flatMap((field) => [{ [field]: 128_000 }, { [field]: 128_000 }, { [field]: 4096 }]));
 });
 
-test('a compaction keeps its 65,536 from a context of 262,144 on, and gets a quarter of a smaller one', async () => {
+test('a compaction keeps its 65,536 whatever the context, up to the model\'s known limit', async () => {
   const listing = Object.fromEntries([M, 262_144, 200_000, 128_000].map((size) => [`ctx-${size}`, { context_length: size, public_protocols: ['openai_chat_completions'] }]));
+  for (const id of ['step-5', 'gemini-3.1-flash-lite']) listing[id] = { context_length: 1_000_000, public_protocols: ['openai_chat_completions'] };
   const { out } = await sent({ listing }, Object.keys(listing).map((model) => ({ model, ...COMPACTION })));
-  assert.deepEqual(out.map((body) => body.max_completion_tokens), [65_536, 65_536, 50_000, 32_000]);
+  assert.deepEqual(out.map((body) => body.max_completion_tokens), [65_536, 65_536, 65_536, 65_536, 64_000, 65_535]);
 });
 
 test('a thinking budget stays under the cap, whatever set the cap', async () => {
@@ -112,7 +133,7 @@ test('a thinking budget stays under the cap, whatever set the cap', async () => 
     const { out } = await sent({ listing: { [model]: { context_length, public_protocols: ['anthropic_messages'] } }, models }, calls);
     for (const { max_tokens: max, budget } of out) {
       assert.ok(budget > 0 && budget < max, `${budget} of ${max}`);
-      assert.ok(max <= (models ? Math.min(models[0].maxTokens, 64_000) : outputCeiling(context_length)), String(max));
+      assert.ok(max <= (models ? Math.min(models[0].maxTokens, 64_000) : 64_000), String(max));
     }
   }
 });

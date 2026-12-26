@@ -125,14 +125,15 @@ try {
   assert.match(hidden.stdout, /pong-chat/, `a hidden model must keep answering.\n${hidden.output.slice(-2000)}`);
   console.log('ok: a model hidden from the picker still answers');
 
-  // However large a number the user writes, no request asks for the whole context. The mock does not list the new model: 128,000 of context is assumed.
+  // However large a number the user writes, no request asks for more than 128,000. The mock does not list the new model: 128,000 of context
+  // is assumed, and pi-ai leaves room for the input in that.
   const CAPS = ['max_tokens', 'max_completion_tokens', 'max_output_tokens'];
-  for (const [model, field, most] of [['brand-new-model', 'max_completion_tokens', 32_000], ['claude-sonnet-5', 'max_tokens', 128_000]]) {
+  for (const [model, field, most] of [['brand-new-model', 'max_completion_tokens', undefined], ['claude-sonnet-5', 'max_tokens', 128_000]]) {
     await configure(model, { models: [{ id: model, maxTokens: 1_000_000 }] });
     const { output, calls } = await task(`${model} with a huge maxTokens`, 'Reply with the single word ping.');
     const caps = calls.map(({ body }) => Object.fromEntries(CAPS.filter((name) => name in body).map((name) => [name, body[name]])));
-    assert.ok(caps.some((cap) => cap[field] === most) && caps.every((cap) => Object.keys(cap).length === 1 && cap[field] <= most), `${model}: ${JSON.stringify(caps)}\n${output.slice(-2000)}`);
-    console.log(`ok: ${model} with maxTokens 1,000,000 → ${field} ${most}`);
+    assert.ok(caps.every((cap) => Object.keys(cap).length === 1 && cap[field] <= 128_000) && caps.some((cap) => (most ? cap[field] === most : cap[field] > 32_768)), `${model}: ${JSON.stringify(caps)}\n${output.slice(-2000)}`);
+    console.log(`ok: ${model} with maxTokens 1,000,000 → ${field} ${Math.max(...caps.map((cap) => cap[field]))}`);
   }
 
   // Refused for want of money: DSH asks once, and the plugin gives it the same code whichever protocol said so.

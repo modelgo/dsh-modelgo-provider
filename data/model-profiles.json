@@ -1753,7 +1753,14 @@
     "checked_on": "2026-12-26",
     "source": "https://modelgo-web-api.modelgo.ai/api/v1/catalog/models (max_output_tokens)",
     "method": "One short request per model on api.modelgo.ai with the catalog's limit as its output cap: each was accepted. Not proof that a model writes that much.",
-    "note": "Bounds what a user sets as maxTokens; the default cap does not follow it. Sent slightly lower, as the limit is the whole context: grok-4.6, grok-4.7, kimi-k2.6, kimi-k2.7-code, kimi-k2.7-code-highspeed.",
+    "note": "Bounds what a user sets as maxTokens; the default cap does not follow it. For the models in `wholeContext` the limit is the whole context; a little less was sent. Left out, as the request gave no result (none was refused for its cap): mimo-v2-6-pro (empty reply), qwen3.8-max (connection lost), gpt-5.4-pro (over the budget of the key used). claude-sonnet-4.6 took 128,000 here; `sites` keeps its default at 64,000, all the site took when that was written.",
+    "wholeContext": [
+      "grok-4.6",
+      "grok-4.7",
+      "kimi-k2.6",
+      "kimi-k2.7-code",
+      "kimi-k2.7-code-highspeed"
+    ],
     "models": {
       "amazon.ergo-1.0": 131072,
       "claude-fable-5.1": 128000,

@@ -191,19 +191,19 @@ test('an image refused for the balance says to top up; one refused for a budget 
   const cls = (error_class) => ({ metadata: { error_class } });
   for (const error of [cls('billing_insufficient'), { ...cls('billing_insufficient'), details: [{ param: 'model', reason: 'bad' }] }, { metadata: { app_error_id: 4021 } }]) {
     const text = await say(error);
-    assert.ok(text.startsWith('The ModelGo account has no balance left'), text);
+    assert.ok(text.startsWith('The ModelGo account balance is too low'), text);
     assert.match(text, /top up/);
   }
   const short = { error_code: 'TENANT_BALANCE_INSUFFICIENT', reason: 'reservation_exceeds_funds' };
-  assert.match(await say({ metadata: short }), /^The available ModelGo balance does not cover this image.*top up/);
+  assert.match(await say({ metadata: short }), /^The ModelGo balance is used up, or does not cover this image.*top up.*with some balance left/);
   assert.match(await say({ metadata: { ...short, shortfall_cause: 'temporary_hold' } }), /held by other calls.*topping up is not needed/);
   for (const [name, words] of Object.entries({ api_key_limit_reached: /spending limit of this ModelGo key/, key_budget_limit_reached: /budget of this ModelGo key/, workspace_budget_limit_reached: /budget of the ModelGo workspace/, member_budget_limit_reached: /member budget/ })) {
     const text = await say(cls(name));
     assert.match(text, words);
     assert.doesNotMatch(text, /top up|balance/);
   }
-  for (const text of [await say(cls('provider_payment_required')), await say({}), await say({ message: 'insufficient billing balance' }), await say({ metadata: { error_class: 'billing_insufficient', app_error_id: 4023 } }), await say({ message: 'The ModelGo account has no balance left. The ModelGo account has no balance left', ...cls('billing_insufficient') }, 500)]) {
-    assert.ok(!text.startsWith('The ModelGo account has no balance left'), text);
+  for (const text of [await say(cls('provider_payment_required')), await say({}), await say({ message: 'insufficient billing balance' }), await say({ metadata: { error_class: 'billing_insufficient', app_error_id: 4023 } }), await say({ message: 'The ModelGo account balance is too low. The ModelGo account balance is too low', ...cls('billing_insufficient') }, 500)]) {
+    assert.ok(!text.startsWith('The ModelGo account balance is too low'), text);
     assert.doesNotMatch(text, /top up/);
   }
 });
