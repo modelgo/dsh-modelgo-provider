@@ -208,6 +208,10 @@ export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-so
       const data = Array.from({ length: payload.n ?? 1 }, (_, index) => ({ index, b64_json: samplePng().toString('base64'), content_type: 'image/png', width: 768, height: 512 }));
       return json(res, 200, { id: 'gw_mock', object: 'image.generation', created: 1795395612, model: payload.model, parameters: { n: data.length }, data, usage: { image_count: data.length } });
     }
+    // Made up for the tests: a refusal of the kind the vendor documents for the Kimi K3 series, not an answer recorded from the site.
+    if (req.method === 'POST' && /^kimi-k3/.test(payload?.model ?? '') && (payload.temperature ?? 1) !== 1) {
+      return json(res, 400, { error: { message: 'invalid temperature: only 1 is allowed for this model', type: 'invalid_request_error', param: null, code: 400 } });
+    }
     if (req.method === 'POST' && route === '/v1/chat/completions') {
       // What came in since the model last spoke; DSH may add context messages of its own after the prompt.
       const since = payload.messages.slice(payload.messages.findLastIndex((m) => m.role === 'assistant') + 1);

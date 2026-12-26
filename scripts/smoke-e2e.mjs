@@ -16,6 +16,7 @@
  *   a huge maxTokens    → held to the ceiling on both protocols, one cap in each request
  *   refused for money   → asked once, and recorded under the same code on both protocols
  *   image tool on       → the tool is offered, runs, and saves the picture
+ *   a fixed temperature → another plugin's call with temperature 0.2 reaches kimi-k3.2-flash without it, gpt-5 with it
  *   list prices         → read from the mock catalog without the key, kept on disk
  *   session logs        → the Insight reader, inside the host and from the files, agrees with the usage records
  *
@@ -174,6 +175,41 @@ try {
   const off = await task('image tool off', 'draw a sunset');
   assert.ok(off.calls.every((s) => !s.tools.includes(IMAGE_TOOL) && s.route === '/v1/chat/completions'), 'switched off again, the tool must be gone');
   console.log('ok: switched off again, the tool is gone');
+
+  // Another plugin's calls through DSH's model service, as an extension makes them. The mock refuses kimi-k3 models any temperature but 1.
+  await configure('kimi-k3.2-flash');
+  const answers = path.join(root, 'sampling.json');
+  const caller = path.join(root, 'caller.mjs');
+  await writeFile(caller, `
+import { writeFile } from 'node:fs/promises';
+export const name = 'sampling-caller';
+export const inject = ['llm'];
+export async function apply(ctx) {
+  const ask = async (model, extra) => {
+    let last;
+    // The ModelGo route may register after this plugin starts.
+    for (const until = Date.now() + 20000; Date.now() < until; await new Promise((done) => setTimeout(done, 100))) {
+      try {
+        for await (const chunk of ctx.llm.stream({ provider: 'modelgo', model, messages: [{ role: 'user', content: [{ type: 'text', text: 'sampling' }] }], maxTokens: 1024, purpose: 'extension', ...extra })) if (chunk.type === 'finish') last = chunk.reason;
+        if (last?.failure?.code !== 'NO_ADAPTER') return last;
+      } catch (error) { last = { kind: 'thrown', message: String(error) }; }
+    }
+    return last;
+  };
+  const out = [];
+  for (const model of ['kimi-k3.2-flash', 'gpt-5']) for (const extra of [{ temperature: 0.2 }, { temperature: 0, reasoningEffort: 'low' }]) out.push([model, extra.temperature, await ask(model, extra)]);
+  await writeFile(${JSON.stringify(answers)}, JSON.stringify(out));
+}
+`);
+  await writeFile(patchFile, `${(await readFile(patchFile, 'utf8')).replace(JSON.stringify({ baseURL: origin }), JSON.stringify({ baseURL: origin, models: [{ id: 'kimi-k3.2-flash' }, { id: 'gpt-5' }] }))}- insert:\n    - id: sampling-caller\n      name: ${JSON.stringify(caller)}\n`);
+  const kimi = await task('kimi-k3.2-flash', 'Reply with the single word ping.');
+  assert.match(kimi.stdout, /pong-chat/, `kimi-k3.2-flash did not answer.\n${kimi.output.slice(-2000)}`);
+  const ended = JSON.parse(await readFile(answers, 'utf8'));
+  assert.deepEqual(ended.map(([model, temperature, reason]) => [model, temperature, reason?.kind]), [['kimi-k3.2-flash', 0.2, 'stop'], ['kimi-k3.2-flash', 0, 'stop'], ['gpt-5', 0.2, 'stop'], ['gpt-5', 0, 'stop']], JSON.stringify(ended));
+  const sampled = (model) => kimi.calls.filter((s) => s.model === model);
+  assert.ok(sampled('kimi-k3.2-flash').length >= 3 && sampled('kimi-k3.2-flash').every(({ body }) => !('temperature' in body)), 'a temperature was sent to a model that fixes it');
+  assert.deepEqual(sampled('gpt-5').map(({ body }) => body.temperature), [0.2, 0], 'the temperature another model was asked for did not reach it');
+  console.log('ok: temperature 0.2 and 0 left out for kimi-k3.2-flash, passed on for gpt-5');
 
   // The Insight tab's reader inside the real host, over the logs this DSH wrote: through the host's storage service as this version offers it.
   const found = path.join(root, 'insight.json');

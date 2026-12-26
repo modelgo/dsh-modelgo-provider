@@ -19,7 +19,7 @@ const pi = { providers: { modelgo: { api: 'openai-completions', models: [{ id: '
 test('importing again replaces the imported models and keeps everything maintained by hand', inDir((save) => {
   const shipped = read(path.join(root, 'data', 'model-profiles.json'));
   assert.ok(shipped.manual['deepseek-flash'], 'deepseek-flash is kept by hand');
-  assert.deepEqual(Object.keys(shipped.manual).filter((id) => id in shipped.models), ['kimi-k3', 'qwen3.6-flash'], 'a model is in both only to correct single fields');
+  assert.deepEqual(Object.keys(shipped.manual).filter((id) => id in shipped.models), ['kimi-k2.6', 'kimi-k2.7-code', 'kimi-k2.7-code-highspeed', 'kimi-k3', 'qwen3.6-flash'], 'a model is in both only to correct single fields');
   const target = save('profiles.json', shipped);
   const { status, stdout, stderr } = run('import-pi-models.mjs', save('pi.json', pi), target);
   assert.equal(status, 0, stderr);
@@ -27,6 +27,17 @@ test('importing again replaces the imported models and keeps everything maintain
   assert.deepEqual(after.models, { 'gpt-5': { api: 'openai-completions', reasoning: true }, 'qwen3.6-flash': { api: 'openai-completions', reasoning: true } });
   for (const part of ['manual', 'sites', 'verified']) assert.deepEqual(after[part], shipped[part], part);
   assert.match(stdout, /in both.*qwen3\.6-flash/);
+}));
+
+test('a manual entry with a field the import never carries is not among those to remove', inDir((save) => {
+  const manual = { 'kimi-k2.6': { fixedParams: ['temperature'] }, 'kimi-k3': { compat: {}, fixedParams: ['temperature'] }, 'qwen3.6-flash': { thinkingLevelMap: {} } };
+  const source = save('pi.json', { providers: { modelgo: { api: 'openai-completions', models: Object.keys(manual).map((id) => ({ id, fixedParams: ['temperature'] })) } } });
+  const target = save('profiles.json', { models: {}, manual });
+  const { status, stdout, stderr } = run('import-pi-models.mjs', source, target);
+  assert.equal(status, 0, stderr);
+  assert.ok(Object.values(read(target).models).every((model) => !('fixedParams' in model)), 'the import carries it now: this test and the hint can go');
+  assert.match(stdout, /remove those the import now has right: qwen3\.6-flash$/m);
+  assert.match(stdout, /keep these.*: kimi-k2\.6 \(fixedParams\), kimi-k3 \(fixedParams\)$/m);
 }));
 
 test('a source without models is refused and nothing is written', inDir((save) => {
