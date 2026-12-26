@@ -1486,6 +1486,33 @@
         "supportsDeveloperRole": false
       }
     },
+    "kimi-k2.6": {
+      "fixedParams": [
+        "temperature",
+        "top_p",
+        "n",
+        "presence_penalty",
+        "frequency_penalty"
+      ]
+    },
+    "kimi-k2.7-code": {
+      "fixedParams": [
+        "temperature",
+        "top_p",
+        "n",
+        "presence_penalty",
+        "frequency_penalty"
+      ]
+    },
+    "kimi-k2.7-code-highspeed": {
+      "fixedParams": [
+        "temperature",
+        "top_p",
+        "n",
+        "presence_penalty",
+        "frequency_penalty"
+      ]
+    },
     "kimi-k3": {
       "compat": {
         "supportsDeveloperRole": false,
@@ -1497,7 +1524,14 @@
         "requiresReasoningContentOnAssistantMessages": true,
         "deferredToolsMode": "kimi",
         "forceAdaptiveThinking": true
-      }
+      },
+      "fixedParams": [
+        "temperature",
+        "top_p",
+        "n",
+        "presence_penalty",
+        "frequency_penalty"
+      ]
     },
     "kimi-k3.1-pro": {
       "api": "openai-completions",
@@ -1521,7 +1555,14 @@
         "requiresReasoningContentOnAssistantMessages": true,
         "deferredToolsMode": "kimi",
         "forceAdaptiveThinking": true
-      }
+      },
+      "fixedParams": [
+        "temperature",
+        "top_p",
+        "n",
+        "presence_penalty",
+        "frequency_penalty"
+      ]
     },
     "kimi-k3.1-pro-highspeed": {
       "api": "openai-completions",
@@ -1545,7 +1586,14 @@
         "requiresReasoningContentOnAssistantMessages": true,
         "deferredToolsMode": "kimi",
         "forceAdaptiveThinking": true
-      }
+      },
+      "fixedParams": [
+        "temperature",
+        "top_p",
+        "n",
+        "presence_penalty",
+        "frequency_penalty"
+      ]
     },
     "kimi-k3.2-flash": {
       "api": "openai-completions",
@@ -1569,7 +1617,14 @@
         "requiresReasoningContentOnAssistantMessages": true,
         "deferredToolsMode": "kimi",
         "forceAdaptiveThinking": true
-      }
+      },
+      "fixedParams": [
+        "temperature",
+        "top_p",
+        "n",
+        "presence_penalty",
+        "frequency_penalty"
+      ]
     },
     "mimo-v2-6-flash": {
       "api": "openai-completions",

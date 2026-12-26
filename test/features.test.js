@@ -1449,6 +1449,54 @@ test('with nothing chosen, only a field that says "off" is taken out of the requ
   } finally { delete globalThis.mockWireApis; }
 }));
 
+/** pi-ai's clients as far as sampling goes: what the caller sets is written into the request, then `onPayload` may change it. */
+const samplingApi = (route) => ({
+  async *streamSimple(model, { messages }, { apiKey, sampling, onPayload }) {
+    const payload = { model: model.id, stream: true, messages, max_tokens: 1024, ...sampling };
+    const body = (await onPayload?.(payload, model)) ?? payload;
+    await (await fetch(`${model.baseUrl}${route}`, { method: 'POST', headers: { authorization: `Bearer ${apiKey}`, 'content-type': 'application/json' }, body: JSON.stringify(body) })).text();
+    yield { type: 'finish', reason: 'stop' };
+  },
+});
+const SAMPLING_ROUTES = { openai_chat_completions: '/v1/chat/completions', openai_responses: '/v1/responses', anthropic_messages: '/v1/messages' };
+const FIXED = ['kimi-k2.6', 'kimi-k2.7-code', 'kimi-k2.7-code-highspeed', 'kimi-k3', 'kimi-k3.1-pro', 'kimi-k3.1-pro-highspeed', 'kimi-k3.2-flash'];
+const FREE = ['gpt-6-sol', 'claude-sonnet-5', 'deepseek-flash', 'brand-new-model'];
+for (const [protocol, route] of Object.entries(SAMPLING_ROUTES)) {
+  const models = [...FIXED, ...FREE];
+  const only = Object.fromEntries(models.map((id) => [id, { public_protocols: [protocol] }]));
+  test(`sampling parameters on ${protocol}: a model that fixes them is sent none, any other gets what the caller set`, withMock({ models, listing: only }, async (mock) => {
+    globalThis.mockWireApis = { completions: samplingApi('/chat/completions'), responses: samplingApi('/responses'), messages: samplingApi('/v1/messages') };
+    try {
+      const { adapter } = startPlugin({ key: MOCK_KEY, config: at(mock, {}, NO_PRICES) });
+      const { inner } = await adapter.bind('modelgo');
+      const { piProvider } = inner.config.profiles().get('modelgo');
+      inner.stream = async function* stream({ model: id, messages, sampling }) {
+        const model = piProvider.models.find((m) => m.id === id);
+        yield* piProvider.api[model.api].streamSimple(model, { messages }, { apiKey: MOCK_KEY, sampling });
+      };
+      inner.prepareCall = async (provider, id) => ({ model: { provider, id }, stream: (options) => inner.stream(options) });
+      const ways = { stream: async (options) => adapter.stream(options), prepareCall: async (options) => (await adapter.prepareCall('modelgo', options.model)).stream(options) };
+      const all = { temperature: 0.7, top_p: 0.5, n: 2, presence_penalty: 1, frequency_penalty: 1 };
+      const messages = [{ role: 'user', content: 'temperature' }];
+      for (const model of models) {
+        for (const sampling of [{}, ...[0, 0.2, 0.75, 1].map((temperature) => ({ temperature })), all]) {
+          // A turn of the conversation, a call DSH makes on its own, and one from another plugin; with a level and without.
+          for (const marks of [{ sessionId: 's1' }, { sessionId: 's1', purpose: 'auto-review' }, {}, { reasoningEffort: 'low' }]) {
+            for (const [way, open] of Object.entries(ways)) {
+              const label = `${model}, ${way}, ${JSON.stringify({ sampling, marks })}`;
+              mock.seen.length = 0;
+              for await (const chunk of await open({ provider: 'modelgo', model, messages, sampling, ...marks })) assert.ok(chunk);
+              const [{ route: at, body }, ...more] = mock.seen.filter((s) => s.method === 'POST');
+              assert.deepEqual([at, more.length], [route, 0], label);
+              assert.deepEqual(body, { model, stream: true, messages, max_tokens: 1024, ...(FIXED.includes(model) ? {} : sampling) }, label);
+            }
+          }
+        }
+      }
+    } finally { delete globalThis.mockWireApis; }
+  }));
+}
+
 // What DSH's own calls carry when they name no level (0.2.1-rc.2 to 0.4.0-alpha.1): a purpose, or, for auto-review in 0.2.1, neither.
 const OWN_CALLS = {
   compaction: { sessionId: 's1', purpose: 'compaction' },

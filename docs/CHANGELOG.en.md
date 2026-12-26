@@ -15,6 +15,7 @@
 - 🐞 GLM, Kimi, MiniMax, StepFun and Qwen: official prices are the vendors' mainland China prices at the ModelGo catalog's exchange rate, and stay official when that rate changes. qwen4-max shows its discount again. Earlier records stay as is.
 - ⚡ Prices missing from the vendor's site are no longer official: minimax-m2.7 shows a list price, and its calls and Qwen calls that read the cache are not compared. The page gives the earliest day any official price was checked on.
 - 🐞 On a Models page left open, “Peak hours now” and the peak price appear and go as peak hours start and end, without a refresh; the peak hint above the message box no longer comes minutes late. Display only: billing was not affected.
+- 🐞 On the Kimi K3 series, DSH's auto-review and other plugins' calls are no longer refused for carrying a `temperature`: sampling parameters the vendor fixes are not sent, nor for K2.6 and K2.7-code.
 
 ## 0.14.0
 

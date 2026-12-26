@@ -190,6 +190,20 @@ test('the Kimi K3 series offers the levels its vendor documents, by name on ever
   assert.deepEqual(['contextWindow', 'maxTokens', 'input'].filter((field) => field in shippedProfiles()['kimi-k3.2-flash']), [], 'sized by the site');
 });
 
+// Read on 2026-12-26, not tried on the site: https://platform.kimi.ai/docs/api/models-overview.md
+//   K3 series: all five "Fixed", "passing any other value returns an error, so do not pass it explicitly"
+//   K2.6, K2.7-code: the same five "Fixed" (K2.6's temperature is 1.0 with thinking on, 0.6 with it off); what another value does is not said
+test('Kimi models declare the parameters their vendor fixes, whichever protocol serves them; no other model does', () => {
+  const fixed = ['kimi-k2.6', 'kimi-k2.7-code', 'kimi-k2.7-code-highspeed', 'kimi-k3', 'kimi-k3.1-pro', 'kimi-k3.1-pro-highspeed', 'kimi-k3.2-flash'];
+  assert.deepEqual(Object.keys(shippedProfiles()).filter((id) => shippedProfiles()[id].fixedParams).sort(), fixed);
+  for (const id of fixed) {
+    for (const code of ['openai_chat_completions', 'openai_responses', 'anthropic_messages']) {
+      assert.deepEqual(resolveModel(site, { id }, { protocols: [code] }).model.fixedParams, ['temperature', 'top_p', 'n', 'presence_penalty', 'frequency_penalty'], `${id} ${code}`);
+    }
+  }
+  assert.equal('fixedParams' in resolveModel(site, { id: 'gpt-5' }).model, false);
+});
+
 test('a manual entry adds a model, or corrects single fields of an imported one', () => {
   const merged = mergeProfiles({
     models: { a: { api: 'openai-completions', reasoning: true }, b: { api: 'openai-completions' } },

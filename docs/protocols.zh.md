@@ -13,6 +13,7 @@
 - **每个模型走站点为它开放的协议。** Claude 模型走 `/v1/messages`，其他对话模型走 `/v1/chat/completions`，只开放 Responses 的模型走 `/v1/responses`，以站点的 `GET /v1/models/{model}/endpoints` 为准。生图工具使用站点为所选生图模型开放的图片协议。
 - **上下文窗口和图片输入**取自站点为每个模型发布的信息。
 - **思考档位**按 [`data/model-profiles.json`](../data/model-profiles.json) 提供，每个档位都用真实的工具调用验证过。不选档位时（菜单显示 Default）按模型厂商的默认行为运行，请求里不带任何思考开关：厂商默认会思考的就思考，默认不思考的就不思考。思考会增加等待时间和费用，不想要就选 Off。菜单显示 Off 而你想让它思考，就改选 Default。这只管对话本身：DSH 自己发起的压缩上下文、自动审查、生成标题等请求不跟着变，和以前一样。换到另一个模型后，档位会回到 Default，需要的话再选一次。少数模型厂商不支持关闭思考（例如 claude-opus-5.5、glm-5.3），选了 Off 也可能照样思考。
+- **厂商固定的采样参数不发送。** Kimi K3 系列、K2.6 和 K2.7-code 的 `temperature`、`top_p`、`n`、`presence_penalty`、`frequency_penalty` 由厂商固定，K3 系列传别的值会被拒绝。DSH 的自动审查或其他插件用这些模型时即使带了，本插件也会去掉；其他模型照原样发送。名单在 `data/model-profiles.json` 的 `fixedParams`。
 - **流式输出、工具调用和思考回放**由 DSH 自带的 pi-ai 适配器处理，行为与内置提供商一致。
 
 向量、视频、音频模型不会列出。图片模型不出现在选择器里，只供生图工具使用。
