@@ -8,9 +8,13 @@
 
 `2026-12-26`
 
+- 🐞 A request's maximum output no longer comes near the whole context: ModelGo sets aside its cost first, which held up a lot of balance. It is now at most 128,000, or the model's limit if you set `maxTokens`; defaults stay.
+- 🐞 On the Kimi K3 series, DSH's auto-review and other plugins' calls are no longer refused for carrying a `temperature`: sampling parameters the vendor fixes are not sent, nor for K2.6 and K2.7-code.
+- 🐞 Claude models no longer show a block of raw JSON when a call is refused over the balance or a budget.
 - 🐞 On models that use the OpenAI protocol, cache writes are estimated at their own price, so the cost of amazon.ergo-1.0 and others no longer reads too low; reasoning tokens are recorded too.
 - 🐞 On a Models page left open, the peak tag and peak price now follow the start and end of peak hours, and the peak hint above the message box no longer comes minutes late; billing is not affected.
 - 🐞 Official prices of GLM, Kimi, MiniMax, StepFun and Qwen are now the vendors' yuan prices for mainland China at the ModelGo catalog's exchange rate, so they can still be compared after that rate changes; qwen4-max shows its discount again.
+- ⚡ The notice on a refused call tells apart a balance too low or too small for this request, one held by calls still running, and too little budget. **Top up** shows only where it helps.
 - ⚡ Calls without a verified official price are left out of **Saved vs. official**: minimax-m2.7 (its discount now says “List price”), Qwen calls that read the cache, and calls with cache writes on OpenAI-protocol models that price them above input.
 - ⚡ At common panel widths the **Models** tab shows one model per line, with prices, discounts and switches lined up; on the pick cards the price, the discount and **New chat** share one line too.
 - ⚡ **Insight**: sessions start as a compact list that you can switch to cards; an open session is split into **Usage**, **Context** and **Activity log**, plus **Fleet** when it used subagents.
@@ -18,6 +22,7 @@
 - ⚡ The facts at the top of the page are now one line of small gray text, and the foot of the **Models** tab gives the earliest day any official price was checked on.
 - 🆕 The **Insight** home page adds **Usage mix** by provider, model or project, where choosing a model or project filters the sessions below; **Usage over time** can show ModelGo and other providers separately, and **Avg. first token latency** is new.
 - 🆕 deepseek-flash and deepseek-v4-pro are compared with the official prices and peak hours DeepSeek itself publishes.
+- 👉 If you set `maxTokens`: what goes over the model's output limit is no longer sent, and the **Models** tab says under that model what is sent and why. See [Configuration](configuration.en.md#maximum-output-maxtokens).
 - 👉 The first time you open **Insight** after updating, it reads the session logs again, which takes a while when there are many; existing usage records stay as they are.
 
 ## 0.14.0
