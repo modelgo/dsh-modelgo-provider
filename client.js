@@ -627,7 +627,7 @@ window.__ModuleLoader__.load({
       sessionFirst: '平均首字',
       sessionTotal: '平均耗时',
       sessionCompare: '官方价对比',
-      sessionSaveScope: (n, left) => `按本会话全部留存记录统计，${n} 次调用可对比${left ? `，${left} 次没有可对应的官方价，未纳入对比（如模型未核对、上下文或服务档位对不上、缓存写比输入贵又无官方价）` : ''}。`,
+      sessionSaveScope: (n, left) => `按本会话全部留存记录统计，${n} 次调用可对比${left ? `，${left} 次没有可对应的官方价，未纳入对比（如模型或缓存读价未核对、上下文或服务档位对不上、缓存写比输入贵又无官方价）` : ''}。`,
       usageSessionsScope: '按所选时段统计',
       sessionTurnNoCompare: '暂无对照',
       sessionTurnsLoaded: '仅统计已加载的轮次。',
@@ -1294,7 +1294,7 @@ window.__ModuleLoader__.load({
       sessionFirst: 'Avg. first output',
       sessionTotal: 'Avg. total',
       sessionCompare: 'Official pricing',
-      sessionSaveScope: (n, left) => `Across all of this session's kept records, ${n} comparable${left ? ` and ${left} excluded with no matching official price (e.g. an unchecked model, an unmatched context or service tier, or cache writes that cost more than input with no official price)` : ''}.`,
+      sessionSaveScope: (n, left) => `Across all of this session's kept records, ${n} comparable${left ? ` and ${left} excluded with no matching official price (e.g. an unchecked model or cache-read price, an unmatched context or service tier, or cache writes that cost more than input with no official price)` : ''}.`,
       usageSessionsScope: 'Amounts for the chosen period',
       sessionTurnNoCompare: 'No comparison yet',
       sessionTurnsLoaded: 'Only the turns loaded in the conversation are listed.',
@@ -1470,13 +1470,13 @@ window.__ModuleLoader__.load({
         ['分档计费', '按单次请求的输入 Token 总量确定档位，整次请求适用同一档单价。'],
         ['高峰计费', '按请求开始时间确定适用单价或倍率，含缓存读写。未指定日期时，默认适用于周一至周五，法定节假日不另作调整。'],
         ['折扣计算', '按常规时段的输入、输出单价分别计算优惠幅度，取较小值。缺少有效参考价或无优惠时，不显示折扣。'],
-        ['地区定价', 'GLM、Kimi、MiniMax、阶跃星辰和通义千问采用厂商中国区官方价，按 ModelGo 价格目录的汇率折算为美元。目录调整汇率时，折算价随之变化。'],
-        ['节省金额', '仅统计按基础档计费且各项单价均已核实的调用。后续调价不影响历史记录。'],
+        ['地区定价', 'GLM、Kimi、MiniMax、阶跃星辰和通义千问采用厂商中国区官网公布的价格，按 ModelGo 价格目录的汇率折算为美元。目录调整汇率时，折算价随之变化。厂商官网未列出的单价不作为官方价。'],
+        ['节省金额', '仅统计按基础档计费，且所用的输入、输出、缓存读取官方单价均已核实的调用。缓存写入没有已核实的官方单价时，按官方输入价对照；若 ModelGo 的写入价高于输入价，则不统计该次调用。后续调价不影响历史记录。'],
       ],
-      priceListUpdated: (day) => `厂商官方价核对日期 ${day}`,
+      priceListSince: (day) => `厂商官方价均核对于 ${day} 或之后`,
       priceOfficial: (i, o) => `官方 ${i} / ${o}`,
       priceFromList: (o) => [`${o.vendor ?? ''} ${o.vendorModel ?? ''}`.trim(), '官方价', o.checkedOn ? `核对于 ${o.checkedOn}` : '', o.source ? `来源：${o.source}` : ''].filter(Boolean).join(' · '),
-      priceFromCatalog: (o) => (o.cny ? `官方价：${o.cny.unconfirmed ? '第三方数据源列出的厂商中国区价格' : '厂商中国区公开价'} ¥${o.cny.input} / ¥${o.cny.output}，${o.checkedOn ? `核对于 ${o.checkedOn}，` : ''}按 ModelGo 价格目录的汇率 ${o.cny.rate} 折算` : o.official ? `官方价：厂商公开价，${o.checkedOn ? `核对于 ${o.checkedOn}，` : ''}ModelGo 价格目录的折前价与它一致` : '标价：ModelGo 价格目录里的折前价'),
+      priceFromCatalog: (o) => (o.cny ? `官方价：厂商中国区公开价 ¥${o.cny.input} / ¥${o.cny.output}，${o.checkedOn ? `核对于 ${o.checkedOn}，` : ''}按 ModelGo 价格目录的汇率 ${o.cny.rate} 折算` : o.official ? `官方价：厂商公开价，${o.checkedOn ? `核对于 ${o.checkedOn}，` : ''}ModelGo 价格目录的折前价与它一致` : '标价：ModelGo 价格目录里的折前价'),
       pricePeakNow: '高峰价',
       priceInPeak: (cell) => `现在是高峰时段：${cell}`,
       pricePeakRule: (days, ranges, how, zone) => `${days} ${ranges} 高峰 ${how}（${zone}）`,
@@ -1491,7 +1491,7 @@ window.__ModuleLoader__.load({
       usageVsOfficialNone: '这些调用没有 ModelGo 价格，无法和官方价对比',
       // A call is left out for want of a checked price, but also for a higher band, an unchecked cache price or no saved estimate: said as such.
       usageVsOfficialSub: (was, now, calls) => calls ? `官方价 ${was} · ModelGo ${now} · ${calls} 次调用` : '暂无可比调用',
-      usageVsOfficialInfo: (calls, left) => `已对比 ${calls} / ${calls + left} 次调用。` + (left ? `${left} 次没有可对应的官方价，未计入（如模型未核对、上下文或服务档位对不上、缓存写比输入贵又无官方价）。自 0.10.0 版起记录调用时的对照价。` : '按相同用量下的厂商官方价与 ModelGo 估算费用计算差额。'),
+      usageVsOfficialInfo: (calls, left) => `已对比 ${calls} / ${calls + left} 次调用。` + (left ? `${left} 次没有可对应的官方价，未计入（如模型或缓存读价未核对、上下文或服务档位对不上、缓存写比输入贵又无官方价）。自 0.10.0 版起记录调用时的对照价。` : '按相同用量下的厂商官方价与 ModelGo 估算费用计算差额。'),
     });
     Object.assign(EN, {
       modelDiscount: (d) => `${d.off}% off`,
@@ -1511,13 +1511,13 @@ window.__ModuleLoader__.load({
         ['Context tiers', 'The total input token count determines the pricing tier for the entire request.'],
         ['Peak rates', 'The request start time determines the rate or multiplier, including cache reads and writes. Unless otherwise specified, peak rates apply Monday through Friday, including public holidays.'],
         ['Discounts', 'The label shows the smaller of the input and output discounts at standard rates. It appears only when both rates are below a valid reference price.'],
-        ['Regional rates', 'Comparisons for GLM, Kimi, MiniMax, StepFun and Qwen use official prices for mainland China, converted to US dollars at the exchange rate in the ModelGo price catalog. When that rate changes, so do the converted prices.'],
-        ['Savings', 'Only base-tier calls with verified prices for all usage types count. Each comparison uses prices at the time of the call, regardless of later changes.'],
+        ['Regional rates', 'Comparisons for GLM, Kimi, MiniMax, StepFun and Qwen use official prices for mainland China, converted to US dollars at the exchange rate in the ModelGo price catalog. When that rate changes, so do the converted prices. A price the provider’s site does not list is not used as an official price.'],
+        ['Savings', 'Only base-tier calls count, and only when the official prices of the input, output and cache reads they used are verified. Cache writes with no verified official price are compared at the official input price; if ModelGo charges more for them than for input, the call is left out. Each comparison uses prices at the time of the call, regardless of later changes.'],
       ],
-      priceListUpdated: (day) => `Official prices checked on ${day}`,
+      priceListSince: (day) => `Official prices checked on or after ${day}`,
       priceOfficial: (i, o) => `Official ${i} / ${o}`,
       priceFromList: (o) => [`${o.vendor ?? ''} ${o.vendorModel ?? ''}`.trim(), 'official price', o.checkedOn ? `checked on ${o.checkedOn}` : '', o.source ? `source: ${o.source}` : ''].filter(Boolean).join(' · '),
-      priceFromCatalog: (o) => (o.cny ? `Official price: ${o.cny.unconfirmed ? "the vendor's mainland China price as listed by a third-party source" : "the vendor's published price for mainland China"}, ¥${o.cny.input} / ¥${o.cny.output}${o.checkedOn ? `, checked on ${o.checkedOn}` : ''}, converted at the ModelGo price catalog's exchange rate of ${o.cny.rate}` : o.official ? `Official price: the vendor's published price${o.checkedOn ? `, checked on ${o.checkedOn}` : ''}; the pre-promotion price in the ModelGo price catalog agrees with it` : 'List price: the pre-promotion price in the ModelGo price catalog'),
+      priceFromCatalog: (o) => (o.cny ? `Official price: the vendor's published price for mainland China, ¥${o.cny.input} / ¥${o.cny.output}${o.checkedOn ? `, checked on ${o.checkedOn}` : ''}, converted at the ModelGo price catalog's exchange rate of ${o.cny.rate}` : o.official ? `Official price: the vendor's published price${o.checkedOn ? `, checked on ${o.checkedOn}` : ''}; the pre-promotion price in the ModelGo price catalog agrees with it` : 'List price: the pre-promotion price in the ModelGo price catalog'),
       pricePeakNow: 'peak',
       priceInPeak: (cell) => `Peak hours now: ${cell}`,
       pricePeakRule: (days, ranges, how, zone) => `Peak hours ${days} ${ranges}: ${how} (${zone})`,
@@ -1531,7 +1531,7 @@ window.__ModuleLoader__.load({
       usageVsOfficialMore: 'More than official',
       usageVsOfficialNone: 'These calls have no ModelGo price to compare with the official one',
       usageVsOfficialSub: (was, now, calls) => calls ? `Official ${was} · ModelGo ${now} · ${calls} ${calls === 1 ? 'call' : 'calls'}` : 'No comparable calls',
-      usageVsOfficialInfo: (calls, left) => `Compared ${calls} of ${calls + left} calls. ` + (left ? `Excluded ${left} with no matching official price (e.g. an unchecked model, an unmatched context or service tier, or cache writes that cost more than input with no official price). Version 0.10.0 introduced per-call price records for comparisons.` : 'Compares the official price with the estimated ModelGo cost for the same usage.'),
+      usageVsOfficialInfo: (calls, left) => `Compared ${calls} of ${calls + left} calls. ` + (left ? `Excluded ${left} with no matching official price (e.g. an unchecked model or cache-read price, an unmatched context or service tier, or cache writes that cost more than input with no official price). Version 0.10.0 introduced per-call price records for comparisons.` : 'Compares the official price with the estimated ModelGo cost for the same usage.'),
     });
 
     // Strings for the website's offers in the banner, the saving in usage, and a price that may be low.
@@ -3933,7 +3933,7 @@ window.__ModuleLoader__.load({
       // Unlisted models can have a different fetch time from the public catalog.
       const dates = [
         Number.isFinite(data.hidden?.at) && t.priceHiddenRead(stamp(data.hidden.at)),
-        data.official?.updated && t.priceListUpdated(data.official.updated),
+        data.official?.since && t.priceListSince(data.official.since),
       ].filter(Boolean).join(' · ');
       const rows = (entries) => h('dl', null, entries.map(([label, body]) =>
         h('div', { key: label }, h('dt', null, label), h('dd', null, body))));

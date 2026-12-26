@@ -1985,7 +1985,7 @@ const BUSY = Date.parse('2026-12-21T10:00:00+08:00');
 const WITH_OFFICIAL = {
   ...TABLE,
   official: {
-    currency: 'USD', updated: '2026-12-21',
+    currency: 'USD', since: '2026-12-21',
     models: Object.fromEntries(Object.keys(TABLE.prices).map((id) => {
       const entry = officialFor(id, TABLE.prices[id], id === 'claude-sonnet-5' ? { models: {} } : OFFICIAL_LIST);
       if (!entry) return undefined;
@@ -2326,15 +2326,13 @@ test('a recommendation says the discount as its row does, beside the price, with
   }
 });
 
-test('an official price checked in CNY says so: the CNY price, the day, the catalog\'s rate, and when it is not from the vendor\'s own page', async () => {
+test('an official price checked in CNY says so: the CNY price, the day and the catalog\'s rate', async () => {
   const pricing = usePrices(BY_USE);
   const price = Object.assign(pricing.prices['gpt-x'], { input: 0.7485, output: 3.9152 });
   const original = { input: 1.9697, output: 10.303 };
   const cases = [
     ['zh', {}, '官方价：厂商中国区公开价 ¥13 / ¥68，核对于 2026-12-26，按 ModelGo 价格目录的汇率 6.6 折算'],
-    ['zh', { unconfirmed: true }, '官方价：第三方数据源列出的厂商中国区价格 ¥13 / ¥68，核对于 2026-12-26，按 ModelGo 价格目录的汇率 6.6 折算'],
     ['en', {}, "Official price: the vendor's published price for mainland China, ¥13 / ¥68, checked on 2026-12-26, converted at the ModelGo price catalog's exchange rate of 6.6"],
-    ['en', { unconfirmed: true }, "Official price: the vendor's mainland China price as listed by a third-party source, ¥13 / ¥68, checked on 2026-12-26, converted at the ModelGo price catalog's exchange rate of 6.6"],
   ];
   for (const [lang, more, source] of cases) {
     pricing.official.models['gpt-x'] = { ...original, from: 'catalog', official: true, checkedOn: '2026-12-26', cny: { input: 13, output: 68, rate: 6.6, ...more }, discount: { ...discountFor(price, original), official: true } };
@@ -2375,7 +2373,7 @@ test('a model row: comparison in the discount tooltip, ModelGo price, a badge in
   assert.match(badge('peak-demo').props.className, /\bband\b/);
   assert.equal(badge('claude-sonnet-5'), undefined, 'no list entry and no promotion: no badge');
   assert.equal(discountTip(rowOf(page, 'claude-sonnet-5')), undefined, 'and no comparison price');
-  assert.match(page.text(), /厂商官方价核对日期 2026-12-21/);
+  assert.match(page.text(), /厂商官方价均核对于 2026-12-21 或之后/);
   assert.doesNotMatch(page.text(), /专属折扣/);
   const en = await openModels({ lang: 'en', answer: pricedHost(WITH_OFFICIAL) });
   assert.match(textOf(rowOf(en.page, 'gpt-5')), /50% off/);
@@ -2555,7 +2553,7 @@ test('usage shows the matched prices together and explains excluded calls in a f
     assert.equal(info.props.tabIndex, 0);
     assert.equal(info.props['aria-describedby'], tip.props.id);
     assert.equal(info.props['aria-label'], lang === 'zh' ? '比官方价省' : 'Saved vs. official');
-    assert.match(textIn(tip), lang === 'zh' ? /已对比 2 \/ 4 次调用。2 次没有可对应的官方价，未计入（如模型未核对、上下文或服务档位对不上、缓存写比输入贵又无官方价）。.*0\.10\.0/ : /Compared 2 of 4 calls. Excluded 2 .*cache writes that cost more than input.*0\.10\.0/);
+    assert.match(textIn(tip), lang === 'zh' ? /已对比 2 \/ 4 次调用。2 次没有可对应的官方价，未计入（如模型或缓存读价未核对、上下文或服务档位对不上、缓存写比输入贵又无官方价）。.*0\.10\.0/ : /Compared 2 of 4 calls. Excluded 2 .*cache writes that cost more than input.*0\.10\.0/);
   }
   const { page } = await openUsage({ lang: 'zh', answer: usageHost({ usage: { ...USAGE('7d'), vsOfficial: undefined } }) });
   assert.equal(page.find((n) => /^mgo-usage-tiles/.test(n.props.className ?? ''))[0].props.className, 'mgo-usage-tiles', 'five totals (no official comparison) keep the fitting grid');
@@ -3474,8 +3472,8 @@ test('session tab: four primary metrics, official price comparison under estimat
   const saved = answer.vsOfficial.saved;
   assert.ok(Math.abs(saved - 0.033) < 1e-12);
   for (const [lang, lead, turn1, turn3, none] of [
-    ['zh', /^比官方价省 \$0\.0330 同样的用量按官方价是 \$0\.0550，ModelGo 是 \$0\.0220 按本会话全部留存记录统计，2 次调用可对比，1 次没有可对应的官方价，未纳入对比（如模型未核对、上下文或服务档位对不上、缓存写比输入贵又无官方价）/, /第 1 轮 gpt-5 · 比官方价省 \$0\.0150/, /第 3 轮 gpt-5 · 比官方价省 \$0\.0180/, /第 2 轮 odd-one · .*暂无对照/],
-    ['en', /^Saved vs\. official \$0\.0330 The same usage at official prices: \$0\.0550; on ModelGo: \$0\.0220 Across all of this session's kept records, 2 comparable and 1 excluded with no matching official price \(e\.g\. an unchecked model, an unmatched context or service tier, or cache writes that cost more than input with no official price\)/, /Turn 1 gpt-5 · Saved \$0\.0150 vs\. official/, /Turn 3 gpt-5 · Saved \$0\.0180 vs\. official/, /Turn 2 odd-one · .*No comparison yet/],
+    ['zh', /^比官方价省 \$0\.0330 同样的用量按官方价是 \$0\.0550，ModelGo 是 \$0\.0220 按本会话全部留存记录统计，2 次调用可对比，1 次没有可对应的官方价，未纳入对比（如模型或缓存读价未核对、上下文或服务档位对不上、缓存写比输入贵又无官方价）/, /第 1 轮 gpt-5 · 比官方价省 \$0\.0150/, /第 3 轮 gpt-5 · 比官方价省 \$0\.0180/, /第 2 轮 odd-one · .*暂无对照/],
+    ['en', /^Saved vs\. official \$0\.0330 The same usage at official prices: \$0\.0550; on ModelGo: \$0\.0220 Across all of this session's kept records, 2 comparable and 1 excluded with no matching official price \(e\.g\. an unchecked model or cache-read price, an unmatched context or service tier, or cache writes that cost more than input with no official price\)/, /Turn 1 gpt-5 · Saved \$0\.0150 vs\. official/, /Turn 3 gpt-5 · Saved \$0\.0180 vs\. official/, /Turn 2 odd-one · .*No comparison yet/],
   ]) {
     const client = loadClient({ lang, events: saveEvents(), answer: host({ pricing: TABLE, sessionUsage: answer }) });
     await ticks();

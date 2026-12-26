@@ -13,6 +13,7 @@
 - 🆕 deepseek-flash and deepseek-v4-pro are compared with the official prices and peak hours DeepSeek itself publishes.
 - ⚡ The facts at the top of the page are now one line of small gray text.
 - 🐞 GLM, Kimi, MiniMax, StepFun and Qwen: official prices are the vendors' mainland China prices at the ModelGo catalog's exchange rate, and stay official when that rate changes. qwen4-max shows its discount again. Earlier records stay as is.
+- ⚡ Prices missing from the vendor's site are no longer official: minimax-m2.7 shows a list price, and its calls and Qwen calls that read the cache are not compared. The page gives the earliest day any official price was checked on.
 - 🐞 On a Models page left open, “Peak hours now” and the peak price appear and go as peak hours start and end, without a refresh; the peak hint above the message box no longer comes minutes late. Display only: billing was not affected.
 
 ## 0.14.0

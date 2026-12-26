@@ -29,9 +29,10 @@
  * `currency: "CNY"`, with `source` and `checked_on`), passed in here as `kept`
  * and written back as they are. This only tells whether the catalog's list
  * price is still that price at the catalog's own exchange rate, by the
- * plugin's rule (lib/official.js catalogRate, atRate).
+ * plugin's rule (lib/official.js catalogRates, atRate), and sets the CNY prices
+ * against models.dev's China listings, converted at a rate of theirs ({@link listingCheck}).
  */
-import { CHECK_TOLERANCE, CNY_RATE, atRate, catalogRate, parseOfficial } from '../lib/official.js';
+import { CHECK_TOLERANCE, atRate, catalogRates, commonRate, confirmedOf, parseOfficial } from '../lib/official.js';
 import { parseCatalog, parsePrice } from '../lib/pricing.js';
 
 export const SOURCES = Object.freeze({
@@ -151,23 +152,58 @@ export const confirmsCacheRead = (listing, list) => confirmsFigure(listing, list
 /** The entries of a price file's `catalog_verified` that a person keeps, in CNY: `{ id: entry }`, as written there. */
 export const keptCny = (file) => Object.fromEntries(Object.entries(file?.catalog_verified ?? {}).filter(([, entry]) => String(entry?.currency).toUpperCase() === 'CNY'));
 
-/** The rate the catalog converts CNY at today, as the plugin reads it back, or undefined. */
-export const rateOf = (items, kept) => catalogRate(parseCatalog(items).prices, parseOfficial({ catalog_verified: kept }));
+/** The rate the catalog converts CNY at today, as the plugin reads it back: `{ rate?, split, given }`. */
+export const ratesOf = (items, kept) => catalogRates(parseCatalog(items).prices, parseOfficial({ catalog_verified: kept }));
 
 /**
- * Whether a China listing on models.dev still is the CNY price kept: input and
- * output converted at one rate, within the plugin's range. It may lag behind
- * the vendor's page; a difference is a reason to look there, nothing more.
+ * How far apart the rates of models.dev's China listings may be. It converts
+ * each at the rate of the day it was entered: from 6.66 to 6.75 on 2026-12-26,
+ * 1.3% apart, all within 0.9% of the common 6.69. So a vendor's price that
+ * moved by less than about 1.5% is not noticed here; the vendor's page tells.
  */
-export function listingAgrees(entry, listing) {
-  const rate = entry.output / listing.output;
-  return rate >= CNY_RATE.min && rate <= CNY_RATE.max && atRate(entry, listing, rate);
+export const LISTING_TOLERANCE = 0.015;
+/** A catalog rate this far from the listings' is worth a look: 1.4% on 2026-12-26 (6.6 against 6.69). */
+export const RATE_GAP = 0.03;
+
+/**
+ * The CNY prices kept against models.dev's China listings: the listings' common
+ * rate first (vendor by vendor, as the plugin reads the catalog's), then each
+ * listing at it, so that a vendor that moved all its prices by one factor shows.
+ * A listing may lag behind the vendor's page: a difference is a reason to look
+ * there, nothing more. So is a catalog rate far from the listings', which is how
+ * a whole catalog off by one factor shows; or the rate simply moved.
+ * @param rows - {@link compare}'s.
+ * @returns `{ rate?, off: [{ id, listing }], gap? }`, `gap` the catalog's rate over the listings', less one.
+ */
+export function listingCheck(rows) {
+  const listed = rows.flatMap((row) => {
+    const listing = row.cny && row.obs.find((o) => o.region === 'cn');
+    return listing ? [{ id: row.id, row, listing }] : [];
+  });
+  const { rate } = commonRate(listed.filter(({ row }) => row.status !== 'cny_unconfirmed').map(({ row, listing }) => ({ vendor: row.cny.vendor, cny: row.cny, usd: listing })), LISTING_TOLERANCE);
+  if (rate === undefined) return { off: [] };
+  const off = listed.filter(({ row, listing }) => !atRate(row.cny, listing, rate, LISTING_TOLERANCE)).map(({ id, listing }) => ({ id, listing }));
+  const catalog = rows.find((row) => row.cny && row.rate)?.rate;
+  const gap = catalog === undefined ? 0 : catalog / rate - 1;
+  return { rate, off, ...(Math.abs(gap) > RATE_GAP ? { gap } : {}) };
+}
+
+/** The prices checked in USD that a catalog's struck-out price no longer is, by the plugin's rule: `[{ id, checked, row }]`. */
+export function usdOff(rows, file) {
+  return rows.flatMap((row) => {
+    const checked = file?.catalog_verified?.[row.id];
+    if (!checked || row.cny || row.listFrom !== 'promotion') return [];
+    return (checked.currency ?? 'USD') === row.currency && samePrice(checked, row.list) ? [] : [{ id: row.id, checked, row }];
+  });
 }
 
 /**
  * The catalog against the vendors' listings, one row per priced catalog model.
  * status: `cny` (a CNY price kept by hand, and the catalog's list price is that
- * at its own rate), `cny_off` (kept, and it is not), `match` (some listing equals the catalog list price), `disputed`
+ * at its own rate), `cny_off` (kept, and it is not), `cny_split` (it is, but the
+ * vendor's other prices are not, so none of the vendor's is official), `cny_no_rate`
+ * (the catalog gives no single rate), `cny_unconfirmed` (kept, but its input or output
+ * price is not from the vendor, so never official), `match` (some listing equals the catalog list price), `disputed`
  * (one does, but another listing for the same region does not, so which is
  * current is unknown), `mismatch` (listings exist, none equals it),
  * `no_source` (mapped, but no source carries it), `skip` (the map says no
@@ -177,7 +213,14 @@ export function listingAgrees(entry, listing) {
  */
 export function compare(items, map, sources, kept = {}) {
   const rows = [];
-  const rate = rateOf(items, kept);
+  const { rate, split } = ratesOf(items, kept);
+  const cnyStatus = (cny, entry) => {
+    if (!confirmedOf(cny)) return 'cny_unconfirmed';
+    if (entry.currency !== 'USD') return 'cny_off';
+    if (rate === undefined) return 'cny_no_rate';
+    if (!atRate(cny, entry.list, rate)) return 'cny_off';
+    return split.has(cny.vendor) ? 'cny_split' : 'cny';
+  };
   for (const item of items) {
     const entry = catalogEntry(item);
     if (!entry) continue;
@@ -188,7 +231,7 @@ export function compare(items, map, sources, kept = {}) {
     const matched = !cny && entry.currency === 'USD' ? obs.find((o) => confirms(o, entry.list)) : undefined;
     const conflict = obs.some((o) => !samePrice(o, obs[0]));
     let status;
-    if (cny) status = entry.currency === 'USD' && atRate(cny, entry.list, rate) ? 'cny' : 'cny_off';
+    if (cny) status = cnyStatus(cny, entry);
     else if (!m) status = 'unmapped';
     else if (m.skip) status = 'skip';
     else if (!obs.length) status = 'no_source';
@@ -276,7 +319,8 @@ const round = (n) => (n === undefined ? undefined : Number(n.toPrecision(6)));
  * per model whose catalog list price a vendor listing confirmed, the price
  * that was checked, each dimension apart: `{ currency, input, output,
  * cache_read? }`, the cache read only when the confirming listing has one and
- * it agrees too. The plugin calls a struck-out price official only while it is
+ * it agrees too. `date` is the day of this check, in USD: written as `updated`,
+ * which the plugin never reads as the day a CNY price was checked. The plugin calls a struck-out price official only while it is
  * still this price, and counts money saved at these figures and on these
  * dimensions only (lib/official.js). The CNY prices kept by hand (`kept`) are
  * written back as they are, whatever the catalog says today. `catalog_overstated`, the

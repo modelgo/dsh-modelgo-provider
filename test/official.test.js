@@ -226,6 +226,7 @@ test('the shipped list: no model the backend named as mispriced; Qwen compared a
     assert.equal(checked.currency, cny ? 'CNY' : 'USD', id);
     if (!cny) continue;
     assert.match(file[id].source, /^https:\/\//, id);
+    assert.ok(checked.vendor, `${id}: the exchange rate is asked vendor by vendor`);
     assert.match(checked.checkedOn, /^\d{4}-\d{2}-\d{2}$/, id);
   }
   assert.equal([...shipped.verified.values()].filter((checked) => checked.currency === 'CNY').length, 23);
@@ -530,6 +531,7 @@ test('the rule never adds to what was saved: the official side is the checked in
   let compared = 0;
   for (const [id, checked] of SHIPPED.verified) {
     // As the catalog lists it: a CNY price converted, at 6.7.
+    if (checked.unconfirmed?.includes('input')) continue; // not the vendor's own price: never official
     const seen = checked.currency === 'CNY' ? { currency: 'USD', input: checked.input / 6.7, output: checked.output / 6.7, cacheRead: checked.cacheRead / 6.7 } : checked;
     for (const part of [0, 0.5, 1, 1.25]) {
       const price = { currency: seen.currency, input: seen.input * 0.6, output: seen.output * 0.6, cacheRead: 0.01, cacheWrite: seen.input * 0.6 * part, original: { ...seen } };
@@ -550,4 +552,19 @@ test('the rule never adds to what was saved: the official side is the checked in
     }
   }
   assert.ok(compared > 100, `${compared} calls compared`);
+});
+
+test('the day the page gives is the earliest any official price was checked on, and a CNY price never takes the day of the USD check', () => {
+  const kimi = { currency: 'CNY', input: 20, output: 100, vendor: 'Kimi' };
+  const since = (verified, models = {}) => parseOfficial({ updated: '2026-12-30', currency: 'USD', models, catalog_verified: { gpt: { currency: 'USD', input: 2, output: 10 }, ...verified } }).since;
+  assert.equal(since({}), '2026-12-30');
+  assert.equal(since({ kimi: { ...kimi, checked_on: '2026-12-26' } }), '2026-12-26', 'the USD check ran later: the CNY price was not read again');
+  assert.equal(since({ kimi: { ...kimi, checked_on: '2026-12-26' } }, { ds: { input: 1, output: 2, checked_on: '2026-12-25' } }), '2026-12-25');
+  assert.equal(since({ kimi: { ...kimi, checked_on: '2026-12-01', unconfirmed: ['input', 'output'] } }), '2026-12-30', 'not used as official, so not spoken for');
+  assert.equal(since({ kimi }), undefined, 'a price without a day: no day is claimed for all');
+  assert.equal(SHIPPED.since, '2026-12-23');
+  // The tooltip of one model, the same: no day of its own, no day said.
+  const list = parseOfficial({ updated: '2026-12-30', currency: 'USD', catalog_verified: { kimi } });
+  const got = officialFor('kimi', { currency: 'USD', input: 1, output: 5, original: { input: 20 / 6.6, output: 100 / 6.6 } }, list, { rate: 6.6 });
+  assert.deepEqual([got.official, got.checkedOn], [true, undefined]);
 });

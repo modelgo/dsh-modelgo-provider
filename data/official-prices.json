@@ -119,6 +119,7 @@
       "input": 4,
       "output": 18,
       "cache_read": 1,
+      "vendor": "Z.ai",
       "source": "https://docs.bigmodel.cn/cn/guide/start/pricing",
       "checked_on": "2026-12-26"
     },
@@ -127,6 +128,7 @@
       "input": 6,
       "output": 24,
       "cache_read": 1.3,
+      "vendor": "Z.ai",
       "source": "https://docs.bigmodel.cn/cn/guide/start/pricing",
       "checked_on": "2026-12-26"
     },
@@ -135,6 +137,7 @@
       "input": 8,
       "output": 28,
       "cache_read": 2,
+      "vendor": "Z.ai",
       "source": "https://docs.bigmodel.cn/cn/guide/start/pricing",
       "checked_on": "2026-12-26"
     },
@@ -143,6 +146,7 @@
       "input": 8,
       "output": 28,
       "cache_read": 2,
+      "vendor": "Z.ai",
       "source": "https://docs.bigmodel.cn/cn/guide/start/pricing",
       "checked_on": "2026-12-26"
     },
@@ -151,6 +155,7 @@
       "input": 0.8,
       "output": 2.8,
       "cache_read": 0.23,
+      "vendor": "Z.ai",
       "source": "https://docs.bigmodel.cn/cn/guide/start/pricing",
       "checked_on": "2026-12-26"
     },
@@ -159,6 +164,7 @@
       "input": 8,
       "output": 28,
       "cache_read": 2,
+      "vendor": "Z.ai",
       "source": "https://docs.bigmodel.cn/cn/guide/start/pricing",
       "checked_on": "2026-12-26"
     },
@@ -279,6 +285,7 @@
       "input": 6.5,
       "output": 27,
       "cache_read": 1.1,
+      "vendor": "MoonshotAI",
       "source": "https://platform.kimi.com/docs/pricing/chat",
       "checked_on": "2026-12-26"
     },
@@ -287,6 +294,7 @@
       "input": 6.5,
       "output": 27,
       "cache_read": 1.3,
+      "vendor": "MoonshotAI",
       "source": "https://platform.kimi.com/docs/pricing/chat",
       "checked_on": "2026-12-26"
     },
@@ -295,6 +303,7 @@
       "input": 13,
       "output": 54,
       "cache_read": 2.6,
+      "vendor": "MoonshotAI",
       "source": "https://platform.kimi.com/docs/pricing/chat",
       "checked_on": "2026-12-26"
     },
@@ -303,6 +312,7 @@
       "input": 20,
       "output": 100,
       "cache_read": 2,
+      "vendor": "MoonshotAI",
       "source": "https://platform.kimi.com/docs/pricing/chat",
       "checked_on": "2026-12-26"
     },
@@ -311,6 +321,7 @@
       "input": 13,
       "output": 68,
       "cache_read": 1.3,
+      "vendor": "MoonshotAI",
       "source": "https://platform.kimi.com/docs/pricing/chat",
       "checked_on": "2026-12-26"
     },
@@ -319,6 +330,7 @@
       "input": 26,
       "output": 136,
       "cache_read": 1.3,
+      "vendor": "MoonshotAI",
       "source": "https://platform.kimi.com/docs/pricing/chat",
       "checked_on": "2026-12-26"
     },
@@ -327,6 +339,7 @@
       "input": 2.1,
       "output": 8.4,
       "cache_read": 0.42,
+      "vendor": "MiniMax",
       "source": "https://models.dev/api.json",
       "checked_on": "2026-12-26",
       "unconfirmed": [
@@ -340,6 +353,7 @@
       "input": 2.1,
       "output": 8.4,
       "cache_read": 0.42,
+      "vendor": "MiniMax",
       "source": "https://platform.minimax.cn/docs/pricing/overview",
       "checked_on": "2026-12-26"
     },
@@ -348,6 +362,7 @@
       "input": 1,
       "output": 4,
       "cache_read": 0.1,
+      "vendor": "MiniMax",
       "source": "https://platform.minimax.cn/docs/pricing/overview",
       "checked_on": "2026-12-26"
     },
@@ -356,6 +371,7 @@
       "input": 5,
       "output": 20,
       "cache_read": 0.3,
+      "vendor": "MiniMax",
       "source": "https://platform.minimax.cn/docs/pricing/overview",
       "checked_on": "2026-12-26"
     },
@@ -364,6 +380,7 @@
       "input": 0.8,
       "output": 2.7,
       "cache_read": 0.1,
+      "vendor": "Qwen",
       "source": "https://help.aliyun.com/zh/model-studio/model-pricing",
       "checked_on": "2026-12-26",
       "unconfirmed": [
@@ -375,6 +392,7 @@
       "input": 12,
       "output": 36,
       "cache_read": 1.5,
+      "vendor": "Qwen",
       "source": "https://help.aliyun.com/zh/model-studio/model-pricing",
       "checked_on": "2026-12-26",
       "unconfirmed": [
@@ -386,6 +404,7 @@
       "input": 0.4,
       "output": 2.4,
       "cache_read": 0.02,
+      "vendor": "Qwen",
       "source": "https://help.aliyun.com/zh/model-studio/model-pricing",
       "checked_on": "2026-12-26",
       "unconfirmed": [
@@ -397,6 +416,7 @@
       "input": 10,
       "output": 30,
       "cache_read": 0.5,
+      "vendor": "Qwen",
       "source": "https://help.aliyun.com/zh/model-studio/model-pricing",
       "checked_on": "2026-12-26",
       "unconfirmed": [
@@ -408,6 +428,7 @@
       "input": 1.35,
       "output": 8.1,
       "cache_read": 0.27,
+      "vendor": "StepFun",
       "source": "https://platform.stepfun.com/docs/zh/guides/pricing/details",
       "checked_on": "2026-12-26"
     },
@@ -416,6 +437,7 @@
       "input": 7,
       "output": 20,
       "cache_read": 0.7,
+      "vendor": "StepFun",
       "source": "https://platform.stepfun.com/docs/zh/guides/pricing/details",
       "checked_on": "2026-12-26"
     },
@@ -424,6 +446,7 @@
       "input": 7,
       "output": 20,
       "cache_read": 0.7,
+      "vendor": "StepFun",
       "source": "https://platform.stepfun.com/docs/zh/guides/pricing/details",
       "checked_on": "2026-12-26"
     }
