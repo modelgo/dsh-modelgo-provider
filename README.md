@@ -23,7 +23,7 @@
 命令行：
 
 ```sh
-dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.14.0
+dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.14.1
 ```
 
 其他 profile 把 `web` 换成 `tui` 或 `headless`。
