@@ -200,8 +200,7 @@ export function usdOff(rows, file) {
 /**
  * The catalog against the vendors' listings, one row per priced catalog model.
  * status: `cny` (a CNY price kept by hand, and the catalog's list price is that
- * at its own rate), `cny_off` (kept, and it is not), `cny_split` (it is, but the
- * vendor's other prices are not, so none of the vendor's is official), `cny_no_rate`
+ * at its own rate), `cny_off` (kept, and it is not), `cny_no_rate`
  * (the catalog gives no single rate), `cny_unconfirmed` (kept, but its input or output
  * price is not from the vendor, so never official), `match` (some listing equals the catalog list price), `disputed`
  * (one does, but another listing for the same region does not, so which is
@@ -213,13 +212,12 @@ export function usdOff(rows, file) {
  */
 export function compare(items, map, sources, kept = {}) {
   const rows = [];
-  const { rate, split } = ratesOf(items, kept);
+  const { rate } = ratesOf(items, kept);
   const cnyStatus = (cny, entry) => {
     if (!confirmedOf(cny)) return 'cny_unconfirmed';
     if (entry.currency !== 'USD') return 'cny_off';
     if (rate === undefined) return 'cny_no_rate';
-    if (!atRate(cny, entry.list, rate)) return 'cny_off';
-    return split.has(cny.vendor) ? 'cny_split' : 'cny';
+    return atRate(cny, entry.list, rate) ? 'cny' : 'cny_off';
   };
   for (const item of items) {
     const entry = catalogEntry(item);

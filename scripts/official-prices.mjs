@@ -98,7 +98,7 @@ function report(rows, overstatedIds = new Set(), rate = undefined) {
   const by = (s) => rows.filter((r) => r.status === s);
   const lines = [];
   lines.push(`priced text models in the catalog: ${rows.length}`);
-  for (const s of ['cny', 'cny_off', 'cny_split', 'cny_no_rate', 'cny_unconfirmed', 'match', 'disputed', 'mismatch', 'no_source', 'skip', 'unmapped']) lines.push(`  ${s}: ${by(s).length}`);
+  for (const s of ['cny', 'cny_off', 'cny_no_rate', 'cny_unconfirmed', 'match', 'disputed', 'mismatch', 'no_source', 'skip', 'unmapped']) lines.push(`  ${s}: ${by(s).length}`);
   const srcCount = (name) => rows.filter((r) => r.obs.some((o) => o.source === name)).length;
   lines.push(`listings found: models.dev ${srcCount('models.dev')}, litellm ${srcCount('litellm')}`);
   lines.push('', 'catalog list price differs from every vendor listing:');
@@ -175,9 +175,9 @@ function attention({ rows, rates, listings, file }) {
   const act = [];
   if (cny.some((r) => r.status === 'cny_no_rate')) {
     const said = [...rates.given].map(([vendor, rate]) => `${vendor} ${rate.toFixed(3)}`).join(', ');
-    act.push(`no single CNY rate in the catalog (${said || 'no vendor gives one'}; at least two vendors, and more than half, have to agree): no CNY price is shown as the official one`);
+    const unsaid = rates.split.size ? `; no say from ${[...rates.split].join(', ')}, whose own prices give more than one` : '';
+    act.push(`no single CNY rate in the catalog (${said || 'no vendor gives one'}${unsaid}; at least two vendors, and more than half, have to agree): no CNY price is shown as the official one`);
   }
-  for (const vendor of rates.split) act.push(`${vendor}: its struck-out prices give more than one rate, so all of its CNY prices are shown as the list price`);
   for (const r of cny.filter((one) => one.status === 'cny_off')) act.push(`${r.id}: catalog ${fmt(r.list)}${aboutCny(r)} is not the CNY ${fmt(r.cny)} checked on ${r.cny.checked_on ?? 'no date'}: not official until ${r.cny.source ?? "the vendor's page"} is read again and the entry updated`);
   for (const { id, checked, row } of usdOff(rows, file)) act.push(`${id}: catalog ${fmt(row.list)} ${row.currency} is not the ${fmt(checked)} ${checked.currency ?? 'USD'} checked: shown as the list price`);
   const look = listings.off.map(({ id, listing }) => {

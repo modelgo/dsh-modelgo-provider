@@ -23,7 +23,7 @@ const RATES = [6.7, 6.6, 6.5, 6.3];
 /** The models with a price from the vendor itself: all but minimax-m2.7, whose prices are a third party's. */
 const OFFICIAL = CNY.filter(([id]) => id !== 'minimax-m2.7');
 const idsOf = (vendor) => OFFICIAL.filter(([, seen]) => seen.vendor === vendor).map(([id]) => id);
-const without = (vendor) => OFFICIAL.map(([id]) => id).filter((id) => !idsOf(vendor).includes(id));
+const but = (gone) => OFFICIAL.map(([id]) => id).filter((id) => id !== gone).sort();
 /** The CNY prices of these models, times `factor`. */
 const times = (ids, factor) => Object.fromEntries(CNY.filter(([id]) => ids.includes(id)).map(([id, seen]) => [id, [seen.input * factor, seen.output * factor, seen.cacheRead * factor]]));
 const cnyOfficial = (items) => officialIds(tableOf(items)).filter((id) => SHIPPED.verified.get(id).currency === 'CNY').sort();
@@ -109,7 +109,7 @@ test('every part that asks gives the same answer at each rate: the Models page, 
   }
 });
 
-test('a vendor whose own prices no longer agree falls back to the list price; the other vendors stay official', () => {
+test('one model whose price changed is the list price, by itself: its vendor loses its say in the rate, not its other models their official price', () => {
   const cache = 2;
   for (const rate of RATES) {
     for (const [why, to] of [['both', [9, 30, cache]], ['input alone', [8.5, 28, cache]], ['output alone', [8, 29, cache]], ['both by one factor', [8.8, 30.8, cache]], ['one per cent', [8.08, 28.28, cache]]]) {
@@ -118,12 +118,18 @@ test('a vendor whose own prices no longer agree falls back to the list price; th
       assert.equal(got.official, false, `${why} at ${rate}`);
       assert.equal(got.input, Number(four(to[0] / rate)), 'still shown, as the list price');
       assert.deepEqual([...catalogRates(table.prices, SHIPPED).split], ['Z.ai']);
-      assert.deepEqual(cnyOfficial(catalogAt(rate, { 'glm-5.3': to })), without('Z.ai').sort(), `${why}: every other vendor`);
+      assert.deepEqual(cnyOfficial(catalogAt(rate, { 'glm-5.3': to })), but('glm-5.3'), `${why}: every other model`);
     }
   }
+  // Kimi changes a model that is not on the banner: the one that is stays official, and the banner's check passes.
+  const before = catalogAt(6.6);
+  const after = catalogAt(6.6, { 'kimi-k3': [22, 110, 2.2] });
+  assert.ok(!PICKS.includes('kimi-k3'));
+  assert.deepEqual([officialsOf(tableOf(after), SHIPPED)('kimi-k3').official, officialsOf(tableOf(after), SHIPPED)('kimi-k3.1-pro').official], [false, true]);
+  assert.deepEqual(compareRecord(bannerPrices(before, SHIPPED), after, SHIPPED).problems, []);
   // Input and output of one model at two rates: the same.
   const items = catalogAt(6.6).map((one) => (one.model_id === 'kimi-k3' ? item('kimi-k3', [20 / 6.6, 100 / 6.7, 2 / 6.6]) : one));
-  assert.deepEqual(cnyOfficial(items), without('MoonshotAI').sort());
+  assert.deepEqual(cnyOfficial(items), but('kimi-k3'));
 });
 
 test('a vendor that moves all its prices by one factor is not a change of rate', () => {
@@ -184,9 +190,9 @@ test('a catalog that does not tell one rate has none, and no CNY price is offici
   // Models do not count, vendors do: five of Kimi's and GLM's at 6.7 do not outvote three vendors at 6.6.
   const three = ['minimax-m4', 'step-5', 'qwen4-max'];
   assert.deepEqual(officialIds(tableOf([...only(6.7, ['kimi-k3', 'kimi-k2.6', 'glm-5', 'glm-5.1', 'glm-5.4']), ...only(6.6, three)])).sort(), [...three].sort());
-  // A vendor caught halfway itself has no say either way, and none of its prices is official meanwhile.
+  // A vendor caught halfway itself has no say either way; those of its prices that are at the others' rate are official.
   const caught = [...only(6.6, ['glm-5.4', 'step-5', 'kimi-k3']), ...only(6.7, ['kimi-k2.6'])];
-  assert.deepEqual(officialIds(tableOf(caught)).sort(), ['glm-5.4', 'step-5']);
+  assert.deepEqual(officialIds(tableOf(caught)).sort(), ['glm-5.4', 'kimi-k3', 'step-5']);
   // Not the vendor's own price: minimax-m2.7 does not help to set the rate, nor follow it.
   assert.equal(rateOf(only(6.6, ['kimi-k3', 'minimax-m2.7'])), undefined);
   assert.equal(officialsOf(tableOf(only(6.6, [...half, 'minimax-m2.7'])), SHIPPED)('minimax-m2.7').official, false);

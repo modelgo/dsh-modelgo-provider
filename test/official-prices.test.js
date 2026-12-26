@@ -394,12 +394,17 @@ test('what needs a person comes last and sets the exit status; a listing that di
   assert.equal(look.status, 0);
   assert.match(look.stdout, /\nworth a look[^\n]*\n  glm-a: [^\n]*about CNY 8\.4\/29\.4 at the listings' common rate[^\n]*\n  glm-b: [^\n]*\n$/);
   assert.match(run(listed({ up: { catalog: 1.05 } })).stdout, /\nworth a look[^\n]*\n  the catalog converts CNY at 6\.286, models\.dev at about 6\.69[^\n]*\n$/);
-  // One vendor of which one price moved: all of it is the list price, and why is said.
+  // One price of a vendor's moved: that one is named, and the vendor's other one is still official.
   const one = listed();
   one.items[1] = item('glm-b', 'Z.ai', { input_per_1m: '0.1', output_per_1m: '0.2' }, promo('0.7', '3.1'));
   const split = run(one);
   assert.equal(split.status, 3);
-  assert.match(split.stdout, /\nNEEDS ACTION[^\n]*\n  Z\.ai: its struck-out prices give more than one rate[^\n]*\n  glm-b: [^\n]*\n$/);
+  assert.match(split.stdout, /\nNEEDS ACTION[^\n]*\n  glm-b: [^\n]*\n$/);
+  assert.match(split.stdout, /\n  glm-a: [^\n]*is that price\n/);
+  // Too few vendors left to tell the rate: the one without a say is named.
+  const two = listed();
+  two.items = [one.items[0], one.items[1], two.items[2]];
+  assert.match(run(two).stdout, /\n  no single CNY rate in the catalog \(Kimi 6\.600; no say from Z\.ai, whose own prices give more than one; /);
   // A price checked in USD that the catalog moved away from.
   const usd = listed();
   usd.items.push(item('gpt-a', 'OpenAI', { input_per_1m: '1', output_per_1m: '5' }, promo('3', '15')));
