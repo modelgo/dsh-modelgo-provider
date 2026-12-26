@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { CATALOG } from '../scripts/mock-gateway.mjs';
-import { discountFor, loadOfficial, officialAtCall, officialCallCost, officialCost, officialFor, officialOnly, parseOfficial, tierOf } from '../lib/official.js';
+import { discountFor, loadOfficial, officialAtCall, officialCallCost, officialCost, officialFor, officialOnly, officialsOf, parseOfficial, tierOf } from '../lib/official.js';
 import { estimateCall, parseCatalog, parsePrice } from '../lib/pricing.js';
 import { summarize, usageRow } from '../lib/usage.js';
 
@@ -211,21 +211,37 @@ test('the list keeps each confirmed catalog price as checked; an entry without b
 
 test('the shipped list: no model the backend named as mispriced; Qwen compared at its China price like the other Chinese vendors', () => {
   const shipped = loadOfficial(fileURLToPath(new URL('../data/official-prices.json', import.meta.url)));
-  const named = ['gpt-5.6-sol', 'qwen3.6-plus', 'qwen3.6-flash', 'qwen3.7-plus', 'qwen4-max', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-4-neon'];
+  const named = ['gpt-5.6-sol', 'qwen3.6-plus', 'qwen3.6-flash', 'qwen3.7-plus', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-4-neon'];
   for (const id of named) assert.equal(shipped.verified.has(id), false, id);
-  // Checked 2026-12-22: CNY 0.8 / 2.7, 12 / 36 and 0.4 / 2.4, the same as Alibaba Cloud's China list prices; a discount is a ratio, so the currency does not change it.
-  for (const id of ['qwen3.8-flash', 'qwen3.8-max', 'qwen4-35b-a3b']) assert.equal(shipped.verified.has(id), true, id);
+  // Alibaba Cloud's China list prices, read 2026-12-26.
+  const qwen = { 'qwen3.8-flash': [0.8, 2.7], 'qwen3.8-max': [12, 36], 'qwen4-35b-a3b': [0.4, 2.4], 'qwen4-max': [10, 30] };
+  for (const [id, figures] of Object.entries(qwen)) assert.deepEqual([shipped.verified.get(id).input, shipped.verified.get(id).output], figures, id);
   // 2026-12-23: gemini-3.5-flash left out, its two listings disagree on the output price (7.5 against 9).
-  assert.equal(shipped.verified.size, 56);
+  assert.equal(shipped.verified.size, 57);
   assert.equal(shipped.verified.has('gemini-3.5-flash'), false);
-  for (const [id, checked] of shipped.verified) assert.equal(checked.currency, 'USD', id);
+  // Priced in CNY by the vendor, kept in CNY, each with its page and the day it was read; every other one in USD.
+  const file = JSON.parse(readFileSync(new URL('../data/official-prices.json', import.meta.url), 'utf8')).catalog_verified;
+  const map = JSON.parse(readFileSync(new URL('../scripts/official-price-map.json', import.meta.url), 'utf8')).models;
+  for (const [id, checked] of shipped.verified) {
+    const cny = /^(glm|kimi|minimax|qwen|step)/.test(id);
+    assert.equal(checked.currency, cny ? 'CNY' : 'USD', id);
+    if (!cny) continue;
+    assert.match(file[id].source, /^https:\/\//, id);
+    assert.equal(file[id].vendor, map[id].vendor, `${id}: the exchange rate is asked vendor by vendor, by the map's names`);
+    assert.match(checked.checkedOn, /^\d{4}-\d{2}-\d{2}$/, id);
+  }
+  assert.equal([...shipped.verified.values()].filter((checked) => checked.currency === 'CNY').length, 23);
+  // Not on the vendor's own page, and said to be so: all of minimax-m2.7's, and Qwen's cache reads.
+  assert.deepEqual(Object.fromEntries([...shipped.verified].filter(([, checked]) => checked.unconfirmed).map(([id, checked]) => [id, checked.unconfirmed])), {
+    'minimax-m2.7': ['input', 'output', 'cache_read'], ...Object.fromEntries(Object.keys(qwen).map((id) => [id, ['cache_read']])),
+  });
 });
 
 test('the overstated struck-out prices are kept by hand, each with its reason and the day it was checked', () => {
   const shipped = loadOfficial(fileURLToPath(new URL('../data/official-prices.json', import.meta.url)));
   const map = JSON.parse(readFileSync(new URL('../scripts/official-price-map.json', import.meta.url), 'utf8'));
-  // Backend check 2026-12-22: catalog CNY 12 / 36 against Alibaba Cloud's China list price CNY 10 / 30.
-  assert.deepEqual([...shipped.overstated], ['qwen4-max']);
+  // None today: qwen4-max's was corrected in the catalog, from CNY 12 / 36 to the vendor's 10 / 30 (checked 2026-12-26).
+  assert.deepEqual([...shipped.overstated], []);
   const noted = Object.entries(map.models).filter(([, m]) => m.overstated).map(([id]) => id).sort();
   assert.deepEqual(noted, [...shipped.overstated].sort(), 'every entry has a note in the map, and every note an entry');
   for (const id of noted) {
@@ -292,10 +308,12 @@ test('an overstated model: no discount or struck-out price on the page, picture 
   assert.deepEqual([s.vsOfficial.calls, s.vsOfficial.uncounted], [0, 1]);
 });
 
-test('the shipped list names the one model whose struck-out price was checked to be above the vendor\'s', () => {
-  // qwen4-max: the catalog's pre-promotion price is CNY 12 / 36, the vendor's China price 10 / 30.
+test('qwen4-max is compared at 10 / 30; back at the 12 / 36 it was held for, it is the list price again', () => {
   const shipped = loadOfficial(fileURLToPath(new URL('../data/official-prices.json', import.meta.url)));
-  assert.deepEqual([...shipped.overstated], ['qwen4-max']);
+  const at = (input, output) => ({ currency: 'USD', input: 0.8182, output: 2.4545, original: { input, output } });
+  const others = { 'kimi-k3': KIMI, 'glm-5.4': at(1.194, 4.1791) };
+  assert.equal(officialsOf({ prices: { ...others, 'qwen4-max': at(1.4925, 4.4776) } }, shipped)('qwen4-max').official, true);
+  assert.equal(officialsOf({ prices: { ...others, 'qwen4-max': at(1.791, 5.3731) } }, shipped)('qwen4-max').official, false);
 });
 
 // ------------------------------------------- a shipped price file that cannot be read
@@ -469,18 +487,20 @@ const catalogItem = (model_id, [input, output, cacheRead], write, [wasInput, was
   promotion: { original_input_per_1m: wasInput, original_output_per_1m: wasOutput, original_cache_read_per_1m: wasCacheRead },
 }).price;
 const KIMI = catalogItem('kimi-k3', ['1.9104', '9.5522', '0.191'], '1.9104', ['2.9851', '14.9254', '0.2985']);
-const atShipped = (id, price, usage) => officialAtCall(price, officialOnly(officialFor(id, price, SHIPPED)), usage);
+/** As the plugin asks: in a catalog that also has two other CNY prices to tell the rate by (6.7 then). */
+const OTHERS = { 'glm-5.4': { currency: 'USD', original: { input: 1.194, output: 4.1791 } }, 'kimi-k3.1-pro': { currency: 'USD', original: { input: 1.9403, output: 10.1493 } } };
+const atShipped = (id, price, usage) => officialAtCall(price, officialOnly(officialsOf({ prices: { ...OTHERS, [id]: price } }, SHIPPED)(id)), usage);
 
 test('cache writes ModelGo bills at its input price or less are compared at the official input price: ten calls, nine with cache writes, all count', () => {
   const calls = Array.from({ length: 10 }, (_, n) => (n ? { inputTokens: 8000, cacheReadTokens: 50_000, cacheWriteTokens: 2000, outputTokens: 500 } : { inputTokens: 10_000, cacheReadTokens: 50_000, outputTokens: 500 }));
   const rows = calls.map((usage) => usageRow({ time: CALM, model: 'kimi-k3', usage, estimate: estimateCall(KIMI, usage, CALM), official: atShipped('kimi-k3', KIMI, usage) }));
-  // By hand, per call and per million: official 10,000 × 2.9879 + 50,000 × 0.2988 + 500 × 14.9395 = 52,288.75;
-  // ModelGo 10,000 × 1.9104 + 50,000 × 0.191 + 500 × 9.5522 = 33,430.1. Ten calls save $0.1885865.
+  // By hand, per call and per million: official 10,000 × 2.9851 + 50,000 × 0.298507 (CNY 2 at 6.7) + 500 × 14.9254 = 52,239.05;
+  // ModelGo 10,000 × 1.9104 + 50,000 × 0.191 + 500 × 9.5522 = 33,430.1. Ten calls save $0.1880895.
   const { vsOfficial } = summarize(rows, { now: CALM + 1000, range: 'today' });
   assert.deepEqual([vsOfficial.calls, vsOfficial.uncounted], [10, 0]);
-  assert.ok(Math.abs(vsOfficial.official - 0.5228875) < 1e-7, vsOfficial.official);
+  assert.ok(Math.abs(vsOfficial.official - 0.5223905) < 1e-7, vsOfficial.official);
   assert.ok(Math.abs(vsOfficial.cost - 0.334301) < 1e-7, vsOfficial.cost);
-  assert.ok(Math.abs(vsOfficial.saved - 0.1885865) < 1e-7, vsOfficial.saved);
+  assert.ok(Math.abs(vsOfficial.saved - 0.1880895) < 1e-7, vsOfficial.saved);
 });
 
 test('a cache-write price the catalog does not give counts as the input price; one above it keeps the call out', () => {
@@ -490,7 +510,7 @@ test('a cache-write price the catalog does not give counts as the input price; o
   assert.equal(none.cacheWriteAssumed, true);
   assert.ok(Math.abs(atShipped('gpt-5.5', none, usage) - 0.053) < 1e-12);
   // qwen3.8-max: 1.0522 against 0.8418 for input. Without cache writes it is compared as before.
-  const dear = catalogItem('qwen3.8-max', ['0.8418', '2.5254', '0.1052'], '1.0522', ['1.77744', '5.33231', '0.22218']);
+  const dear = catalogItem('qwen3.8-max', ['0.8418', '2.5254', '0.1052'], '1.0522', ['1.791', '5.3731', '0.2239']);
   assert.equal(atShipped('qwen3.8-max', dear, usage), undefined);
   assert.ok(atShipped('qwen3.8-max', dear, { ...usage, cacheWriteTokens: 0 }) > 0);
   // A checked official cache-write price is used as it is, whichever side is dearer.
@@ -510,7 +530,10 @@ test('the band from zero decides, and a price scaled with it is not taken for a 
 
 test('the rule never adds to what was saved: the official side is the checked input price for every token written, no other figure', () => {
   let compared = 0;
-  for (const [id, seen] of SHIPPED.verified) {
+  for (const [id, checked] of SHIPPED.verified) {
+    // As the catalog lists it: a CNY price converted, at 6.7.
+    if (checked.unconfirmed?.includes('input')) continue; // not the vendor's own price: never official
+    const seen = checked.currency === 'CNY' ? { currency: 'USD', input: checked.input / 6.7, output: checked.output / 6.7, cacheRead: checked.cacheRead / 6.7 } : checked;
     for (const part of [0, 0.5, 1, 1.25]) {
       const price = { currency: seen.currency, input: seen.input * 0.6, output: seen.output * 0.6, cacheRead: 0.01, cacheWrite: seen.input * 0.6 * part, original: { ...seen } };
       const usages = [{ inputTokens: 700, cacheWriteTokens: 5000, outputTokens: 300 }, { inputTokens: 0, cacheWriteTokens: 1, outputTokens: 0 }];
@@ -530,4 +553,19 @@ test('the rule never adds to what was saved: the official side is the checked in
     }
   }
   assert.ok(compared > 100, `${compared} calls compared`);
+});
+
+test('the day the page gives is the earliest any official price was checked on, and a CNY price never takes the day of the USD check', () => {
+  const kimi = { currency: 'CNY', input: 20, output: 100, vendor: 'Kimi' };
+  const since = (verified, models = {}) => parseOfficial({ updated: '2026-12-30', currency: 'USD', models, catalog_verified: { gpt: { currency: 'USD', input: 2, output: 10 }, ...verified } }).since;
+  assert.equal(since({}), '2026-12-30');
+  assert.equal(since({ kimi: { ...kimi, checked_on: '2026-12-26' } }), '2026-12-26', 'the USD check ran later: the CNY price was not read again');
+  assert.equal(since({ kimi: { ...kimi, checked_on: '2026-12-26' } }, { ds: { input: 1, output: 2, checked_on: '2026-12-25' } }), '2026-12-25');
+  assert.equal(since({ kimi: { ...kimi, checked_on: '2026-12-01', unconfirmed: ['input', 'output'] } }), '2026-12-30', 'not used as official, so not spoken for');
+  assert.equal(since({ kimi }), undefined, 'a price without a day: no day is claimed for all');
+  assert.equal(SHIPPED.since, '2026-12-23');
+  // The tooltip of one model, the same: no day of its own, no day said.
+  const list = parseOfficial({ updated: '2026-12-30', currency: 'USD', catalog_verified: { kimi } });
+  const got = officialFor('kimi', { currency: 'USD', input: 1, output: 5, original: { input: 20 / 6.6, output: 100 / 6.6 } }, list, { rate: 6.6 });
+  assert.deepEqual([got.official, got.checkedOn], [true, undefined]);
 });

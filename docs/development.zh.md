@@ -11,9 +11,9 @@ node scripts/mock-gateway.mjs   # 单独启动模拟网关，手动试密钥输�
 node scripts/official-prices.mjs   # 手动核对价格目录的折前价和厂商公开价，只读不写
 ```
 
-`scripts/official-prices.mjs` 是发版前手动跑的核对工具，不在 CI 里，也没有定时任务。它从 models.dev 和 LiteLLM 读厂商公开价，和 ModelGo 价格目录对比后打印结果；加 `--write` 会更新 `data/official-prices.json`：`catalog_verified` 是核对一致、页面叫“官方价”的模型，`catalog_overstated` 是折前价高于所有厂商公开价、页面不显示折扣的模型。比目录高的补充价还没有逐个和厂商官网核实，`--write` 只把它们写进 `scripts/official-prices-pending.json`（插件不读、不进安装包），核实后再用 `--with-supplements` 写进发布的清单。连不上 IPv6 时先设 `NODE_OPTIONS=--network-family-autoselection-attempt-timeout=500`。
+`scripts/official-prices.mjs` 是发版前手动跑的核对工具，不在 CI 里，也没有定时任务。它从 models.dev 和 LiteLLM 读厂商的美元公开价，和 ModelGo 价格目录对比后打印结果；加 `--write` 会更新 `data/official-prices.json`：`catalog_verified` 是核对一致、页面叫“官方价”的模型，`catalog_overstated` 是人工确认折前价高于厂商官方价、页面不显示折扣的模型（目前没有）。比目录高的补充价还没有逐个和厂商官网核实，`--write` 只把它们写进 `scripts/official-prices-pending.json`（插件不读、不进安装包），核实后再用 `--with-supplements` 写进发布的清单。连不上 IPv6 时先设 `NODE_OPTIONS=--network-family-autoselection-attempt-timeout=500`。
 
-每次运行都会在最后列出“需人工核对”的项目：`models` 里手填的官方价（目前是 DeepSeek 的两个模型）要对着厂商页面看价格和高峰时段，核对后改 `checked_on`；节假日表 `CN_HOLIDAYS`（`lib/official.js`）**每年都要维护**：国务院公布下一年放假安排后（一般在年底前）加上那一年，没加的年份，DeepSeek 高峰时段的调用不和官方价对照。
+每次运行都会在最后列出“需人工核对”的项目：`models` 里手填的官方价（目前是 DeepSeek 的两个模型）要对着厂商页面看价格和高峰时段，核对后改 `checked_on`；`catalog_verified` 里 `currency` 为 `CNY` 的人民币价（GLM、Kimi、MiniMax、阶跃星辰、通义千问），要对着 `source` 指向的厂商中国区价格页逐个复核，改价格和 `checked_on`，`--write` 不会改它们，也不会把它们算成当天核对；官网查不到的单价写进 `unconfirmed`，插件不把它当官方价。每条人民币价都要写 `vendor`，汇率按厂商反推。脚本会写明目录今天的汇率。目录和核对价对不上、或反推不出汇率时，单独列在输出最后（NEEDS ACTION），退出码为 3。models.dev 的中国区价格先求共同汇率再逐个比，差 1.5% 以上的，以及目录汇率和它相差 3% 以上的（整个目录按同一比例写错时只能靠这一条或厂商页面发现），列在“建议复核”里，不影响退出码。`--out` 指向新文件时，人工维护的内容从 `data/official-prices.json` 读。节假日表 `CN_HOLIDAYS`（`lib/official.js`）**每年都要维护**：国务院公布下一年放假安排后（一般在年底前）加上那一年，没加的年份，DeepSeek 高峰时段的调用不和官方价对照。
 
 `smoke:e2e` 需要 `PATH` 里有 `dsh`（或设置 `DSH_BIN`）。它把打包产物装进隔离的 `DSH_HOME`，不使用真实密钥。
 

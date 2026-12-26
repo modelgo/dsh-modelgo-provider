@@ -148,3 +148,14 @@ test('peak hours in a year whose holidays are not known are said to be that; wha
   assert.ok(compare(row('deepseek-flash', wednesday + 8 * HOUR)).oc > 0, 'off-peak hours need no calendar');
   assert.deepEqual(compare(row('deepseek-flash', wednesday, { i: 6e6 })), { why: 'rule' }, 'a higher context band is not compared in any year');
 });
+
+test('a call that read the cache of a model whose official cache-read price is not checked says so, and only that', () => {
+  const qwen = parseOfficial({ updated: '2026-12-20', currency: 'USD', catalog_verified: { 'qwen4-max': { currency: 'USD', input: 2, output: 10, cache_read: 0.2, unconfirmed: ['cache_read'] } } });
+  const compareAt = (own) => { const h = history(); h.note(table(T, { 'qwen4-max': own }), qwen); return comparer(h.load()); };
+  const compare = compareAt(price([1, 5], [2, 10]));
+  assert.deepEqual(compare(row('qwen4-max', T, { cr: 1 })), { why: 'cache' });
+  assert.equal(compare(row('qwen4-max')).oc, 12e8, 'without a cache read it is compared');
+  // Something else is in the way as well: the general reason.
+  const banded = compareAt(price([1, 5], [2, 10], { tiers: [{ min: 0, max: 200_000, ...rates(1, 5) }, { min: 200_001, ...rates(2, 10) }] }));
+  assert.deepEqual(banded(row('qwen4-max', T, { cr: 1 })), { why: 'rule' });
+});

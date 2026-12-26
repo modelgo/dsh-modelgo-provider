@@ -3,10 +3,11 @@
   "basis": "output",
   "per": 1000000,
   "currency": "USD",
+  "rate": 6.6,
   "rows": [
     {
       "id": "kimi-k3.1-pro",
-      "official": 10.17,
+      "official": 10.3,
       "modelgo": 3.92,
       "off": 61
     },
@@ -24,9 +25,9 @@
     }
   ],
   "images": {
-    "modelgo-zh.webp": "c63a445b8f256cb5f34783748026320b4ee45886d13b18b3566fa800f800ea74",
-    "modelgo-zh-motion.webp": "342d82ee6b386e8d1c6c68d2b3a2a69e93fc89da4f12179d8f34ac65fb582b18",
-    "modelgo-en.webp": "0636b3d5424efab63c4447827b3293de35246a939638f586912a85de10a0c0f0",
-    "modelgo-en-motion.webp": "c12d21e9afc4d3cec5be4b8e21b20d7bd78d07bbec614dd60cfaf228fb6ffc9d"
+    "modelgo-zh.webp": "a53d7914c4314868ed6392b4974e1b373ec050851a41ea9f7b69fd3663cdc624",
+    "modelgo-zh-motion.webp": "1fe82009bfbb061c521dcc845955c5db0e5432bcc2d98e01bf3a7e110a8364e3",
+    "modelgo-en.webp": "269e5edee56054b86a42253b411a0f679b86ee420446e1af003c6940fe3f51e0",
+    "modelgo-en-motion.webp": "f7b68767562a85f2deea52315505b467ca25ba4f74eee4db18f3a3cc592545df"
   }
 }

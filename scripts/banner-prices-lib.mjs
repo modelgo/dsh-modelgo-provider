@@ -5,7 +5,8 @@
  *
  * A figure is only used when the plugin itself would call the vendor's price
  * "official": the model is in `catalog_verified` of data/official-prices.json and
- * the catalog still agrees with it (lib/official.js officialFor). Prices are the
+ * the catalog still agrees with it (lib/official.js officialsOf); a price checked in
+ * CNY is shown in USD at the catalog's own exchange rate, recorded as `rate`. Prices are the
  * catalog's base output prices per million tokens: a model priced by context
  * length is shown at its base band. Peak-hour rules are left out, and so is any model with peak hours or more than one service tier, whose price
  * is not one figure.
@@ -13,7 +14,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { loadOfficial, officialFor } from '../lib/official.js';
+import { catalogRate, loadOfficial, officialsOf } from '../lib/official.js';
 import { parseCatalog } from '../lib/pricing.js';
 
 export const CATALOG = 'https://modelgo-web-api.modelgo.ai/api/v1/catalog/models';
@@ -69,7 +70,7 @@ export function exampleOf(id, prices, list) {
   if (price.currency !== 'USD') return { id, why: `priced in ${price.currency}, not USD` };
   if (price.peaks) return { id, why: 'has peak hours' };
   if (price.serviceTiers || price.lowestTier) return { id, why: 'has several service tiers' };
-  const official = officialFor(id, price, list);
+  const official = officialsOf({ prices }, list)(id);
   if (!official?.official) return { id, why: 'no checked official price that the catalog still agrees with' };
   // Rounded down, never up: 62.07 is 62 and 62.9 is 62. The epsilon is for 1 - 0.79 = 0.20999….
   // Never above what the two prices as shown, rounded to cents, work out to either.
@@ -91,7 +92,8 @@ export function bannerPrices(items, list, now = new Date()) {
   const rows = PICKS.map((id) => exampleOf(id, prices, list));
   const bad = rows.filter((row) => row.why);
   if (bad.length) throw new Error(`cannot be shown on the banner: ${bad.map((row) => `${row.id} (${row.why})`).join(', ')}`);
-  return { checked: now.toISOString().slice(0, 10), basis: 'output', per: 1_000_000, currency: 'USD', rows };
+  const rate = PICKS.some((id) => list.verified.get(id)?.currency === 'CNY') ? { rate: catalogRate(prices, list) } : {};
+  return { checked: now.toISOString().slice(0, 10), basis: 'output', per: 1_000_000, currency: 'USD', ...rate, rows };
 }
 
 /** What the images say that the catalog no longer does (`problems`), and what is worth knowing (`notices`). */

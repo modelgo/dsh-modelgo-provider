@@ -176,7 +176,7 @@ test('the inline code on a line is the same in every language', () => {
   // The only lines where the Chinese one is meant to differ from the other three. `rest`: what those have in its place.
   const exceptions = [
     { line: '其他 profile 把', why: 'Chinese says which word of the command to replace, the others give the flag', zh: ['headless', 'tui', 'web'], rest: ['--profile headless', '--profile tui'] },
-    { line: '`catalog_overstated`，目前只有', why: 'the wording of the interface, quoted as text in Chinese and as code in the others', zh: [], rest: ['Peak hours weekdays 09:00–12:00, 14:00–18:00: ×2'] },
+    { line: '`catalog_overstated`，目前没有', why: 'the wording of the interface, quoted as text in Chinese and as code in the others', zh: [], rest: ['Peak hours weekdays 09:00–12:00, 14:00–18:00: ×2'] },
     { line: '记录只保存在本机的', why: 'the placeholders in the archive name are translated in Chinese', zh: ['usage-modelgo.<时间>-<进程>-<随机>.jsonl'], rest: ['usage-modelgo.<time>-<process>-<random>.jsonl'] },
     { line: '**会打开哪些链接。**', why: 'the Chinese interface opens the Chinese rankings; the others add where zh/ goes', zh: ['https://modelgo.ai/zh/models/rankings/text/chat', 'https://modelgo.ai/zh/models/rankings/text/code-generation'], rest: ['https://modelgo.ai/models/rankings/text/chat', 'https://modelgo.ai/models/rankings/text/code-generation', 'models/'] },
   ];
@@ -205,7 +205,7 @@ test('the numbers on a line are the same in every language', () => {
   // The rest: written differently on purpose. `values` are the ones not every language has.
   const exceptions = [
     { line: '- **折扣**：', why: 'the badge reads 2.7 折 in Chinese, 73% off (27% of the price) elsewhere', values: ['2.7', '27', '73'] },
-    { line: '`catalog_overstated`，目前只有', why: 'the peak hours are quoted as text in Chinese and as code, not read here, in the others', values: ['09', '12', '14', '18', '00', '2'] },
+    { line: '`catalog_overstated`，目前没有', why: 'the peak hours are quoted as text in Chinese and as code, not read here, in the others', values: ['09', '12', '14', '18', '00', '2'] },
     { line: '<img alt="会话顶部「对话」', why: 'only the Chinese description leaves out that the session has two turns', values: ['2'] },
   ];
   const numbers = (line) => {

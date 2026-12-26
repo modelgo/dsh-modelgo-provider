@@ -77,15 +77,16 @@ test('a vendor\'s own USD price confirms the struck-out price only to the catalo
   assert.deepEqual(buildFile(same, { date: 'x' }).catalog_verified, { [ID]: { currency: 'USD', input: 5, output: 30 } }, 'a cache read of 0.509 against 0.5 is not the same USD price');
 });
 
-test('a converted price confirms the struck-out price only at one rate for every figure, and the file keeps the vendor\'s figures', () => {
-  const glm = (cache) => ({ model_id: 'glm', vendor: 'Z.ai', output_modalities: ['text'], pricing: { mode: 'token', currency: 'USD', input_per_1m: '0.4776', output_per_1m: '1.6716' }, promotion: { original_input_per_1m: '1.194', original_output_per_1m: '4.1791', original_cache_read_per_1m: cache } });
+test('a China listing converted by models.dev confirms nothing, however near its figures are', () => {
+  const glm = { model_id: 'glm', vendor: 'Z.ai', output_modalities: ['text'], pricing: { mode: 'token', currency: 'USD', input_per_1m: '0.4776', output_per_1m: '1.6716' }, promotion: { original_input_per_1m: '1.19516', original_output_per_1m: '4.18306' } };
   const cn = { modelsDev: { zhipuai: { models: { glm: { cost: { input: 1.19516, output: 4.18306, cache_read: 0.29879 } } } } } };
-  const rows = compare([glm('0.2985')], MAP, cn);
-  assert.equal(rows[0].status, 'match', 'every figure about 0.1% under: one rate');
-  assert.deepEqual(buildFile(rows, { date: 'x' }).catalog_verified, { glm: { currency: 'USD', input: 1.19516, output: 4.18306, cache_read: 0.29879 } });
-  const odd = compare([glm('0.3045')], MAP, cn);
-  assert.equal(odd[0].status, 'match', 'input and output still at one rate');
-  assert.equal(buildFile(odd, { date: 'x' }).catalog_verified.glm.cache_read, undefined, 'a cache read 2% off that rate is not');
-  const skew = compare([{ ...glm(), promotion: { original_input_per_1m: '1.194', original_output_per_1m: '4.26' } }], MAP, cn);
-  assert.notEqual(skew[0].status, 'match', 'input at one rate, output at another: not the same price');
+  const rows = compare([glm], MAP, cn);
+  assert.equal(rows[0].status, 'mismatch');
+  assert.deepEqual(buildFile(rows, { date: 'x' }).catalog_verified, {});
+});
+
+test('a CNY entry with a source, a date or an unconfirmed price that is not one makes the file broken', () => {
+  const cny = (more) => file({ currency: 'USD', catalog_verified: { glm: { currency: 'CNY', input: 8, output: 28, cache_read: 2, source: 'https://example.invalid', checked_on: '2026-12-26', ...more } } });
+  assert.equal(loadOfficial(cny({ unconfirmed: ['cache_read'] })).broken, undefined);
+  for (const bad of [{ source: 7 }, { checked_on: 20261226 }, { unconfirmed: 'cache_read' }, { unconfirmed: ['cache'] }]) assert.equal(loadOfficial(cny(bad)).broken, true, JSON.stringify(bad));
 });

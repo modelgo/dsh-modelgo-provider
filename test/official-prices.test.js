@@ -6,8 +6,9 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
-  aboveListings, band, buildFile, catalogEntry, compare, corroborated, discount, guard, officialFor, readLitellm, readModelsDev,
+  aboveListings, band, buildFile, catalogEntry, compare, corroborated, discount, guard, listingCheck, officialFor, readLitellm, readModelsDev,
 } from '../scripts/official-prices-lib.mjs';
+import { parseOfficial } from '../lib/official.js';
 
 const script = fileURLToPath(new URL('../scripts/official-prices.mjs', import.meta.url));
 
@@ -64,7 +65,16 @@ const MAP = {
   },
 };
 const SRC = { modelsDev: MODELS_DEV, litellm: LITELLM };
-const rows = compare(CATALOG, MAP, SRC);
+// The CNY prices a person read on the vendors' pages: glm-cn's is the catalog's at 6.7; the other two are there to tell the rate.
+const cny = (input, output, more = {}) => ({ currency: 'CNY', input, output, source: 'https://example.invalid/pricing', checked_on: '2026-12-26', ...more });
+const KEPT = { 'glm-cn': cny(8, 28, { cache_read: 2, vendor: 'Z.ai' }) };
+const RATE = [
+  item('cn-1', 'Kimi', { input_per_1m: '1', output_per_1m: '5' }, promo('1.9403', '10.1493')),
+  item('cn-2', 'StepFun', { input_per_1m: '1', output_per_1m: '5' }, promo('2.9851', '14.9254')),
+];
+const KEPT_RATE = { ...KEPT, 'cn-1': cny(13, 68, { vendor: 'Kimi' }), 'cn-2': cny(20, 100, { vendor: 'StepFun' }) };
+const all = compare([...CATALOG, ...RATE], MAP, SRC, KEPT_RATE);
+const rows = all.filter((r) => !r.id.startsWith('cn-'));
 const row = (id) => rows.find((r) => r.id === id);
 
 test('the catalog list price is the promotion original when there is one, else the price itself', () => {
@@ -91,7 +101,7 @@ test('listings are read in USD per million tokens, with their region', () => {
 test('each catalog model gets one status', () => {
   assert.deepEqual(Object.fromEntries(rows.map((r) => [r.id, r.status])), {
     'gem-half': 'mismatch', // both sources say twice the catalog list price
-    'glm-cn': 'match', // the China listing confirms it; the global ones differ, which is expected
+    'glm-cn': 'cny', // the CNY price kept by hand, at the catalog's rate; no listing is asked
     'gpt-a': 'match',
     ds: 'mismatch', // the catalog's 0.1493 / 0.597 (a CNY price converted) is not DeepSeek's own USD 0.15 / 0.6
     jev: 'skip',
@@ -106,7 +116,7 @@ test('each catalog model gets one status', () => {
 
 test('the vendor price: confirmed catalog figure, else a corroborated higher listing, else nothing', () => {
   assert.deepEqual([officialFor(row('gpt-a')).from, officialFor(row('gpt-a')).input], ['catalog', 2]);
-  assert.equal(officialFor(row('glm-cn')).input, 1.19516); // the listing's figure: the catalog's only confirms it is that price
+  assert.deepEqual([officialFor(row('glm-cn')).input, row('glm-cn').rate], [1.194, 6.7]); // a CNY price at the catalog's rate: the catalog's own USD figure
   const g = officialFor(row('gem-half'));
   assert.deepEqual([g.from, g.input, g.output], ['supplement', 4, 20]);
   // Corroborated, but below the catalog list price: a cheaper region's price, not used.
@@ -131,7 +141,7 @@ test('a regenerated file keeps the models named as overstated', () => {
 });
 
 test('the file holds only supplements, and names the confirmed catalog prices', () => {
-  const file = buildFile(rows, { date: '2026-12-21' });
+  const file = buildFile(rows, { date: '2026-12-21', kept: KEPT });
   assert.deepEqual(file, {
     updated: '2026-12-21',
     currency: 'USD',
@@ -142,9 +152,9 @@ test('the file holds only supplements, and names the confirmed catalog prices', 
         catalog_list: { input: 2, output: 10 },
       },
     },
-    // The vendor's price as checked, each dimension apart: gpt-a's cache read agreed with the vendor's, glm-cn's vendor lists none.
+    // The vendor's price as checked, each dimension apart: gpt-a's cache read agreed with the vendor's. The CNY prices are written back as they are.
     catalog_verified: {
-      'glm-cn': { currency: 'USD', input: 1.19516, output: 4.18306 },
+      'glm-cn': KEPT['glm-cn'],
       'gpt-a': { currency: 'USD', input: 2, output: 10, cache_read: 0.2 },
     },
   });
@@ -172,8 +182,8 @@ test('a struck-out price above every vendor listing by more than 2% is a candida
 });
 
 test('the guard holds a price move over 20%, a model gone, and a listing not fetched', () => {
-  const prev = buildFile(rows, { date: '2026-12-20' });
-  const same = buildFile(rows, { date: '2026-12-21' });
+  const prev = buildFile(rows, { date: '2026-12-20', kept: KEPT });
+  const same = buildFile(rows, { date: '2026-12-21', kept: KEPT });
   assert.deepEqual(guard(prev, same), []);
   assert.deepEqual(guard(undefined, same), []);
 
@@ -215,13 +225,17 @@ test('the script checks offline, writes, and keeps the old file when the guard o
     '--map', put('map.json', map), '--out', path.join(dir, 'out.json'), '--pending', path.join(dir, 'pending.json'), '--date', '2026-12-21', ...extra,
   ], { encoding: 'utf8' });
 
+  // What is kept by hand comes from the last file; here there is nothing of the kind.
+  const empty = { updated: '2026-12-01', currency: 'USD', models: {}, catalog_verified: {}, catalog_overstated: [] };
+  put('out.json', empty);
   const check = run([]);
   assert.equal(check.status, 0, check.stderr);
-  assert.match(check.stdout, /match: 2/);
+  assert.match(check.stdout, /match: 1/);
+  assert.match(check.stdout, /not checked by hand[^\n]*\n  glm-cn: catalog 1\.194\/4\.1791/, 'a China listing confirms nothing: a person has to read the page');
   assert.doesNotMatch(check.stdout, /needs checking by hand/, 'no peak-schedule price: nothing to say');
   assert.match(check.stdout, /gem-half: catalog 2\/10 \(pricing\).*→ supplement/);
   assert.match(check.stdout, /to check by hand[^\n]*\n  qwen-x: catalog 1\.791\/5\.3731/);
-  assert.equal(fs.existsSync(path.join(dir, 'out.json')), false);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'out.json'), 'utf8')), empty);
 
   const first = run(['--write']);
   assert.equal(first.status, 0, first.stderr);
@@ -296,5 +310,129 @@ test('only what was checked is written: a cache read the vendor prices different
   assert.deepEqual(buildFile(cny, { date: 'x' }).catalog_verified, {});
   // The guard reads a file from before 0.10, whose catalog_verified was a list of names.
   const now = buildFile(rows, { date: 'x' });
-  assert.deepEqual(guard({ models: {}, catalog_verified: ['glm-cn', 'gpt-a'] }, now), []);
+  assert.deepEqual(guard({ models: {}, catalog_verified: ['gpt-a'] }, now), []);
+});
+
+test('CNY prices are kept by hand: every run lists each with its page and date, says when the catalog no longer agrees, and never rewrites them', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'official-cny-'));
+  const put = (name, value) => { const f = path.join(dir, name); fs.writeFileSync(f, JSON.stringify(value)); return f; };
+  const out = path.join(dir, 'out.json');
+  const map = structuredClone(MAP);
+  delete map.models.lost;
+  const catalog_verified = { ...KEPT_RATE, 'glm-cn': { ...KEPT['glm-cn'], unconfirmed: ['cache_read'] }, 'cn-gone': cny(1, 2) };
+  const run = (items, extra = []) => {
+    fs.writeFileSync(out, JSON.stringify({ updated: '2026-12-01', currency: 'USD', models: {}, catalog_verified, catalog_overstated: [] }));
+    return spawnSync(process.execPath, [script, '--catalog', put('catalog.json', items), '--models-dev', put('md.json', MODELS_DEV), '--litellm', put('ll.json', LITELLM),
+      '--map', put('map.json', map), '--out', out, '--pending', path.join(dir, 'pending.json'), '--date', '2026-12-27', ...extra], { encoding: 'utf8' });
+  };
+  // At 6.5 the catalog's figures are 3% from models.dev's: the CNY prices are still those.
+  const at = (rate, [i, o]) => promo(String(Number((i / rate).toFixed(4))), String(Number((o / rate).toFixed(4))));
+  const moved = (rate, glm = [8, 28]) => [
+    item('glm-cn', 'Z.ai', { input_per_1m: '0.4', output_per_1m: '1.6' }, at(rate, glm)),
+    item('cn-1', 'Kimi', { input_per_1m: '1', output_per_1m: '5' }, at(rate, [13, 68])),
+    item('cn-2', 'StepFun', { input_per_1m: '1', output_per_1m: '5' }, at(rate, [20, 100])),
+  ];
+  const fine = run(moved(6.5), ['--write']);
+  assert.equal(fine.status, 0, fine.stderr);
+  assert.match(fine.stdout, /needs checking by hand \(需人工核对\): CNY prices[^\n]*\n  the catalog converts CNY at 6\.5 per USD today/);
+  assert.match(fine.stdout, /\n  glm-cn: CNY 8\/28, cache read 2, checked on 2026-12-26, https:\/\/example\.invalid\/pricing; not on the vendor's page: cache_read; catalog 1\.2308\/4\.3077 is that price\n/);
+  assert.match(fine.stdout, /\n  cn-gone: CNY 1\/2[^\n]*not in the catalog/);
+  assert.doesNotMatch(fine.stdout, /NEEDS ACTION|is another price/);
+  assert.deepEqual(JSON.parse(fs.readFileSync(out, 'utf8')).catalog_verified, catalog_verified);
+  // The vendor, and the catalog with it, now asks CNY 9 / 30: named, and left for a person.
+  const off = run(moved(6.5, [9, 30]), ['--write']);
+  assert.equal(off.status, 3, 'done, but not in silence');
+  assert.match(off.stdout, /glm-cn: [^\n]*is NOT that price \(about CNY 9\/30\)/);
+  const last = off.stdout.trimEnd().split('\n\n').at(-1);
+  assert.match(last, /^(NEEDS ACTION|worth a look)/, 'after everything else, the file written included');
+  assert.match(off.stdout, /\nNEEDS ACTION[^\n]*\n[^]*  glm-cn: catalog 1\.3846\/4\.6154 \(about CNY 9\/30\) is not the CNY 8\/28 checked on 2026-12-26/);
+  assert.deepEqual(JSON.parse(fs.readFileSync(out, 'utf8')).catalog_verified['glm-cn'].input, 8);
+  const none = run(moved(6.5).slice(0, 1));
+  assert.match(none.stdout, /gives no single CNY rate today/);
+  assert.equal(none.status, 3);
+  assert.match(none.stdout, /\nNEEDS ACTION[^\n]*\n  no single CNY rate in the catalog \(Z\.ai 6\.500; /);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+/** The catalog's and models.dev's figures of three vendors' CNY prices, each at a rate and a factor of its own. */
+const listed = ({ catalog = 6.6, listing = 6.69, up = {} } = {}) => {
+  const kept = { 'glm-a': cny(8, 28, { vendor: 'Z.ai' }), 'glm-b': cny(4, 18, { vendor: 'Z.ai' }), 'kimi-a': cny(20, 100, { vendor: 'Kimi' }), 'step-a': cny(7, 20, { vendor: 'StepFun' }) };
+  const at = (value, rate, factor = 1) => Number((value * factor / rate).toFixed(4));
+  const items = Object.entries(kept).map(([id, p]) => item(id, p.vendor, { input_per_1m: '0.1', output_per_1m: '0.2' }, promo(String(at(p.input, catalog, up.catalog)), String(at(p.output, catalog, up.catalog)))));
+  const models = Object.fromEntries(Object.entries(kept).map(([id, p]) => [id, { cost: { input: at(p.input, listing, up[p.vendor] ?? up[id]), output: at(p.output, listing, up[p.vendor] ?? up[id]) } }]));
+  const map = { models: Object.fromEntries(Object.entries(kept).map(([id, p]) => [id, { vendor: p.vendor, models_dev: [`stepfun/${id}`], litellm: [] }])) };
+  return { kept, items, map, sources: { modelsDev: { stepfun: { models } }, litellm: {} } };
+};
+const listingOf = (options) => { const { kept, items, map, sources } = listed(options); return listingCheck(compare(items, map, sources, kept)); };
+
+test('models.dev\'s China listings are compared at their common rate: a vendor that moved all its prices by one factor shows', () => {
+  assert.deepEqual(listingOf(), { rate: 6.69, off: [] });
+  for (const factor of [1.05, 0.93, 1.2]) {
+    assert.deepEqual(listingOf({ up: { 'Z.ai': factor } }).off.map(({ id }) => id), ['glm-a', 'glm-b'], `the vendor, ×${factor}`);
+    assert.deepEqual(listingOf({ up: { 'glm-a': factor } }).off.map(({ id }) => id), ['glm-a'], `one model, ×${factor}`);
+  }
+  // models.dev converts at the rate of the day each was entered: 1% is that, not a price.
+  assert.deepEqual(listingOf({ up: { 'Z.ai': 1.01 } }).off, []);
+  // Two vendors, one of them moved: which one cannot be told.
+  const { kept, items, map, sources } = listed({ up: { 'Z.ai': 1.05 } });
+  assert.deepEqual(listingCheck(compare(items, map, sources, kept).filter(({ id }) => id !== 'step-a')), { off: [] });
+});
+
+test('a whole catalog 5% too high, which it cannot tell from another rate, shows against models.dev\'s rate', () => {
+  assert.equal(listingOf({ up: { catalog: 1.05 } }).gap.toFixed(3), '-0.060');
+  assert.equal(listingOf({ catalog: 6.5 }).gap, undefined, 'the usual distance between the two');
+});
+
+test('what needs a person comes last and sets the exit status; a listing that differs is named and does not', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'official-act-'));
+  const put = (name, value) => { const f = path.join(dir, name); fs.writeFileSync(f, JSON.stringify(value)); return f; };
+  const run = ({ kept, items, map, sources }, checked = {}) => spawnSync(process.execPath, [script, '--catalog', put('catalog.json', items), '--models-dev', put('md.json', sources.modelsDev), '--litellm', put('ll.json', {}),
+    '--map', put('map.json', map), '--out', put('out.json', { updated: '2026-12-01', currency: 'USD', models: {}, catalog_verified: { ...kept, ...checked }, catalog_overstated: [] }), '--pending', path.join(dir, 'pending.json')], { encoding: 'utf8' });
+  const quiet = run(listed());
+  assert.deepEqual([quiet.status, /NEEDS ACTION|worth a look/.test(quiet.stdout)], [0, false], quiet.stdout);
+  const look = run(listed({ up: { 'Z.ai': 1.05 } }));
+  assert.equal(look.status, 0);
+  assert.match(look.stdout, /\nworth a look[^\n]*\n  glm-a: [^\n]*about CNY 8\.4\/29\.4 at the listings' common rate[^\n]*\n  glm-b: [^\n]*\n$/);
+  assert.match(run(listed({ up: { catalog: 1.05 } })).stdout, /\nworth a look[^\n]*\n  the catalog converts CNY at 6\.286, models\.dev at about 6\.69[^\n]*\n$/);
+  // One price of a vendor's moved: that one is named, and the vendor's other one is still official.
+  const one = listed();
+  one.items[1] = item('glm-b', 'Z.ai', { input_per_1m: '0.1', output_per_1m: '0.2' }, promo('0.7', '3.1'));
+  const split = run(one);
+  assert.equal(split.status, 3);
+  assert.match(split.stdout, /\nNEEDS ACTION[^\n]*\n  glm-b: [^\n]*\n$/);
+  assert.match(split.stdout, /\n  glm-a: [^\n]*is that price\n/);
+  // Too few vendors left to tell the rate: the one without a say is named.
+  const two = listed();
+  two.items = [one.items[0], one.items[1], two.items[2]];
+  assert.match(run(two).stdout, /\n  no single CNY rate in the catalog \(Kimi 6\.600; no say from Z\.ai, whose own prices give more than one; /);
+  // A price checked in USD that the catalog moved away from.
+  const usd = listed();
+  usd.items.push(item('gpt-a', 'OpenAI', { input_per_1m: '1', output_per_1m: '5' }, promo('3', '15')));
+  const moved = run(usd, { 'gpt-a': { currency: 'USD', input: 2, output: 10 } });
+  assert.equal(moved.status, 3);
+  assert.match(moved.stdout, /\n  gpt-a: catalog 3\/15 USD is not the 2\/10 USD checked: shown as the list price\n$/);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('--out naming a new file keeps the CNY prices, from the shipped list', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'official-new-'));
+  const put = (name, value) => { const f = path.join(dir, name); fs.writeFileSync(f, JSON.stringify(value)); return f; };
+  const { items, map, sources } = listed();
+  const out = path.join(dir, 'new.json');
+  const run = (extra) => spawnSync(process.execPath, [script, '--catalog', put('catalog.json', items), '--models-dev', put('md.json', sources.modelsDev), '--litellm', put('ll.json', {}),
+    '--map', put('map.json', map), '--out', out, '--pending', path.join(dir, 'pending.json'), '--date', '2026-12-30', '--write', ...extra], { encoding: 'utf8' });
+  // Against the shipped list this little catalog has lost most models: held, as it would be in place.
+  assert.equal(run([]).status, 1);
+  assert.equal(fs.existsSync(out), false);
+  run(['--force']);
+  const shipped = JSON.parse(fs.readFileSync(new URL('../data/official-prices.json', import.meta.url), 'utf8'));
+  const written = JSON.parse(fs.readFileSync(out, 'utf8'));
+  const inCny = (file) => Object.fromEntries(Object.entries(file.catalog_verified).filter(([, one]) => one.currency === 'CNY'));
+  assert.equal(Object.keys(inCny(written)).length, 23);
+  assert.deepEqual(inCny(written), inCny(shipped));
+  assert.deepEqual(written.models, shipped.models);
+  // Written on the 30th, the CNY prices are still those of the day a person read them, and the page's date with them.
+  assert.equal(written.updated, '2026-12-30');
+  assert.equal(parseOfficial(written).since, '2026-12-25');
+  fs.rmSync(dir, { recursive: true, force: true });
 });

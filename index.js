@@ -40,7 +40,7 @@ import { SeenModels } from './lib/new-models.js';
 import { createPanel, panelRoutes } from './lib/panel.js';
 import { isDefaultPicker, isShown, normalizePicker, presentModels } from './lib/picker.js';
 import { pickerLogoStyle } from './lib/picker-logos.js';
-import { loadOfficial, officialAtCall, officialFor, officialOnly } from './lib/official.js';
+import { loadOfficial, officialAtCall, officialOnly, officialsOf } from './lib/official.js';
 import { Pricing, catalogUrlFor, estimateCall, priceRow } from './lib/pricing.js';
 import { APIS, LEVELS, resolveModel } from './lib/profiles.js';
 import { loadRecommendations } from './lib/recommend.js';
@@ -366,7 +366,7 @@ export function apply(ctx, config) {
       if (!price) return {};
       const estimate = estimateCall(price, usage, time);
       if (!Number.isFinite(estimate.cost)) return {};
-      const official = officialAtCall(price, officialOnly(officialFor(model, price, officialPrices(), { hidden: table.hidden })), usage, time);
+      const official = officialAtCall(price, officialOnly(officialsOf(table, officialPrices())(model, price)), usage, time);
       return { estimate, official };
     } catch (error) {
       ctx.logger.warn(`modelgo: call recorded without an estimate: ${error?.message ?? error}`);
