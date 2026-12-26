@@ -69,6 +69,16 @@ test('a limit that is the whole context leaves half of it for the input: the mod
   assert.equal(pin('gpt-6.3-astra', undefined, { maxTokens: 100_000 }), 100_000, 'no context known anywhere');
 });
 
+test('the models marked as having their whole context for a limit are those of the catalog, all of them and no other', () => {
+  const { outputLimits } = JSON.parse(fs.readFileSync(new URL('../data/model-profiles.json', import.meta.url), 'utf8'));
+  // As lib/profiles.js tells it when the site gives the context. `limit` is the catalog's; null where it has none.
+  const whole = models.filter(({ limit, context }) => limit > context * 0.9).map(({ id }) => id);
+  assert.deepEqual([...outputLimits.wholeContext].sort(), whole.sort());
+  // A model whose limit is put on record must be in the fixture too, or the check above would not see it.
+  const catalog = new Map(models.map(({ id, limit }) => [id, limit]));
+  for (const [id, limit] of Object.entries(outputLimits.models)) assert.equal(catalog.get(id), limit, `${id}: add it to test/fixtures/chat-models.json, as the catalog has it`);
+});
+
 // pi-ai 1.9 to 1.12, as far as the cap goes; the real one runs in scripts/smoke-e2e.mjs.
 const BUDGETS = { low: 2048, medium: 8192, high: 16_384, xhigh: 16_384, max: 16_384 };
 const wireApis = (seen) => {
