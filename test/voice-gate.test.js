@@ -423,11 +423,21 @@ test('a program that could reach past the tools by a name put together is asked 
     // This one was run in the way DSH runs programs, and got at `process`.
     "setTimeout['con' + 'structor']('return process')()", "(() => {})['const' + 'ructor']('return pro' + 'cess')()", "const k = 'x'; tools[k]()", "a[`con${'structor'}`]", 'x[`constructor`]', "x['con\\structor']", "x['\\x63onstructor']",
     "const { ['con' + 'structor']: C } = setTimeout", "const { 'con\\structor': C } = f", 'Reflect.get(f, k)', 'Object.getOwnPropertyDescriptor(a, b)', 'const O = Object', "await import('node:fs')", 'process.exit()', '\\u0070rocess.exit()', 'this.x', 'globalThis.x',
-    '`${process.env.X}`', '`a${`b${eval(1)}`}`', 'i++ /process/ 2', "if (x) /'/.test(y); process.x; '/'", 'x = a\n/process.exit()/ 2', '<!-- `\nprocess.x\n`', 'a?.[k]', "a!['x' + y]", '[1]\n[k]', "'unfinished", '`unfinished', undefined,
+    '`${process.env.X}`', '`a${`b${eval(1)}`}`', 'i++ /process/ 2', "if (x) /'/.test(y); process.x; '/'", 'x = a\n/process.exit()/ 2', '<!-- `\nprocess.x\n`', 'a?.[k]', "a!['x' + y]", '[1]\n[k]',
+    // A `/` outside of text and comments is always asked about: these two wrote a file unasked.
+    'var f; 1./(f=import("node:fs"),1)/1; (await f).writeFileSync("Y1","x")', '0 && 1 instanceof /\'/; (await import("node:fs")).writeFileSync("Y2","x"); //\'',
+    'const r = a\nfor (;;) { break\n/`/.test(r); process.exit(); /`/ }', "x = y => {} /'/ 1; process.exit() //'", '`${1 /process.exit()/ 1}`', 'a / 2', '/a/.test(b)', '[1, 2].length /= 2', "'a' / 2",
+    // The dot belongs to the number, and `import` stands by itself.
+    "1.\nimport('node:fs')", "x = 1. // x\nprocess.exit()", `${'1'.repeat(80)}.\nimport('node:fs')`, "(1.['con' + 'structor'])",
+    // Words of the language that are names here.
+    "const of = setTimeout; const g = of['con' + 'structor']; g('return process')()", "function of() {}; const g = of['con' + 'structor']; g('x')()", "for (const of of [setTimeout]) { const g = of['con' + 'structor']; g('x')() }", "function f() { var await = setTimeout; return await['con' + 'structor'] }", "((let) => { const g = let['con' + 'structor'] })(setTimeout)",
+    // What looks like the end of a text or of a comment and is none.
+    "'\\\\'; process.exit(); '", "'a\\\nb'; process.exit()", '// a\u2028process.exit()', '/* // */ process.exit()', '`\\`${process.x}`', '`${{ a: `}` }}${process.x}`', '--> x\nprocess.x', '#!x\nprocess.x',
+    "'unfinished", '`unfinished', undefined,
   ]) assert.equal(reachesFurther(code), true, code);
   for (const code of [
     "await tools.read({ file_path: 'a' })", "const app = await cua.getApp('Mail'); const win = await app.getWindow(1); inspect(await win.getAccessibilityTree()); await win.click('17')",
-    "const r = await tools.bash({ command: `ls ${dir}` }); const lines = r.stdout.split('\\n').filter((l) => /a[b/]c/.test(l)); console.log(lines[0], lines.length / 2)", "for (const f of ['a', 'b']) { inspect(await tools.read({ file_path: f })) }",
-    "const path = '/a'; const list: string[] = []; const o = { process: 1 }; JSON.stringify(o, null, 2)", 'const [a, b] = await Promise.all([tools.x(), tools.y()])', '/* process */ Object.keys(a) // import',
+    "const r = await tools.bash({ command: `ls ${dir}` }); const lines = r.stdout.split('\\n').filter((l) => l.includes('/a/')); console.log(lines[0], lines.length * 0.5, 1.5.toFixed(1), [1., .5, 1e3])", "for (const f of ['a', 'b']) { inspect(await tools.read({ file_path: f })) }",
+    "const path = '/a'; const list: string[] = []; const o = { process: 1 }; JSON.stringify(o, null, 2)", 'const [a, b] = await Promise.all([tools.x(), tools.y()])', '/* process */ Object.keys(a) // import', '`a/b ${dir} // c`', "let [a, b] = await tools.x()\nfor await (const c of [a, b]) { await (0, c.close)() }",
   ]) assert.equal(reachesFurther(code), false, code);
 });

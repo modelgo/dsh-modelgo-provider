@@ -189,7 +189,7 @@ test('the file of ended connections stays small, and a disk that refuses it stop
 function agentWith(task) {
   const it = { cancelled: 0, agent: undefined };
   const inbox = { nextTurn: [], nextStep: [], remove(id) { const at = inbox.nextTurn.findIndex((message) => message.id === id); if (at < 0) return false; inbox.nextTurn.splice(at, 1); task.event({ type: 'agent/inbox/spliced', data: { inserted: [], removedCount: 1, outcome: 'canceled' } }, 'modelgo-voice/c1/'); return true; } };
-  it.agent = { inbox, cancel: () => { it.cancelled += 1; inbox.nextTurn.length = 0; } };
+  it.agent = { inbox, cancel: (cause, { keepInbox = false } = {}) => { it.cancelled += 1; if (!keepInbox) inbox.nextTurn.length = 0; } };
   it.queue = (rpcId) => { const message = { id: `m-${rpcId}`, source: { kind: 'user', rpcId }, content: [] }; task.event({ type: 'agent/inbox/spliced', data: { inserted: [message] } }, 'modelgo-voice/c1/'); inbox.nextTurn.push(message); return message; };
   it.typed = () => { task.event({ type: 'turn/start', data: { turn: 1 } }, 'modelgo-voice/c1/'); task.event({ type: 'user/message', data: { source: { kind: 'user', rpcId: 'web-1' } } }, 'modelgo-voice/c1/'); };
   return it;
@@ -235,6 +235,54 @@ test('stop while it is on its way: taken out when it arrives; while it runs or i
   stopVoice(it.agent, task, 'modelgo-voice/c1/');
   assert.equal(it.cancelled, 2);
   stopVoice(undefined, task, 'modelgo-voice/c1/');
+});
+
+test('stop while the voice task runs: what the user typed stays in the queue, what was said does not', async () => {
+  const task = new VoiceTask({ sessionId: 's1', pending: () => it.agent.inbox.nextTurn.map(({ source }) => source.rpcId) });
+  const it = agentWith(task);
+  const log = (type, data) => task.event({ type, data }, 'modelgo-voice/c1/');
+  void task.send('modelgo-voice/c1/1', 'x');
+  log('turn/start', { turn: 1 });
+  log('user/message', { source: { kind: 'user', rpcId: 'modelgo-voice/c1/1' } });
+  it.queue('web-1'); it.queue('modelgo-voice/c1/2'); it.queue('web-2');
+  assert.equal(task.state, 'running');
+  task.revoke(); stopVoice(it.agent, task, 'modelgo-voice/c1/');
+  await settled();
+  log('turn/end', { turn: 1, reason: { kind: 'aborted' } });
+  assert.equal(it.cancelled, 1);
+  assert.deepEqual(it.agent.inbox.nextTurn.map(({ source }) => source.rpcId), ['web-1', 'web-2']);
+  assert.equal(task.state, 'stopped');
+});
+
+test('stopped between two steps or before the first: what DSH puts back into its queue is taken out again', async () => {
+  for (const running of [false, true]) {
+    const task = new VoiceTask({ sessionId: 's1', pending: () => it.agent.inbox.nextTurn.map(({ source }) => source.rpcId), onRevoked: () => stopVoice(it.agent, task, 'modelgo-voice/c1/') });
+    const it = agentWith(task);
+    const log = (type, data) => task.event({ type, data }, 'modelgo-voice/c1/');
+    log('turn/start', { turn: 1 });
+    if (running) { void task.send('modelgo-voice/c1/1', 'x'); log('user/message', { source: { kind: 'user', rpcId: 'modelgo-voice/c1/1' } }); }
+    void task.send('modelgo-voice/c1/2', 'y');
+    it.queue('modelgo-voice/c1/2');
+    // Claimed for a step that does not open any more.
+    it.agent.inbox.nextTurn.length = 0;
+    it.queue('web-1');
+    task.revoke(); stopVoice(it.agent, task, 'modelgo-voice/c1/');
+    await settled();
+    assert.ok(it.cancelled);
+    it.queue('modelgo-voice/c1/2');
+    log('turn/end', { turn: 1, reason: { kind: 'aborted' } });
+    const before = it.cancelled;
+    await settled();
+    assert.deepEqual(it.agent.inbox.nextTurn.map(({ source }) => source.rpcId), ['web-1']);
+    assert.deepEqual([task.state, it.cancelled], ['stopped', before], 'and nothing typed is stopped');
+  }
+});
+
+test('a DSH that cannot take one message out of its queue: everything stops, so that no voice task begins later', () => {
+  const task = new VoiceTask({ sessionId: 's1' });
+  const calls = [];
+  stopVoice({ cancel: (...args) => calls.push(args), inbox: { nextTurn: [], nextStep: [] } }, task, 'modelgo-voice/c1/');
+  assert.deepEqual(calls, [[{ kind: 'user' }]]);
 });
 
 test('what still runs by itself: commands and agents of this conversation, begun since the task', async (t) => {
