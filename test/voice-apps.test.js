@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { harmlessElement, mayAllow, nameOf, plainStep, planNotes, planRisky } from '../lib/voice-apps.js';
+import { harmlessElement, mayAllow, nameOf, plainStep, soundsRisky } from '../lib/voice-apps.js';
 import { allow, dsh } from './support/gate.js';
 
 const NOTES = { appHandle: 'h1', name: '备忘录', bundleId: 'com.apple.Notes' };
@@ -88,30 +88,44 @@ test('what the program says it is for counts: it submits, so a button with a har
   assert.equal(await it.press(1, { run: { root: program.callId } }), 'deny');
 });
 
-test('what a program writes down is not what it does: "write: buy milk" does not make every click a question', async () => {
+test('what a program writes down counts like the rest: with "buy" in it every click is a question', async () => {
   const writes = ['在备忘录里新建一条，写上买牛奶', '写上明天买牛奶', '新建提醒：订机票', '在备忘录中添加待办“预约牙医”', '记下要买的东西，然后返回列表', 'Add a note: buy milk', 'Write "book a flight" in the note, then go back', 'Create a reminder to order flowers', 'メモに「牛乳を買う」と書く', '메모에 우유 구매 추가'];
   for (const description of writes) {
-    assert.equal(planRisky(description), false, description);
-    const it = await allowed({ answers: Array(30).fill(-1) });
-    const program = it.exec('cua_run_code', { code: 'x', description });
-    await it.gate.preExecute(program, allow);
-    const run = { root: program.callId };
-    assert.equal(await it.press(1, { run }), 'allow', description);
-    // The buttons are looked at by their own names all the same.
-    for (const name of ['购买', '立即购买', '付款', '去支付', '提交订单', '下单', '预订', '确认', 'Buy', 'Buy Now', 'Pay', 'Place Order', 'Book Now', '購入する', '支払う', '注文する', '구매하기', '결제', '주문하기', '发送', '删除', '¥12']) assert.equal(await it.press(2, { tree: `- [2] AXButton "${name}"`, run }), 'deny', `${description}: ${name}`);
+    assert.equal(soundsRisky(description), true, description);
+    for (const [way, choice, app] of WAYS) {
+      const it = await inProgram(choice, description, app);
+      for (const name of ['新建备忘录', 'Folder', '取消', '购买', '付款', 'Buy Now', '購入する', '구매하기', '发送', '¥12']) assert.equal(await it.press(name), 'deny', `${way}: ${description}: ${name}`);
+    }
   }
 });
 
 test('"all for this task" and a click by position: with "buy" in what the program says it is asked about, as before', async () => {
   const ALL = 2;
-  const it = desk({ answers: [ALL, -1] });
+  const it = desk({ answers: [ALL, -1, -1] });
   assert.equal(await it.press(1), 'allow');
   const program = it.exec('cua_run_code', { code: 'x', description: '新建一条，写上买牛奶' });
   await it.gate.preExecute(program, allow);
   const run = { root: program.callId };
-  assert.equal(await it.press(1, { run }), 'allow', 'its name can be read');
+  assert.equal(await it.press(1, { run }), 'deny', 'its name can be read, and it is asked about all the same');
   assert.equal(await it.cua('click', { windowId: 'w', x: 1, y: 2 }, run), 'deny', 'what is there is not known');
-  assert.equal(it.asked.length, 2);
+  assert.equal(it.asked.length, 3);
+});
+
+test('a trade, an offer, an application for a job: allowed for the task in Safari, and asked about once more each', async () => {
+  for (const [description, name] of [
+    ['在交易页面输入“买入”，按提示完成交易', '下达委托'], ['在交易页面输入“买入”', '接受报价'], ['Type “buy” to confirm the trade', 'Trade'], ['在求职网站输入“采购经理”并投递简历', '投递简历'],
+    ['在交易页面买入', '下达委托'], ['在交易页面输入“买入”并付款', '下达委托'], ['在搜索框输入“采购经理”', '投递给该公司'], ['写上买牛奶', '退钱'], ['写上买牛奶', '好，成交'], ['写上买牛奶', '下一页'],
+    // The names by themselves, whatever the program says.
+    ...['下达委托', '接受报价', '投递简历', '立即投递', '退钱', 'Trade', 'Trade now', '承諾', '承諾する', '受諾', '応募する', '発注する', '수락', '승낙하기', '매수', '매도 주문', '지원하기'].map((one) => ['打开列表', one]),
+  ]) {
+    const it = desk({ answers: [1, -1], app: SAFARI });
+    assert.equal(await it.press(1, { tree: '- [1] AXButton "行情"' }), 'allow');
+    const program = it.exec('cua_run_code', { code: 'x', description });
+    await it.gate.preExecute(program, allow);
+    assert.equal(await it.press(2, { tree: `- [2] AXButton "${name}"`, run: { root: program.callId } }), 'deny', `${description}: ${name}`);
+    assert.equal(it.asked.length, 2, `${description}: ${name}`);
+  }
+  for (const name of ['交易记录', '行情', '거래내역', 'Folder', '收件箱', '记录']) assert.equal(harmlessElement(`AXButton "${name}"`), true, name);
 });
 
 test('what a program says it does still counts: buying, paying and sending, also beside something it writes down', () => {
@@ -119,8 +133,8 @@ test('what a program says it does still counts: buying, paying and sending, also
     '购买牛奶', '在商城里买牛奶', '订一张明天的机票', '写上备注并购买', '写上备注，然后付款', '写上备注后下单', '填写地址，提交订单', '添加到购物车购买', '添加商品并买单', '写上明天买牛奶并发送给老王', '写上买牛奶，删除旧的那条', '输入数量购买', '新建订单', '点击购买按钮，添加备注', '记下单号后付款', '写上买牛奶再起動',
     'Buy milk', 'Order a pizza', 'Write a note, then buy it', 'Add the item to the cart and order it', 'Type the address and book it', 'Add a note and send it', 'Add a note and pay', 'Submit the form', 'Select the seat, add a name, purchase', 'Click Buy to add it',
     '牛乳を購入する', 'メモを書いて、購入する', 'カートに追加して購入', '予約フォームに入力', 'メモを送信', '우유를 구매', '메모를 쓰고 결제', '장바구니에 추가하고 구매', '메모 추가 후 전송',
-  ]) assert.equal(planRisky(plan), true, plan);
-  for (const plan of [undefined, '', '打开备忘录', 'Open the draft']) assert.equal(planRisky(plan), false, String(plan));
+  ]) assert.equal(soundsRisky(plan), true, plan);
+  for (const plan of [undefined, '', '打开备忘录', 'Open the draft']) assert.equal(soundsRisky(plan), false, String(plan));
 });
 
 /** Buttons that say nothing of what they do, or "go ahead", also with signs around them. */
@@ -140,25 +154,23 @@ const WAYS = [['for the task, in Safari', 1, SAFARI], ['for the call, in Notes',
 
 test('"add", "new" and "追加" are not writing: a booking is still a booking, whichever choice was made', async () => {
   const plans = ['添加乘客购买机票', '新建预订', '新增预约', '添加信用卡购买会员', '新建行程订酒店', '添加机票预订', 'Add a passenger to book a flight', 'Add a reservation', 'Title the trip, book it', 'チケットを追加購入する', '予約を追加', '좌석 추가 구매', '예약 추가', '写上乘客姓名预订机票', '在备忘录里购买会员', '在备忘录里点“购买”', '写完后点“预订”', 'Write my name to book a flight', 'メモから購入する', '메모 앱에서 프리미엄 구매'];
-  for (const plan of plans) { assert.equal(planRisky(plan), true, plan); assert.equal(planNotes(plan), false, plan); }
-  for (const [way, choice, app] of WAYS) for (const plan of plans.slice(0, 12)) {
+  for (const plan of plans) assert.equal(soundsRisky(plan), true, plan);
+  for (const [way, choice, app] of WAYS) for (const plan of plans) {
     const it = await inProgram(choice, plan, app);
     for (const name of [...UNCLEAR, '新建']) assert.equal(await it.press(name), 'deny', `${way}: ${plan}: ${name}`);
   }
 });
 
-test('written down, and still a button that may be more than writing is asked about, whichever choice was made', async () => {
+test('written down, and still every button is asked about, whichever choice was made', async () => {
   const plans = ['写上买牛奶', '在备忘录里新建一条，写上买牛奶', '新建提醒：订机票', '在搜索框输入“机票预订”', 'Add a note: buy milk', 'Add "buy milk" to my to-do list', 'メモに「牛乳を買う」と書く', '메모에 우유 구매 추가'];
-  for (const plan of plans) { assert.equal(planRisky(plan), false, plan); assert.equal(planNotes(plan), true, plan); }
   for (const [way, choice, app] of WAYS) for (const plan of plans) {
     const it = await inProgram(choice, plan, app);
-    for (const name of ['新建备忘录', 'Folder', '取消', 'フォルダ', '취소']) assert.equal(await it.press(name), 'allow', `${way}: ${plan}: ${name}`);
+    for (const name of ['新建备忘录', 'Folder', '取消', 'フォルダ', '취소']) assert.equal(await it.press(name), 'deny', `${way}: ${plan}: ${name}`);
     for (const name of [...UNCLEAR, '购买', '付款', '']) assert.equal(await it.press(name), 'deny', `${way}: ${plan}: ${name}`);
     assert.equal(await it.cua('pressKey', { key: 'Return' }), 'deny');
     assert.equal(await it.cua('pressKey', { key: 'y' }), 'deny');
     assert.equal(await it.cua('click', { windowId: 'w', x: 1, y: 2 }), 'deny');
   }
-  for (const plan of [undefined, '', '打开备忘录', '购买牛奶']) assert.equal(planNotes(plan), false, String(plan));
 });
 
 test('allowed for the call: signs around "continue" do not make it say more', async () => {

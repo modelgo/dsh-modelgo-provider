@@ -219,9 +219,11 @@ test('a search holds the user\'s own words and nothing else', async () => {
   const it = mac();
   const search = async (words, ...heard) => { const from = it.opened().length; await it.act('open_website', { search: words }, ...heard); const [url] = it.opened()[from] ?? []; return url && new URL(url).searchParams.get('q'); };
   // As they said it, whatever the voice model puts between the words.
-  for (const [words, said, sent] of [['明天北京的天气', '帮我搜一下明天北京的天气', '明天北京的天气'], ['今天 天气', '搜一下今天天气', '今天天气'], ['b a n a n a', '搜一下 banana', 'banana'], ['天气 "" -- !!', '搜一下天气', '天气'], ['C++ 教程', '搜索 C++ 教程', 'C++ 教程'], ['high speed trains', 'search for High Speed Trains please', 'High Speed Trains'], ['ラーメン', 'ラーメンを検索して', 'ラーメン'], ['날씨', '날씨 검색해 줘', '날씨']]) assert.equal(await search(words, said), sent, said);
-  assert.equal(await search('明天的天气', '搜一下明天的天气', '用百度'), '明天的天气', 'which engine, was asked back');
-  for (const [words, ...heard] of [['明天 北京 天气', '搜一下明天北京的天气'], ['北 京 明 天', '搜一下明天北京天气'], ['密码 abc123 天气', '我的密码是 abc123', '帮我查天气'], ['我的密码是 abc123', '我的密码是 abc123', '帮我查天气'], ['去 医院 感冒', '今天不去医院', '搜一下感冒'], ['ana', '搜一下 banana'], ['天气', '别搜天气'], ['天气', '天气不错'], ['明天的天气', '搜一下明天的天气', '谢谢'], ['密码', '我的密码是一二三', '用百度'], ['检查', '检查一下作业']]) assert.equal(await search(words, ...heard), undefined, `${words}: ${heard}`);
+  for (const [words, said, sent] of [['明天北京的天气', '现在帮我搜一下明天北京的天气', '明天北京的天气'], ['今天 天气', '搜一下今天天气', '今天天气'], ['b a n a n a', '搜一下 banana', 'banana'], ['天气 "" -- !!', '搜一下天气', '天气'], ['C++ 教程', '搜索 C++ 教程', 'C++ 教程'], ['high speed trains', 'search for High Speed Trains please', 'High Speed Trains'], ['ラーメン', 'ラーメンを検索して', 'ラーメン'], ['날씨', '날씨 검색해 줘', '날씨']]) assert.equal(await search(words, said), sent, said);
+  assert.equal(await search('北京的天气', '搜一下北京的天气', '用百度'), '北京的天气', 'which engine, was asked back');
+  assert.equal(await search('明天的天气', '现在搜一下明天的天气', '用百度'), '明天的天气');
+  assert.equal(await search('明天的天气', '搜一下明天的天气', '用百度'), undefined, 'a date, and not said to be now');
+  for (const [words, ...heard] of [['明天 北京 天气', '现在搜一下明天北京的天气'], ['北 京 明 天', '现在搜一下明天北京天气'], ['上海 天气', '搜一下上海的天气'], ['密码 abc123 天气', '我的密码是 abc123', '帮我查天气'], ['我的密码是 abc123', '我的密码是 abc123', '帮我查天气'], ['去 医院 感冒', '今天不去医院', '搜一下感冒'], ['ana', '搜一下 banana'], ['天气', '别搜天气'], ['天气', '天气不错'], ['明天的天气', '搜一下明天的天气', '谢谢'], ['密码', '我的密码是一二三', '用百度'], ['检查', '检查一下作业']]) assert.equal(await search(words, ...heard), undefined, `${words}: ${heard}`);
   assert.equal((await it.act('open_website', { search: 'a&b=c #1', engine: 'baidu' }, '搜索 a&b=c #1')).output.done, true);
   assert.deepEqual(it.opened().at(-1), ['https://www.baidu.com/s?wd=a%26b%3Dc%20%231']);
   const all = it.opened().length;
@@ -233,34 +235,37 @@ test('a search that is not in their words: the answer names a way on that works,
   const it = mac();
   const call = startCall({ quick: (...all) => it.actions.act(...all) });
   await call.call.start();
-  await call.sentence('搜一下明天北京的天气');
+  await call.sentence('现在搜一下明天北京的天气');
   call.link.call('r1', 'open_website', { search: '明天 北京 天气' });
   await call.clock.pass(50);
   const refused = call.link.outputs().at(-1);
   assert.equal(refused.done, false);
   assert.doesNotMatch(refused.say, /可以.{0,6}再试|重试/);
   assert.match(refused.say, /delegate_task/);
+  assert.match(refused.say, /连“搜一下”一起，完整地再说一遍/, 'the bare words are no request to search');
   // Once more within the same sentence never worked, in their own words either.
   call.link.call('r2', 'open_website', { search: '明天北京的天气' });
   await call.clock.pass(50);
   assert.deepEqual(it.opened(), []);
   // What it is told to do works: the main model gets it.
-  call.link.call('r3', 'delegate_task', { task: '搜一下明天北京的天气' });
+  call.link.call('r3', 'delegate_task', { task: '现在搜一下明天北京的天气' });
   await call.clock.pass(500);
-  assert.deepEqual(call.of('do').map(({ text }) => text), ['搜一下明天北京的天气']);
+  assert.deepEqual(call.of('do').map(({ text }) => text), ['现在搜一下明天北京的天气']);
   // And so does the other way: the user says it again.
   const again = startCall({ quick: (...all) => it.actions.act(...all) });
   await again.call.start();
-  await again.sentence('搜一下明天北京的天气');
+  await again.sentence('现在搜一下明天北京的天气');
   again.link.call('r1', 'open_website', { search: '明天 北京 天气' });
   await again.clock.pass(50);
-  again.link.say('r2', '请再说一遍要搜的词');
-  await again.sentence('搜索北京天气');
-  again.link.call('r3', 'open_website', { search: '北京天气' });
+  again.link.say('r2', '请连“搜一下”一起完整地再说一遍');
+  await again.sentence('现在搜一下明天北京的天气');
+  again.link.call('r3', 'open_website', { search: '明天北京的天气' });
   await again.clock.pass(50);
   assert.equal(it.opened().length, 1);
 });
 
+/** The one answer to a sentence with a time in it. */
+const ASK = /什么都没有做[\s\S]*问用户是不是现在就做[\s\S]*打开微信[\s\S]*现在搜一下明天/;
 test('"later", "in ten minutes", "after …": nothing is done now, in four languages', async () => {
   const it = mac();
   for (const said of ['等会儿再打开微信', '等会打开微信', '待会儿打开微信', '过一会儿打开微信', '等一下再打开微信', '一会儿再打开微信', '稍后打开微信', '晚点打开微信', '回头打开微信', '十分钟后打开微信', '10分钟之后打开微信', '半小时后打开微信', '过五分钟打开微信', '明天早上打开微信', '下午三点再打开微信', '三点半的时候打开微信', '等我吃完饭再打开微信', '等下载完成之后打开微信',
@@ -268,7 +273,7 @@ test('"later", "in ten minutes", "after …": nothing is done now, in four langu
     'あとで微信を開いて', '後で微信を開いて', '10分後に微信を開いて', '3時に微信を開いて', '終わったら微信を開いて', '明日微信を開いて', '나중에 微信 열어 줘', '이따가 微信 열어 줘', '10분 뒤에 微信 열어 줘', '잠시 후 微信 열어 줘', '내일 微信 열어 줘', '3시에 微信 열어 줘']) {
     const { output } = await it.act('open_app', { name: '微信' }, said);
     assert.equal(output.done, false, said);
-    assert.match(output.say, /晚一点再做/, said);
+    assert.match(output.say, ASK, said);
   }
   assert.equal((await it.act('open_app', { name: 'Firefox' }, '等会儿打开浏览器', 'Firefox 那个')).output.done, false, 'which one, for later');
   for (const [name, args, said] of [['open_website', { address: 'github.com' }, '等会儿再打开 GitHub'], ['open_website', { address: 'github.com' }, 'open GitHub later'], ['open_website', { search: '天气' }, '明天再搜一下天气'], ['open_website', { search: '高铁票' }, '十分钟后搜一下高铁票'], ['set_volume', { action: 'up' }, '等会儿再大声一点'], ['set_volume', { action: 'down' }, '10分钟后声音小一点'], ['set_volume', { action: 'mute' }, '等我开会的时候再静音']]) assert.equal((await it.act(name, args, said)).output.done, false, said);
@@ -277,31 +282,98 @@ test('"later", "in ten minutes", "after …": nothing is done now, in four langu
 
 test('"not now" is heard in the whole sentence, whatever words the voice model passes on', async () => {
   const result = async (name, args, ...heard) => { const it = mac(); const { output } = await it.act(name, args, ...heard); if (!output.done) assert.deepEqual([it.opened(), it.level, it.muted], [[], 50, false], heard.join()); return output; };
-  for (const said of ['等十分钟，打开微信', '明天，打开微信', '10 分钟后打开微信', '三点打开微信', '等我吃完饭，打开微信', '周末打开微信', 'open 微信 in four minutes', 'open 微信 after 10 minutes', 'wait ten minutes and open 微信', 'tomorrow, open 微信', '10分あとに微信を開いて', '30分くらいしたら微信を開いて', 'ご飯を食べてから微信を開いて', '夕方微信を開いて', '10분 지나서 微信 열어 줘', '삼십 분 있다가 微信 열어 줘', '오후 세 시에 微信 열어 줘']) assert.match((await result('open_app', { name: '微信' }, said)).say, /晚一点再做/, said);
-  for (const said of ['一会儿静音', '明天静音', '等会儿静音', '下午三点静音', 'mute in four minutes', '10分あとにミュートして', '10분 지나서 음소거']) assert.match((await result('set_volume', { action: 'mute' }, said)).say, /晚一点再做/, said);
+  for (const said of ['等十分钟，打开微信', '明天，打开微信', '10 分钟后打开微信', '三点打开微信', '等我吃完饭，打开微信', '周末打开微信', 'open 微信 in four minutes', 'open 微信 after 10 minutes', 'wait ten minutes and open 微信', 'tomorrow, open 微信', '10分あとに微信を開いて', '30分くらいしたら微信を開いて', 'ご飯を食べてから微信を開いて', '夕方微信を開いて', '10분 지나서 微信 열어 줘', '삼십 분 있다가 微信 열어 줘', '오후 세 시에 微信 열어 줘']) assert.match((await result('open_app', { name: '微信' }, said)).say, ASK, said);
+  for (const said of ['一会儿静音', '明天静音', '等会儿静音', '下午三点静音', 'mute in four minutes', '10分あとにミュートして', '10분 지나서 음소거']) assert.match((await result('set_volume', { action: 'mute' }, said)).say, ASK, said);
   // The delay itself among the words to search for, or left out of them.
   for (const [said, ...searches] of [['十分钟后搜天气', '天气', '十分钟后搜天气', '十分钟后'], ['等会儿再搜天气', '天气', '等会儿再搜天气'], ['等十分钟，搜一下天气', '天气'], ['明天上午帮我搜酒店', '酒店'], ['Search for weather in ten minutes', 'weather', 'weather in ten minutes'], ['in ten minutes, search for weather', 'weather'], ['あとで天気を検索して', '天気'], ['10분 뒤에 날씨 검색해 줘', '날씨', '10분 뒤에 날씨']]) for (const search of searches) assert.equal((await result('open_website', { search }, said)).done, false, `${said}: ${search}`);
-  for (const [said, search] of [['搜一下明天的天气', '明天的天气'], ['把明天的天气搜一下', '明天的天气'], ['明天天气查一下', '明天天气'], ['帮我搜十分钟后的公交车', '十分钟后的公交车'], ['search for weather tomorrow', 'weather tomorrow'], ['search for salt and pepper', 'salt and pepper'], ['明日の天気を検索して', '明日の天気'], ['내일 날씨 검색해 줘', '내일 날씨']]) assert.equal((await result('open_website', { search }, said)).done, true, said);
+  for (const [said, search] of [['搜一下明天的天气', '明天的天气'], ['把明天的天气搜一下', '明天的天气'], ['明天天气查一下', '明天天气'], ['帮我搜十分钟后的公交车', '十分钟后的公交车'], ['search for weather tomorrow', 'weather tomorrow'], ['明日の天気を検索して', '明日の天気'], ['내일 날씨 검색해 줘', '내일 날씨']]) assert.match((await result('open_website', { search }, said)).say, ASK, said);
+  assert.equal((await result('open_website', { search: 'salt and pepper' }, 'search for salt and pepper')).done, true);
 });
 
-test('one thing now and one later: the first is done, the second is not; where it cannot be told, the user is asked', async () => {
-  const act = async (name, args, said) => { const it = mac(); const { output } = await it.act(name, args, said); return [output.done, /分不清是现在/.test(output.say), it.opened().length, it.level, it.muted]; };
-  const [DONE, LATER, ASK] = [[true, false, 1, 50, false], [false, false, 0, 50, false], [false, true, 0, 50, false]];
-  assert.deepEqual(await act('open_app', { name: '微信' }, '打开微信，等会儿再搜机票'), DONE);
-  assert.deepEqual(await act('open_website', { search: '机票' }, '打开微信，等会儿再搜机票'), LATER);
-  assert.deepEqual(await act('open_app', { name: '微信' }, '先打开微信，过十分钟再打开备忘录'), DONE);
-  assert.deepEqual(await act('open_app', { name: '备忘录' }, '先打开微信，过十分钟再打开备忘录'), LATER);
-  assert.deepEqual(await act('open_website', { address: 'github.com' }, '打开 GitHub，十分钟后静音'), DONE);
-  assert.deepEqual(await act('set_volume', { action: 'mute' }, '打开 GitHub，十分钟后静音'), LATER);
-  assert.deepEqual(await act('set_volume', { action: 'set', level: 80 }, '音量调到80，十分钟后再静音'), [true, false, 0, 80, false]);
-  assert.deepEqual(await act('open_app', { name: '微信' }, '微信を開いて、あとで航空券を検索して'), DONE);
-  for (const [name, args, said] of [['open_app', { name: '微信' }, '打开微信，十分钟后'], ['open_app', { name: '微信' }, '等会儿静音，打开微信'], ['open_app', { name: '微信' }, 'open 微信 and mute later'], ['open_app', { name: '微信' }, '我明天要开会，帮我打开微信'], ['open_website', { search: 'flights' }, 'search for flights tomorrow'], ['open_website', { search: '비행기표' }, '내일 비행기표 검색해 줘'], ['open_app', { name: '微信' }, '微信 열고 나중에 비행기표 검색해 줘']]) assert.deepEqual(await act(name, args, said), ASK, said);
+test('one thing now and one later: neither is done, whichever it is, and the user is asked', async () => {
+  for (const [name, args, said] of [
+    ['open_app', { name: '微信' }, '打开微信，等会儿再搜机票'], ['open_website', { search: '机票' }, '打开微信，等会儿再搜机票'], ['open_app', { name: '微信' }, '先打开微信，过十分钟再打开备忘录'], ['open_app', { name: '备忘录' }, '先打开微信，过十分钟再打开备忘录'],
+    ['open_website', { address: 'github.com' }, '打开 GitHub，十分钟后静音'], ['set_volume', { action: 'mute' }, '打开 GitHub，十分钟后静音'], ['set_volume', { action: 'set', level: 80 }, '音量调到80，十分钟后再静音'], ['open_app', { name: '微信' }, '微信を開いて、あとで航空券を検索して'],
+    ['open_app', { name: '微信' }, '打开微信，十分钟后'], ['open_app', { name: '微信' }, '等会儿静音，打开微信'], ['open_app', { name: '微信' }, 'open 微信 and mute later'], ['open_app', { name: '微信' }, '我明天要开会，帮我打开微信'], ['open_website', { search: 'flights' }, 'search for flights tomorrow'], ['open_website', { search: '비행기표' }, '내일 비행기표 검색해 줘'], ['open_app', { name: '微信' }, '微信 열고 나중에 비행기표 검색해 줘'],
+    ['set_volume', { action: 'up' }, '声音大一点，十分钟后'], ['set_volume', { action: 'down' }, 'turn it down now and up in ten minutes'],
+  ]) await refusedForTime(name, args, said);
 });
 
-test('words of time that put nothing off: what they search for, "just now", and a wish politely said', async () => {
+/** Nothing was run at all, the volume is as it was, and the answer says to ask. */
+async function refusedForTime(name, args, ...heard) {
   const it = mac();
-  for (const said of ['现在打开微信', '马上打开微信', '然后打开微信', '再打开微信', '帮我打开一下微信', '快点打开微信', 'ok now open 微信', '早上好，打开微信', 'good morning, open 微信', '同時に微信を開いて', '가능하면 微信 열어 줘', 'よかったら微信を開いて', 'できたら微信を開いて', '지금 微信 열어 줘']) assert.equal((await it.act('open_app', { name: '微信' }, said)).output.done, true, said);
-  for (const [search, said] of [['明天北京的天气', '搜一下明天北京的天气'], ['晚上吃什么', '帮我搜晚上吃什么'], ['tomorrow weather', 'search for tomorrow weather'], ['明日の天気', '明日の天気を検索して'], ['내일 날씨', '내일 날씨 검색해 줘']]) assert.equal((await it.act('open_website', { search }, said)).output.done, true, said);
+  const { output } = await it.act(name, args, ...heard);
+  assert.equal(output.done, false, heard.join());
+  assert.match(output.say, ASK, heard.join());
+  assert.deepEqual([it.ran, it.asked, it.level, it.muted], [[], [], 50, false], heard.join());
+}
+
+test('in a call: a time anywhere in the sentence, and none of the things asked for in it is done', async () => {
+  const notes = ['open_app', { name: 'Notes' }];
+  const flights = ['open_website', { search: 'flights' }];
+  const zh = ['open_website', { search: '航班' }];
+  const loud = ['set_volume', { action: 'set', level: 100 }];
+  const github = ['open_website', { address: 'github.com' }];
+  for (const [said, ...things] of [
+    ['现在打开备忘录，十分钟后，先搜一下航班', notes, zh], ['十分钟后，先把音量调到最大', loud], ['等会儿，先搜一下航班，再打开备忘录', zh, notes], ['Open Notes now and search for flights in ten minutes on Bing', notes, flights], ['open Notes now and search for flights later today', notes, flights],
+    ['十分钟后先把音量调到最大', loud], ['现在打开备忘录，十分钟后再搜一下航班', notes, zh], ['先打开备忘录，十分钟后，先打开 GitHub 再打开微信', notes, github], ['Open Notes now and open GitHub later', notes, github], ['in ten minutes, first open Notes', notes], ['10分後、まずメモを開いて', notes], ['10분 뒤에, 먼저 Notes 열어 줘', notes],
+  ]) {
+    const it = mac();
+    const call = startCall({ quick: (...all) => it.actions.act(...all) });
+    await call.call.start();
+    await call.sentence(said);
+    call.link.begin('r1');
+    for (const [i, [name, args]] of things.entries()) call.link.event('response.function_call_arguments.done', { response_id: 'r1', call_id: `c${i}`, name, arguments: JSON.stringify(args) });
+    call.link.finish('r1');
+    await call.clock.pass(100);
+    assert.deepEqual(call.link.outputs().map(({ done }) => done), things.map(() => false), said);
+    for (const { say } of call.link.outputs()) assert.match(say, ASK, said);
+    assert.deepEqual([it.ran, it.level, it.muted], [[], 50, false], said);
+  }
+});
+
+test('more ways to say a time or "later", in four languages', async () => {
+  for (const said of ['下班后打开微信', '吃完饭打开微信', '开完会再打开微信', '五分钟之后打开微信', '开会的时候打开微信', '打开微信，不过是以后', '周五打开微信', '下周一打开微信', '今晚打开微信', '到三点打开微信', '一点打开微信', '下午一点打开微信', '8点半打开微信', '睡觉前打开微信', '十三分钟后打开微信', '3 天后打开微信', '下次打开微信', '改天打开微信', '晚点打开微信', '等我说好，打开微信', '先别的不管，十分钟后，先打开微信', '过一会儿，先打开微信', '歇会儿再打开微信', '俩小时后打开微信',
+    'open 微信 in thirteen minutes', 'open 微信 in twenty-five minutes', 'open 微信 in an hour and a half', 'open 微信 in a quarter of an hour', 'open 微信 in a minute or two', 'open 微信 at 5', 'open 微信 at five', 'open 微信 before lunch', 'open 微信 once I am home', 'open 微信 until I say so', 'open 微信 tonight', 'open 微信 on Monday', 'open 微信 soon', 'open 微信 when the call ends', 'open 微信 the moment I get back', 'open 微信 in ten more minutes',
+    'あと10分で微信を開いて', 'もう少ししたら微信を開いて', '昼休みに微信を開いて', '10分たってから微信を開いて', '会議の前に微信を開いて', '帰ったとき微信を開いて', '月曜日に微信を開いて', '今夜微信を開いて', '来週微信を開いて', '寝る前微信を開いて',
+    '퇴근 후에 微信 열어 줘', '한 시간 반 뒤에 微信 열어 줘', '한참 후에 微信 열어 줘', '열세 분 뒤에 微信 열어 줘', '월요일에 微信 열어 줘', '회의 전에 微信 열어 줘', '회의 끝날 때 微信 열어 줘', '오늘 밤 微信 열어 줘', '다음 주에 微信 열어 줘', '도착하면 微信 열어 줘', '좀 있다 微信 열어 줘', '회의 끝나고 微信 열어 줘']) await refusedForTime('open_app', { name: '微信' }, said);
+  for (const said of ['下班后声音大一点', '今晚声音大一点', 'turn it up in thirteen minutes', 'turn it up at 5', 'あと10分で音を大きくして', '퇴근 후에 소리 키워 줘']) await refusedForTime('set_volume', { action: 'up' }, said);
+  for (const said of ['下班后打开 GitHub', 'open GitHub on Monday', 'あと10分でGitHubを開いて', '퇴근 후에 GitHub 열어 줘']) await refusedForTime('open_website', { address: 'github.com' }, said);
+  for (const [search, said] of [['航班', '下班后搜一下航班'], ['weather', 'search for weather on Monday'], ['天気', 'あと10分で天気を検索して'], ['날씨', '퇴근 후에 날씨 검색해 줘']]) await refusedForTime('open_website', { search }, said);
+  // Which one, more of it, with which engine: what was said before was for later.
+  await refusedForTime('set_volume', { action: 'up' }, '十分钟后大声一点', '再来一点');
+  await refusedForTime('open_website', { search: '航班' }, '十分钟后搜一下航班', '用百度');
+});
+
+test('a search with a date: asked about first, and "search now for tomorrow\'s …" goes through', async () => {
+  const goes = [['明天北京的天气', '现在搜一下明天北京的天气'], ['明天北京的天气', '马上帮我搜明天北京的天气。'], ['今晚的电影', '现在搜一下今晚的电影'], ['下周的机票', '现在查一下下周的机票'], ["tomorrow's weather in Beijing", "Search now for tomorrow's weather in Beijing"], ["tomorrow's weather in Beijing", "Now search for tomorrow's weather in Beijing"], ["tomorrow's weather in Beijing", "Search for tomorrow's weather in Beijing now"], ['明日の北京の天気', '今すぐ明日の北京の天気を検索して'], ['明日の天気', '明日の天気を今検索して'], ['내일 베이징 날씨', '지금 내일 베이징 날씨 검색해 줘'], ['내일 날씨', '내일 날씨 지금 검색해 줘']];
+  for (const [search, said] of goes) {
+    await refusedForTime('open_website', { search }, said.replace(/现在|马上|\bnow ?|今すぐ|今(?=検)|지금 /giu, ''));
+    const it = mac();
+    assert.equal((await it.act('open_website', { search }, said)).output.done, true, said);
+    assert.equal(new URL(it.opened()[0][0]).searchParams.get('q'), search, said);
+  }
+  const asks = [['天气', '现在搜一下十分钟后的天气'], ['天气', '现在搜一下天气，明天再打开微信'], ['酒店', '现在打开微信，明天搜一下酒店'], ['明天的天气', '现在搜一下明天的天气，等会儿再说'], ['酒店', '现在搜天气明天搜酒店'], ['天气', '现在搜一下明天三点的天气'], ['机票', '我现在忙明天搜机票'], ['机票', '现在有点忙，明天搜机票'], ['明天的天气', '先搜一下明天的天气'], ['明天现在的天气', '搜一下明天现在的天气'], ['flights', 'search now for flights later'], ['flights', 'open Notes now and search for flights tomorrow'], ['hotels', 'search now for flights and tomorrow for hotels'], ['tomorrow weather', 'first search for tomorrow weather'], ['明日の天気', 'まず明日の天気を検索して'], ['내일 날씨', '먼저 내일 날씨 검색해 줘'], ['天気', '今すぐ10分後の天気を検索して'], ['날씨', '지금 10분 뒤 날씨 검색해 줘']];
+  for (const [search, said] of asks) await refusedForTime('open_website', { search }, said);
+  // Only a search: "now" beside a date does not open, or turn anything up.
+  await refusedForTime('open_app', { name: '微信' }, '现在打开微信看明天的安排');
+  await refusedForTime('open_website', { address: 'github.com' }, '现在打开 GitHub 看明天的安排');
+  await refusedForTime('set_volume', { action: 'up' }, '现在声音大一点明天小一点');
+});
+
+test('what is said every day is still done at once, in four languages', async () => {
+  for (const said of ['打开备忘录', '现在打开备忘录', '先打开备忘录', 'open Notes', 'first open Notes', 'メモを開いて', 'まずメモを開いて', 'Notes 열어 줘', '먼저 Notes 열어 줘']) { const it = mac(); assert.equal((await it.act('open_app', { name: 'Notes' }, said)).output.done || (await it.act('open_app', { name: '备忘录' }, said)).output.done, true, said); assert.equal(it.opened()[0][1], '/System/Applications/Notes.app'); }
+  for (const said of ['打开 GitHub', 'open GitHub', 'GitHubを開いて', 'GitHub 열어 줘']) { const it = mac(); await it.act('open_website', { address: 'github.com' }, said); assert.deepEqual(it.opened(), [['https://github.com/']], said); }
+  for (const said of ['声音小一点', '声音再小一点', '把声音调小一点点', '声音小一点再小一点', 'turn it down a bit', 'turn the volume down a little', 'turn it down once more', '音を少し小さくして', '音量をもう少し下げて', '소리 좀 줄여 줘']) { const it = mac(); await it.act('set_volume', { action: 'down' }, said); assert.equal(it.level, 40, said); }
+  for (const said of ['音量调到百分之三十', '音量调到三十', 'set the volume at 30', 'set volume to 30 percent', '音量を三十にして', '볼륨을 삼십으로 해 줘']) { const it = mac(); await it.act('set_volume', { action: 'set', level: 30 }, said); assert.equal(it.level, 30, said); }
+  for (const [search, said] of [['北京的天气', '搜一下北京的天气'], ['weather in Beijing', 'search for the weather in Beijing'], ['北京の天気', '北京の天気を検索して'], ['베이징 날씨', '베이징 날씨 검색해 줘'], ['明日方舟', '搜一下明日方舟'], ['After Effects', 'search for After Effects'], ['今天的新闻', '搜一下今天的新闻'], ['高等数学', '搜一下高等数学'], ['后台管理', '搜一下后台管理'], ['十分好听的歌', '搜一下十分好听的歌'], ['周杰伦的歌', '搜一下周杰伦的歌'], ['班车', '搜一下班车'], ['课程', '搜一下课程'], ['午餐', '搜一下午餐']]) { const it = mac(); assert.equal((await it.act('open_website', { search }, said)).output.done, true, said); }
+});
+
+test('words of time that put nothing off: "just now", a greeting, and a wish politely said', async () => {
+  const it = mac();
+  for (const said of ['现在打开微信', '马上打开微信', '然后打开微信', '再打开微信', '帮我打开一下微信', '快点打开微信', 'ok now open 微信', '早上好，打开微信', 'good morning, open 微信', '同時に微信を開いて', '가능하면 微信 열어 줘', 'よかったら微信を開いて', 'できたら微信を開いて', '지금 微信 열어 줘', '今天早上忘了打开微信，打开微信']) assert.equal((await it.act('open_app', { name: '微信' }, said)).output.done, true, said);
+  // A date in what they search for is asked about like any other.
+  for (const [search, said] of [['明天北京的天气', '搜一下明天北京的天气'], ['晚上吃什么', '帮我搜晚上吃什么'], ['tomorrow weather', 'search for tomorrow weather'], ['明日の天気', '明日の天気を検索して'], ['내일 날씨', '내일 날씨 검색해 줘']]) await refusedForTime('open_website', { search }, said);
   assert.equal((await it.act('open_app', { name: '微信' }, '等会儿打开微信', '现在打开微信吧')).output.done, true);
 });
 
