@@ -309,7 +309,7 @@ test('models the website hides from its list but serves to coding tools are pric
     const table = await new Pricing({ cacheDir, fetchImpl }).get('modelgo', url);
     assert.deepEqual(seen.map((s) => new URL(s.url).search), ['?page_size=100', '?page_size=100&coding_tool=claude-code&include_hidden=true']);
     assert.ok(seen.every((s) => s.auth === undefined), 'neither read carries a key');
-    assert.deepEqual(table.prices['deepseek-v4.1-flash'], { currency: 'USD', input: 0.0672, output: 0.2687, cacheRead: 0.0013, cacheWrite: 0.0672, cacheWriteAssumed: true }, 'its own price, with no struck-out price to compare against (no cache-write price: the input price)');
+    assert.deepEqual(table.prices['deepseek-v4.1-flash'], { currency: 'USD', input: 0.0672, output: 0.2687, cacheRead: 0.0013, cacheWrite: 0.0672, cacheWriteAssumed: true, original: { input: 0.1493, output: 0.597 } }, 'its own price, struck-out price included (no cache-write price: the input price)');
     assert.equal(table.prices['gpt-5'].input, 1.25, 'a model the public list has keeps its public price');
     assert.equal(table.prices['deepseek-v4-flash'], undefined, 'never priced by a look-alike name');
     assert.deepEqual(table.hidden, ['deepseek-v4.1-flash']);
@@ -318,6 +318,16 @@ test('models the website hides from its list but serves to coding tools are pric
     const offline = new Pricing({ cacheDir, wait: async () => {}, fetchImpl: async () => { throw new Error('offline'); } });
     assert.equal(offline.peek('modelgo', url).prices['deepseek-v4.1-flash'].input, 0.0672);
     assert.deepEqual(offline.peek('modelgo', url).hidden, ['deepseek-v4.1-flash']);
+    // Saved by 0.14.1 or before, without the struck-out price: the first read after the update brings it, however fresh the file.
+    const file = path.join(cacheDir, 'prices-modelgo.json');
+    const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+    delete saved.hiddenState.prices['deepseek-v4.1-flash'].original;
+    fs.writeFileSync(file, JSON.stringify(saved));
+    const updated = new Pricing({ cacheDir, fetchImpl });
+    assert.equal(updated.peek('modelgo', url).prices['deepseek-v4.1-flash'].original, undefined);
+    await updated.settled();
+    await updated.settled();
+    assert.deepEqual(updated.peek('modelgo', url).prices['deepseek-v4.1-flash'].original, { input: 0.1493, output: 0.597 });
   } finally {
     fs.rmSync(cacheDir, { recursive: true, force: true });
   }
@@ -385,6 +395,49 @@ test('hidden prices keep their own age: kept a day through failed reads, then "n
   const old = await pricing.get('modelgo', url, { force: true });
   assert.equal(old.prices['deepseek-v4.1-flash'], undefined, 'past a day without a good read, not priced');
   assert.deepEqual(old.hidden, []);
+  assert.deepEqual(old.expired, ['deepseek-v4.1-flash'], 'told apart from a model the website does not have');
+  hiddenUp = true;
+  const back = await pricing.get('modelgo', url, { force: true });
+  assert.deepEqual([back.hidden, back.expired], [['deepseek-v4.1-flash'], undefined]);
+  pricing.close();
+});
+
+test('hidden prices running out is told once, by the clock and not by one long wait; a later good read starts over', async () => {
+  let clock = Date.parse('2026-12-22T00:00:00Z');
+  const DAY = 24 * 3600_000;
+  const url = 'http://mock/api/v1/catalog/models';
+  const told = [];
+  const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mgo-prices-'));
+  const make = () => new Pricing({ now: () => clock, cacheDir, fetchImpl: async (u) => page(hiddenRead(u) ? [HIDDEN_FLASH] : CATALOG, false, null), wait: async () => {}, retryDelays: [], expiryLookMs: 5, onExpire: (...args) => { told.push(args); } });
+  const looks = () => new Promise((done) => setTimeout(done, 40));
+  const pricing = make();
+  try {
+    await pricing.get('modelgo', url);
+    const read = clock;
+    clock = read + DAY - 1000;
+    await looks();
+    assert.deepEqual(told, [], 'not a second early');
+    // Read again in time: the first day's end is nobody's business any more.
+    await pricing.get('modelgo', url, { force: true });
+    await pricing.settled();
+    clock = read + DAY + 1000;
+    await looks();
+    assert.deepEqual(told, [], 'judged by the later read');
+    clock = read + 2 * DAY;
+    await looks();
+    await looks();
+    assert.deepEqual(told, [['modelgo', url]], 'once');
+  } finally { pricing.close(); }
+  // Prices taken from disk run out just the same; nothing is told once unloaded.
+  clock -= DAY / 2;
+  const [next, closed] = [make(), make()];
+  try {
+    for (const one of [next, closed]) one.held('modelgo', url);
+    closed.close();
+    clock += DAY;
+    await looks();
+    assert.equal(told.length, 2, 'by the one still loaded');
+  } finally { next.close(); fs.rmSync(cacheDir, { recursive: true, force: true }); }
 });
 
 test('a hidden price in another currency than the public list is left out', async () => {

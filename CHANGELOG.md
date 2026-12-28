@@ -9,6 +9,7 @@
 - 🐞 配置里的 `reasoningLevels` 写了 `off` 时，不再把模型不认的值发出去，对话、标题和压缩上下文不会因此失败。
 - ⚡ 不能关闭思考、或插件不知道怎样关闭的模型，写了 `off` 也不再提供 Off，**模型管理**里该模型下面会写明原因。什么时候有效见[配置项](docs/configuration.zh.md#推理等级reasoninglevels)。
 - 🐞 `reasoningLevels` 里写了 `minimal` 时，默认菜单里有 Minimal 的 Claude 模型选这一档，不再发出 `minimal` 这个词，改为和不写时一样发 `low`。
+- 🐞 没在模型广场展示、但你仍在用或自己打开的模型（如 deepseek-v4.1-flash），现在也显示折扣标识；对照的是 ModelGo 标价，不计入“比官方价省”。
 - 👉 在不再提供 Off 的模型上：选过 Off 的会话，更新后要重新选一次档位；DSH 的默认档位如果是 Off，每个新会话都会提示不支持该档位，请把默认档位改成别的。
 
 ## 0.14.1

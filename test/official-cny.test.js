@@ -69,6 +69,16 @@ test('at 6.7, 6.6, 6.5 and 6.3 every CNY model with a price from the vendor stay
   assert.deepEqual(usd, [10.1493, 10.303, 10.4615, 10.7937]);
 });
 
+test('a hidden model has no say in the exchange rate', () => {
+  const table = tableOf(catalogAt(6.6));
+  const ids = [...SHIPPED.verified].filter(([id, seen]) => seen.currency === 'CNY' && table.prices[id]?.original).map(([id]) => id);
+  assert.ok(ids.length > 2 && officialsOf(table, SHIPPED)(ids[0]).cny);
+  // All but one vendor's models hidden: one vendor alone gives no rate.
+  const vendor = SHIPPED.verified.get(ids[0]).vendor;
+  const hidden = ids.filter((id) => SHIPPED.verified.get(id).vendor !== vendor);
+  assert.equal(officialsOf({ ...table, hidden }, SHIPPED)(ids[0]).official, false);
+});
+
 test('every part that asks gives the same answer at each rate: the Models page, the picker, a new call, Insight and the banner', async () => {
   const usage = { inputTokens: 1_000_000, outputTokens: 1_000_000, cacheReadTokens: 1_000_000 };
   for (const rate of RATES) {
