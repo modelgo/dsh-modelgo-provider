@@ -5,6 +5,7 @@
 ```sh
 npm test                 # 단위 테스트, 네트워크 불필요
 npm run smoke:e2e        # 실제 dsh + 로컬 모의 게이트웨이: 두 가지 채팅 프로토콜과 이미지 도구
+npm run smoke:voice      # 실제 dsh + 로컬 모의 음성 서비스 + 실제 Chrome: 음성 통화
 npm run smoke:live       # 환경 변수의 키로 실제 사이트를 읽기 전용 점검
 npm run release:check    # 릴리스 전 확인: 변경 이력에 "미출시" 항목이 남아 있지 않아야 함
 node scripts/mock-gateway.mjs   # 모의 게이트웨이만 실행해 키 입력란을 직접 시험

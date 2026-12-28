@@ -5,6 +5,7 @@
 ```sh
 npm test                 # unit tests, no network
 npm run smoke:e2e        # real dsh + local mock gateway: both chat protocols and the image tool
+npm run smoke:voice      # real dsh + a local stand-in for the voice model, in a real Chrome page: voice calls
 npm run smoke:live       # read-only check against the real site, using the key from the environment
 npm run release:check    # before a release: no changelog may still have an "Unreleased" section
 node scripts/mock-gateway.mjs   # the mock on its own, to try the key field by hand

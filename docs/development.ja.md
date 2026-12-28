@@ -5,6 +5,7 @@
 ```sh
 npm test                 # ユニットテスト（ネットワーク不要）
 npm run smoke:e2e        # 実際の dsh + ローカルのモックゲートウェイ：2 つのチャットプロトコルと画像ツール
+npm run smoke:voice      # 実際の dsh + ローカルの模擬音声サービス + 実際の Chrome：音声通話
 npm run smoke:live       # 環境変数のキーを使い、実際のサイトを読み取り専用で確認
 npm run release:check    # リリース前の確認：変更履歴に「未リリース」の節が残っていないこと
 node scripts/mock-gateway.mjs   # モックだけを起動し、キー入力欄を手動で試す

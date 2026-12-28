@@ -4,6 +4,10 @@
 
 🆕 New · ⚡ Changed · 🐞 Fixed · 👉 For you to do after updating
 
+## Unreleased
+
+- 🆕 **Voice call** (off by default, on the usage page): operate the computer by voice, interrupt any time. The main model does the work; steps that change things need your click. Your voice goes to ModelGo's voice model, billed by use: [Network and privacy](privacy.en.md#voice-calls).
+
 ## 0.14.2
 
 `2026-12-28`

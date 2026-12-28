@@ -32,6 +32,8 @@
 | `insight.enabled` | `true` | **Insight** タブ。タブを開くとこのコンピューターのセッションログを読んで集計する。オフのときは読みません（[ネットワークとプライバシー](privacy.ja.md#insight-が読み取る内容と保存する内容)を参照） |
 | `autoUpdate.enabled` | `false` | アイドル時にプラグインを自動で更新する（事前に知っておくべき 2 つのことを含め、[自動更新](updates.ja.md)を参照）。オフのときは、新しいバージョンをプラグインページで **Update** とともに案内します |
 | `newModelNotice.enabled` | `true` | Models タブを開くまで、サイドバーの ModelGo の横に新しいモデルの件数を表示する。「New」タグとフィルターはどちらの場合も残ります（`pricing.enabled` がオフの間も表示しません） |
+| `voice.enabled` | `false` | **Voice call**（音声通話）：DSH のウィンドウ内で話してパソコンを操作し、いつでも割り込める。通話中の音声は ModelGo のリアルタイム音声モデルに送られ、使用量に応じて課金されます（[ネットワークとプライバシー](privacy.ja.md#音声通話)を参照） |
+| `voice.idleSeconds` | `90` | 通話中に無音がこの秒数続くと、マイクをオフにして切断する。60〜300 |
 | `pricing.catalogURL` | サイトに応じる | 価格カタログのアドレス。空ならサイトのアドレスに合うものを選びます |
 | `catalogTtlMs` | `600000` | 取得したモデル一覧を再利用する時間 |
 | `streamIdleTimeoutMs` | `300000` | この時間応答がないストリームを中止する |

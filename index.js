@@ -19,7 +19,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import z from '@deepseek-ai/schemastery';
 import {
-  LlmError, RetryPolicySchema, attributionHeaders, resolveImageAttachmentAccess, resolveRetryPolicy,
+  LlmError, RetryPolicySchema, attributionHeaders, createUserMessage, resolveImageAttachmentAccess, resolveRetryPolicy,
 } from '@deepseek-ai/dsh-llm';
 import { credentialRef } from '@deepseek-ai/dsh-credentials';
 import { ModelGoAdapter } from './lib/adapter.js';
@@ -48,6 +48,9 @@ import { SITES, resolveSites, consoleLink } from './lib/sites.js';
 import { SESSION_CALLS, UsageLog, callOf, summarize, usageRow } from './lib/usage.js';
 import { Activity, DEFAULT_AUTO, PACKAGE, QUIET_MS, UpdateStore, Updater, commandFor, profileKeyOf, profileOf } from './lib/updates.js';
 import { redact, siteRoot } from './lib/util.js';
+import { IDLE_SECONDS, Voice } from './lib/voice.js';
+import { VoiceGate, isVoiceTask } from './lib/voice-gate.js';
+import { noteFor } from './lib/voice-words.js';
 
 /** The account's home directory, whatever HOME says here: a new terminal starts from this one. */
 const userHome = () => { try { return os.userInfo().homedir; } catch { return undefined; } };
@@ -134,6 +137,10 @@ export const Config = z.object({
   autoUpdate: z.object({
     enabled: z.boolean().default(DEFAULT_AUTO).description(`Install a new version of this plugin by itself, through DSH's plugin manager, once nothing is running: no ModelGo call for ${QUIET_MS / 60_000} minutes and no session busy. Off, the plugin page only offers the update.`),
   }).description('Plugin updates.'),
+  voice: z.object({
+    enabled: z.boolean().default(false).description('Voice calls in the DSH window: talk, interrupt, and hand tasks to the conversation\'s main model. While a call is open your voice goes to ModelGo\'s realtime voice model, charged by use.'),
+    idleSeconds: z.number().step(1).min(IDLE_SECONDS.min).max(IDLE_SECONDS.max).default(IDLE_SECONDS.default).description('Silence after which the microphone and the connection are turned off, in seconds.'),
+  }).description('Voice calls.'),
   catalogTtlMs: z.number().min(10_000).default(DEFAULT_TTL_MS).description('How long a fetched model list is reused before the site is asked again.'),
   streamIdleTimeoutMs: z.number().min(1000).max(2147483647).default(300_000).description('Abort a model stream that stays silent this long.'),
   retryPolicy: RetryPolicySchema,
@@ -623,6 +630,7 @@ export function apply(ctx, config) {
     try { ensureRegistration(); } catch (error) { ctx.logger.error(error); }
     syncImageTool();
     void obeyInsight();
+    if (!voiceConfig().enabled) voice.close();
     if (shownPickers !== (shownPickers = pickers())) {
       for (const site of sites()) { try { ctx.emit('llm/models-updated', site.id); } catch (error) { ctx.logger.warn(error); } }
     }
@@ -757,6 +765,63 @@ export function apply(ctx, config) {
     log: (line) => ctx.logger.warn(`modelgo: ${line}`),
   });
   ctx.effect(() => updater.schedule());
+
+  // ------------------------------------------------------------- voice calls
+  // Off until the user turns them on; off, nothing here connects anywhere (lib/voice.js).
+  const voiceConfig = () => {
+    const { enabled, idleSeconds } = current().voice ?? {};
+    const seconds = Number.isFinite(idleSeconds) ? idleSeconds : IDLE_SECONDS.default;
+    return { enabled: enabled === true, idleSeconds: Math.min(IDLE_SECONDS.max, Math.max(IDLE_SECONDS.min, seconds)) };
+  };
+  const service = (id) => { try { return ctx.get(id); } catch { return undefined; } };
+  const voice = new Voice({
+    config: voiceConfig,
+    site: () => structuredClone(sites()[0]),
+    requireKey: keyFor,
+    headers: (site) => ({ ...attributionHeaders(), ...clientHeadersFor(site) }),
+    agent: (sessionId) => { try { return ctx.get('agents')?.get?.(sessionId); } catch { return undefined; } },
+    begin: () => activity.begin(),
+    background: (sessionId, since = 0) => {
+      const agents = service('agents');
+      const all = agents?.list?.() ?? [];
+      const family = new Set([sessionId]);
+      // Agents an agent started, and those these started.
+      for (let size = 0; size !== family.size;) { size = family.size; for (const { session } of all) if (session?.header?.origin === 'subagent' && family.has(session.header.parentSession)) family.add(session.id); }
+      const jobs = service('jobs');
+      const running = [...family].flatMap((id) => (jobs?.list?.(id) ?? []).filter(({ owner, status, startedAt }) => owner === id && startedAt >= since && (status === 'running' || status === 'stopping')));
+      return running.length + all.filter(({ session, status }) => session?.id !== sessionId && family.has(session?.id) && status === 'running').length;
+    },
+    file: path.join(dataDir, 'voice-spend.json'),
+    log: (line) => ctx.logger.warn(`modelgo: ${redact(line)}`),
+    linesFile: path.join(dataDir, 'voice-connections.log'),
+  });
+  ctx.effect(() => () => voice.close());
+  // Nothing with consequences is done for a voice task before the user clicked (lib/voice-gate.js).
+  const gate = new VoiceGate({
+    agent: (sessionId) => service('agents')?.get?.(sessionId),
+    isRoot: (agent) => { const agents = service('agents'); return agent.session?.header?.origin !== 'subagent' && (typeof agents?.roots !== 'function' || agents.roots().includes(agent)); },
+    get ask() { const questions = service('userQuestions'); return typeof questions?.ask === 'function' ? (request) => questions.ask(request) : undefined; },
+    lang: () => voice.lang,
+    cwd: (agent) => { try { return service('workingDirectory')?.get?.(agent.session) ?? agent.session?.header?.cwd; } catch { return agent.session?.header?.cwd; } },
+    suspect: () => voice.used,
+  });
+  // The task's state is what DSH writes down about the session, nothing else (lib/voice-task.js).
+  ctx.on('session/event', (session, event) => { gate.sessionEvent(session, event); voice.sessionEvent(session, event); });
+  ctx.on('tools/pre-execute', (exec, next) => gate.preExecute(exec, next));
+  ctx.on('tools/result', (exec, result) => { gate.result(exec, result); });
+  // What the main model should know about a task given by voice goes in behind it, folded away like DSH's own context.
+  ctx.on('agent/pre-step', async (_step, next) => {
+    const decision = await next();
+    if (decision?.kind === 'reject' || !decision?.messages?.some?.(isVoiceTask)) return decision;
+    return { ...decision, messages: [...decision.messages, createUserMessage(noteFor(voice.lang))] };
+  }, { prepend: true });
+  // Questions only a click answers are looked at on their way and passed on as they are.
+  ctx.on('user-questions/request', (request, next) => {
+    const answered = voice.question(request?.agent?.id ?? request?.agent?.session?.id);
+    const answer = next();
+    if (answered) Promise.resolve(answer).then(answered, answered);
+    return answer;
+  }, { prepend: true });
 
   // ------------------------------------------------------------ settings page
   const panel = createPanel({
@@ -901,11 +966,12 @@ export function apply(ctx, config) {
     }),
     range: manifest.engines.dsh,
     imagesDir,
+    voice,
   });
   ctx.inject(['connection'], (scope) => {
     // Absent on hosts whose connection service takes no extra routes; the page then shows the key field alone.
     if (typeof scope.connection?.fetch?.register !== 'function') return;
-    for (const route of panelRoutes(panel, imagesDir, lifetime.signal)) scope.effect(() => scope.connection.fetch.register(route));
+    for (const route of panelRoutes(panel, imagesDir, lifetime.signal, voice)) scope.effect(() => scope.connection.fetch.register(route));
   });
 
   // ------------------------------------------------------------ logos in the model picker
