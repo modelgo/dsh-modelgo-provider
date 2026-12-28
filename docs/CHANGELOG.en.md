@@ -8,10 +8,10 @@
 
 `2026-12-28`
 
-- 🐞 With `off` in `reasoningLevels`, chats, titles and context compaction no longer fail over a value the model does not take; models the plugin cannot turn thinking off for no longer offer Off, and the **Models** tab says why. See [Configuration](configuration.en.md#reasoning-levels-reasoninglevels).
-- 🐞 With `minimal` listed in `reasoningLevels`, choosing Minimal on a Claude model whose default menu has it no longer sends the word `minimal`, but `low`, as it does without the list.
+- 🐞 With `off` in `reasoningLevels`, chats, titles and context compaction no longer fail over a value the model does not take; Off is no longer offered on models whose thinking the plugin cannot turn off, and the **Models** tab says why. See [Configuration](configuration.en.md#reasoning-levels-reasoninglevels).
+- 🐞 With `minimal` in `reasoningLevels`, Minimal on Claude models that have it by default now sends `low`, as without the list, not the word `minimal`; claude-haiku-4.5, claude-opus-4.5 and claude-sonnet-4.5 never sent that word and are unchanged.
 - 🐞 Models the marketplace does not show but you still use or have switched on (such as deepseek-v4.1-flash) now show their discount too; it is against ModelGo's list price and is not counted in **Saved vs. official**.
-- ⚡ When no new price for these models could be read for over 24 hours, a **Models** tab left open and the model picker now drop the old price and discount too; the **Models** tab says why, and they come back once a new price is read.
+- ⚡ When no new price for these models could be read for over 24 hours, a **Models** tab left open and the model picker drop the old price and discount too; the tab shows “no price”, with the reason on hover, until a new price is read.
 - 👉 On models that no longer offer Off, choose a level again after updating in sessions where Off was chosen; if DSH's default level is Off, change it, or every new session says the level is not supported.
 
 ## 0.14.1
