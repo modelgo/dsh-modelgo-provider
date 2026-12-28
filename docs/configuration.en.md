@@ -43,7 +43,7 @@ A model entry takes `id`, and optionally `name`, `contextWindow`, `maxTokens`, `
 
 The levels the picker offers: `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`. List only those the model supports. Without the field, the levels shipped with the plugin apply; with it, exactly your list does.
 
-Listing a level only decides whether it is offered. A level the plugin already ships for the model (for `off`, see below) sends exactly what it sends without the list; any other is sent by its own name.
+Listing a level only decides whether it is offered. A level the plugin already ships for the model (for `off`, see below) sends exactly what it sends without the list; any other is sent by its own name. Some models do not tell levels apart, and listing more of them has no extra effect.
 
 The rules for `off` below are only about a list you write yourself; without `reasoningLevels` nothing has changed.
 

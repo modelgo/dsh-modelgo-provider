@@ -8,7 +8,7 @@
 
 - 🐞 With `off` listed in `reasoningLevels` in the configuration, a value the model does not take is no longer sent, so chats, titles and context compaction no longer fail over it.
 - ⚡ Models that cannot turn thinking off, or that the plugin does not know how to, no longer offer Off even when `off` is listed; the **Models** tab says why under that model. See [Configuration](configuration.en.md#reasoning-levels-reasoninglevels) for when it works.
-- 🐞 With `minimal` listed in `reasoningLevels`, choosing Minimal on a Claude model no longer sends the word `minimal`, but `low`, as it does without the list.
+- 🐞 With `minimal` listed in `reasoningLevels`, choosing Minimal on a Claude model whose default menu has it no longer sends the word `minimal`, but `low`, as it does without the list.
 - 👉 On models that no longer offer Off: in a session where Off was chosen, choose a level again after updating. If DSH's default level is Off, every new session says the level is not supported, so change the default.
 
 ## 0.14.1
