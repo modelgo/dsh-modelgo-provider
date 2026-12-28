@@ -346,15 +346,19 @@ test('more ways to say a time or "later", in four languages', async () => {
 });
 
 test('a search with a date: asked about first, and "search now for tomorrow\'s …" goes through', async () => {
-  const goes = [['明天北京的天气', '现在搜一下明天北京的天气'], ['明天北京的天气', '马上帮我搜明天北京的天气。'], ['今晚的电影', '现在搜一下今晚的电影'], ['下周的机票', '现在查一下下周的机票'], ["tomorrow's weather in Beijing", "Search now for tomorrow's weather in Beijing"], ["tomorrow's weather in Beijing", "Now search for tomorrow's weather in Beijing"], ["tomorrow's weather in Beijing", "Search for tomorrow's weather in Beijing now"], ['明日の北京の天気', '今すぐ明日の北京の天気を検索して'], ['明日の天気', '明日の天気を今検索して'], ['내일 베이징 날씨', '지금 내일 베이징 날씨 검색해 줘'], ['내일 날씨', '내일 날씨 지금 검색해 줘']];
+  const goes = [['明天北京的天气', '现在搜一下明天北京的天气'], ['明天北京的天气', '请现在帮我搜明天北京的天气。'], ['今晚的电影', '现在搜一下今晚的电影'], ['下周的机票', '现在查一下下周的机票'], ["tomorrow's weather in Beijing", "Search now for tomorrow's weather in Beijing"], ["tomorrow's weather in Beijing", "Now search for tomorrow's weather in Beijing"], ["tomorrow's weather in Beijing", "Right now, search for tomorrow's weather in Beijing"], ['明日の北京の天気', '今すぐ明日の北京の天気を検索して'], ['明日の天気', '今明日の天気を検索して'], ['내일 베이징 날씨', '지금 내일 베이징 날씨 검색해 줘'], ['내일 날씨', '지금 바로 내일 날씨 검색해 줘']];
   for (const [search, said] of goes) {
-    await refusedForTime('open_website', { search }, said.replace(/现在|马上|\bnow ?|今すぐ|今(?=検)|지금 /giu, ''));
+    await refusedForTime('open_website', { search }, said.replace(/现在|(?:\bright )?\bnow,? ?|今すぐ|今(?=明)|지금 (?:바로 )?/giu, ''));
     const it = mac();
     assert.equal((await it.act('open_website', { search }, said)).output.done, true, said);
     assert.equal(new URL(it.opened()[0][0]).searchParams.get('q'), search, said);
   }
   const asks = [['天气', '现在搜一下十分钟后的天气'], ['天气', '现在搜一下天气，明天再打开微信'], ['酒店', '现在打开微信，明天搜一下酒店'], ['明天的天气', '现在搜一下明天的天气，等会儿再说'], ['酒店', '现在搜天气明天搜酒店'], ['天气', '现在搜一下明天三点的天气'], ['机票', '我现在忙明天搜机票'], ['机票', '现在有点忙，明天搜机票'], ['明天的天气', '先搜一下明天的天气'], ['明天现在的天气', '搜一下明天现在的天气'], ['flights', 'search now for flights later'], ['flights', 'open Notes now and search for flights tomorrow'], ['hotels', 'search now for flights and tomorrow for hotels'], ['tomorrow weather', 'first search for tomorrow weather'], ['明日の天気', 'まず明日の天気を検索して'], ['내일 날씨', '먼저 내일 날씨 검색해 줘'], ['天気', '今すぐ10分後の天気を検索して'], ['날씨', '지금 10분 뒤 날씨 검색해 줘']];
   for (const [search, said] of asks) await refusedForTime('open_website', { search }, said);
+  // "At once" on another day is that day, and "now" counts at the beginning alone: no date before it.
+  const day = [['航班', '明天马上搜一下航班'], ['机票', '明天早上立刻搜一下机票'], ['天气', '今晚马上帮我查天气'], ['机票', '下周一立即搜一下机票'], ['天气', '下周马上查一下天气'], ['航班', '周五现在搜航班'], ['新闻', '明早马上搜一下新闻'], ['flights', 'tomorrow right away search for flights'], ['flights', 'On Monday immediately search for flights'], ['flights', 'search for flights tomorrow right away'], ['flights', 'Search for flights on Monday immediately'], ['月曜日', '月曜日すぐに検索して'], ['天気', '明日すぐ天気を検索して'], ['날씨', '내일 바로 날씨 검색해 줘'],
+    ['明天北京的天气', '马上搜一下明天北京的天气'], ['天气', '立刻搜一下明天的天气'], ['weather', 'immediately search for the weather tomorrow'], ['flights', 'search for flights tomorrow now'], ['flights', 'tomorrow, now search for flights'], ['flights', 'now tomorrow search for flights'], ['航班', '现在周五搜航班'], ['航班', '明天现在搜一下航班'], ['明日の天気', '明日の天気を今検索して'], ['明日の天気', 'すぐ明日の天気を検索して'], ['天気', '今月曜日に天気を検索して'], ['내일 날씨', '내일 날씨 지금 검색해 줘'], ['내일 날씨', '바로 내일 날씨 검색해 줘'], ['날씨', '지금 월요일에 날씨 검색해 줘'], ['今日の天気', '今日の天気を来週検索して'], ['今週末の天気', '今週末の天気を検索して'], ['今晩の映画', '今晩の映画を検索して']];
+  for (const [search, said] of day) await refusedForTime('open_website', { search }, said);
   // Only a search: "now" beside a date does not open, or turn anything up.
   await refusedForTime('open_app', { name: '微信' }, '现在打开微信看明天的安排');
   await refusedForTime('open_website', { address: 'github.com' }, '现在打开 GitHub 看明天的安排');
