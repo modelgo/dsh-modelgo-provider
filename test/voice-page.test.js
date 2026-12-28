@@ -47,6 +47,7 @@ async function page({ enabled = true, lang = 'zh', deny, session = {}, undeclare
     ...(insecure ? { windowMore: { isSecureContext: false } } : {}),
     ...(browser ? { mediaDevices, globals: { AudioContext, fetch, atob, btoa, TextDecoder, Blob, Uint8Array, Int16Array, Float32Array } } : {}),
     answer: async (name, payload) => {
+      if (name === 'voiceInfo') await it.slow;
       if (name === 'voiceInfo') return { ok: true, value: { available: true, supported: true, writable: true, enabled, idleSeconds: 90, today: { usd: 0, uncounted: 0, calls: 0 }, ...info } };
       if (name === 'voiceAct' && acts[payload.action]) return acts[payload.action]();
       // The rest of the page is still being read: this test is not about it.
@@ -311,6 +312,22 @@ test('the switch says what it means; on, there is a start button and the day\'s 
   await turns();
   assert.deepEqual(it.client.calls.filter((call) => call.method === 'modelgo.setVoice').map((call) => call.payload), [{ enabled: false }]);
   assert.equal(it.tracks[0].stopped, true, 'switched off, the call is over here too');
+});
+
+test('what was read before the switch was moved does not move it back', async () => {
+  const it = await page({ enabled: false });
+  let arrive;
+  it.slow = new Promise((resolve) => { arrive = resolve; });
+  const { main } = await section(it);
+  const toggle = () => main.find((node) => node.props['aria-describedby'] === 'mgo-voice-about')[0];
+  toggle().props.onChange({ target: { checked: true } });
+  await main.settle();
+  assert.equal(toggle().props.checked, true);
+  arrive();
+  await turns();
+  await main.settle();
+  assert.equal(toggle().props.checked, true);
+  assert.equal(main.find((node, text) => node.type === 'button' && text === '开始通话').length, 1);
 });
 
 test('a DSH whose plugin side has no voice calls: nothing at all', async () => {

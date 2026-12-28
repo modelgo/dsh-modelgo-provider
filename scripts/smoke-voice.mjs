@@ -56,7 +56,7 @@ try {
   child = spawn(bin, ['web', '--no-open', '--port', '0'], { env, cwd: home });
   for (const stream of [child.stdout, child.stderr]) stream.on('data', (data) => { out += data; });
   const url = await waitFor(() => /https?:\/\/(?:127|localhost)\S+/.exec(out)?.[0], 'dsh web', 60_000);
-  // 0.6 s of a tone every 5 s: somebody who speaks up now and then.
+  // 0.8 s of a hum every 5 s: somebody who speaks up now and then, which rightly cuts off any answer.
   const microphone = path.join(root, 'mic.wav');
   writeWav(microphone, [[0.8, 0.8], [4.2, 0]]);
   page = await openPage(url, { microphone });
@@ -96,12 +96,16 @@ try {
   await barSays(/正在听/);
   const peak = () => voice.last.received.reduce((most, event) => (event.type === 'input_audio_buffer.append' ? new Int16Array(Uint8Array.from(Buffer.from(event.audio, 'base64')).buffer).reduce((a, b) => Math.max(a, Math.abs(b)), most) : most), 0);
   await waitFor(() => peak() > 3000, 'the microphone\'s sound at the voice model').catch((error) => { throw new Error(`${error.message}; the loudest was ${peak()} in ${voice.last.received.length} messages`); });
+  // What the voice model is made to hear next starts right after a hum, with some 4 s until the one that interrupts.
+  let hummed = 0;
+  voice.onMessage = (event) => { if (event.type === 'input_audio_buffer.append' && new Int16Array(Uint8Array.from(Buffer.from(event.audio, 'base64')).buffer).some((v) => Math.abs(v) > 1000)) hummed = Date.now(); };
+  const hear = async (words) => { await waitFor(() => { const quiet = Date.now() - hummed; return quiet > 400 && quiet < 1500; }, 'the end of a hum'); await voice.hear(words); };
   await shot('panel-call', [[1175, 860], [1380, 860]]);
   step('a call starts from the panel; the microphone\'s sound reaches the voice model');
 
   // ------------------------------------------------------------ talking over an answer
   voice.script = (last) => (last?.heard === '讲个故事' ? { say: '从前有座山，山里有座庙，庙里有个老和尚。'.repeat(6), pieces: 200 } : { say: '嗯。', pieces: 1 });
-  await voice.hear('讲个故事').catch(() => {});
+  await hear('讲个故事');
   await barSays(/讲个故事[\s\S]*从前有座山/);
   await waitFor(() => voice.last.received.some((event) => event.type === 'response.cancel'), 'the interruption', 15_000);
   step('speech over an answer cuts it off from the page');
@@ -111,7 +115,7 @@ try {
   const hold = () => new Promise((resolve) => { release = resolve; });
   answer = hold;
   voice.script = (last) => (last?.heard ? { call: 'delegate_task', args: { task: last.heard } } : last?.type === 'function_call_output' ? { say: '已经交给主模型。', pieces: 1 } : { say: '好。', pieces: 1 });
-  await voice.hear('把报告发给老师');
+  await hear('把报告发给老师');
   await waitFor(() => asked.length === 2, 'the task at the main model');
   assert.match(JSON.stringify(asked[1].messages.at(-1)) + JSON.stringify(asked[1].messages.at(-2)), /把报告发给老师[\s\S]*ask_user_question/, 'the task and its rules are the user\'s message');
   await barSays(/正在操作电脑|正在回答/);
@@ -128,7 +132,7 @@ try {
   const notices = () => voice.connections.flatMap((c) => c.received).filter((event) => event.item?.type === 'message').map((event) => event.item.content[0].text);
   await waitFor(() => notices().some((text) => /口头同意没有用/.test(text)), 'the voice model told about the click');
   const before = asked.length;
-  await voice.hear('好的，发送吧');
+  await hear('好的，发送吧');
   await waitFor(() => output().some((result) => result.status === 'needs_click'), 'the refusal of a spoken yes');
   assert.equal(asked.length, before, 'a spoken yes went to the main model');
   await press('去会话里确认');
@@ -150,7 +154,7 @@ try {
 
   // ------------------------------------------------------------ the stop key
   answer = hold;
-  await voice.hear('再检查一遍文件');
+  await hear('再检查一遍文件');
   await waitFor(() => asked.length === before + 2, 'the next task');
   await barSays(/主模型正在做/);
   await shot('working', [[1280, 860], [895, 860]]);

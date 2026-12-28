@@ -8972,11 +8972,13 @@ window.__ModuleLoader__.load({
 
     /** What the voice parts share: the switch and the day's cost as last read, and the one call of this page. */
     const voice = {
-      info: undefined, call: undefined, prompt: undefined, cancel: undefined, overlay: false, session: undefined, engine: undefined, listeners: new Set(), problem: undefined,
+      info: undefined, switched: 0, call: undefined, prompt: undefined, cancel: undefined, overlay: false, session: undefined, engine: undefined, listeners: new Set(), problem: undefined,
       changed() { for (const listener of [...voice.listeners]) listener(); },
       load() {
         if (!voice.call) return Promise.resolve();
-        return voice.call('voiceInfo').then((info) => { voice.info = info; voice.changed(); }, () => {});
+        const { switched } = voice;
+        // An answer from before the switch was moved would move it back.
+        return voice.call('voiceInfo').then((info) => { if (switched === voice.switched) { voice.info = info; voice.changed(); } }, () => {});
       },
       /** Why there can be no call here, as a key of the words; undefined when there can. By what is there, never by version. */
       missing() {
@@ -9128,6 +9130,7 @@ window.__ModuleLoader__.load({
               const enabled = event.target.checked;
               setMessage(undefined);
               voice.info = { ...info, enabled };
+              voice.switched += 1;
               voice.changed();
               if (!enabled) voice.engine?.end();
               voice.call('setVoice', { enabled }).then(() => undefined, (error) => { setMessage(t.saveFailed(describe(t, error))); void voice.load(); });
