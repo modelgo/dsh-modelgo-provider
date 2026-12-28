@@ -94,12 +94,17 @@ try {
 
   // ------------------------------------------------------------ off until turned on
   await until('[...document.querySelectorAll("button")].some((b) => b.innerText.trim() === "ModelGo" || b.getAttribute("aria-label") === "ModelGo")', 'the plugin in the sidebar', 40_000);
-  // DSH's welcome comes a moment after the page, on the versions that have one.
+  // DSH's welcome comes a moment after the page, on the versions that have one: later on a busy machine, and then over
+  // the message box, where it takes the typing. So it is looked for until the message can be sent.
   await press('继续', 'document', 4000).catch(() => {});
+  const box = '[...document.querySelectorAll("[contenteditable=true],textarea")].find((el) => el.offsetParent)';
   const say = async (text) => {
-    await until('(() => { const el = [...document.querySelectorAll("[contenteditable=true],textarea")].find((el) => el.offsetParent); el?.focus(); return Boolean(el); })()', 'the message box');
-    await page.type(text);
-    await press('发送消息');
+    await waitFor(async () => {
+      await press('继续', 'document', 50).catch(() => {});
+      if (!await evaluate(`(() => { const el = ${box}; el?.focus(); return Boolean(el) && document.activeElement === el; })()`)) return false;
+      if (!await evaluate(`(${box}.value ?? ${box}.textContent).includes(${JSON.stringify(text)})`)) await page.type(text);
+      return press('发送消息', 'document', 1000).then(() => true, () => false);
+    }, `"${text}" sent`, 20_000);
   };
   await say('打个招呼');
   await waitFor(() => asked.length === 1, 'the first message at the main model');

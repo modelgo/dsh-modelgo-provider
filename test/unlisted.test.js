@@ -656,3 +656,59 @@ test('a public model turned on by hand stays when it leaves the marketplace late
   await settled(plugin);
   assert.deepEqual((await save(plugin, mock, { changes: { [OLD]: true } })).turnedOn, [OLD]);
 }));
+
+// DSH holds the picker's list until told to list again: a discount must not stay there once its price is too old.
+test('a turned-on model\'s price running out: the picker is told once and drops its discount, the page is told why; nothing is said when it was read again', async () => {
+  const promoted = { ...entry(OLD), promotion: { original_input_per_1m: '1000', original_output_per_1m: '1000' } };
+  const real = globalThis.fetch;
+  let up = true;
+  globalThis.fetch = async (url) => {
+    const u = new URL(String(url));
+    if (u.pathname.includes('/v1/models')) return Response.json({ data: SERVED.map((id) => ({ id, public_protocols: ['anthropic_messages'] })) });
+    if (!u.pathname.includes('/catalog/models')) throw new TypeError('offline');
+    if (!up) return new Response('{}', { status: 404 });
+    return Response.json({ data: { items: u.searchParams.get('include_hidden') === 'true' ? [promoted] : CATALOG.filter((m) => LISTED.includes(m.model_id)) } });
+  };
+  fs.rmSync(path.join(home, 'plugin-data'), { recursive: true, force: true });
+  const plugins = [];
+  const start = () => { plugins.push(startPlugin({ key: MOCK_KEY, config: { sites: { modelgo: { picker: { turnedOn: [OLD] } } } } })); return plugins.at(-1); };
+  /** What is on disk, made to run out `left` ms from now. */
+  const aged = (left) => {
+    const file = JSON.parse(fs.readFileSync(pricesFile, 'utf8'));
+    file.hiddenState.at = Date.now() - DAY + left;
+    fs.writeFileSync(pricesFile, JSON.stringify(file));
+  };
+  const badge = async (plugin) => (await plugin.adapter.listModels('modelgo')).find((m) => m.id === OLD)?.badge?.text.zh;
+  const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+  try {
+    const first = start();
+    await settled(first);
+    assert.match(await badge(first), /折/);
+    first.dispose();
+
+    // The catalog cannot be read when the day is over.
+    up = false;
+    aged(1000);
+    const left = start();
+    assert.match(await badge(left), /折/, 'still good');
+    await pause(100);
+    assert.equal(signals(left), 0);
+    await until(() => signals(left) > 0, 'the picker told');
+    assert.equal(await badge(left), undefined);
+    const { value } = await left.call('pricing');
+    assert.deepEqual(value.unpriced.find((u) => u.id === OLD), { id: OLD, reason: 'expired' });
+    assert.equal(value.official.models[OLD], undefined, 'no discount left over');
+    await pause(100);
+    assert.equal(signals(left), 1, 'told once');
+    left.dispose();
+
+    // It can: the same prices, read anew, and nothing to tell.
+    up = true;
+    aged(1000);
+    const renewed = start();
+    assert.match(await badge(renewed), /折/);
+    await pause(1300);
+    assert.equal(signals(renewed), 0);
+    assert.match(await badge(renewed), /折/);
+  } finally { for (const plugin of plugins) plugin.dispose(); globalThis.fetch = real; }
+});

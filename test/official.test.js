@@ -393,10 +393,21 @@ test('an official price is the one checked: each dimension apart, in its currenc
   assert.equal(officialFor('gpt-5', gpt, parseOfficial({ catalog_verified: ['gpt-5'] })).official, false);
 });
 
-test('a hidden model and a model named overstated get nothing, before the list\'s vendor price is looked at', () => {
+test('a hidden model gets its struck-out price as the list price, never as official; a model named overstated gets nothing', () => {
   const withEntry = parseOfficial({ models: { 'gpt-5': { input: 3, output: 30 } }, catalog_overstated: [] });
-  assert.equal(officialFor('gpt-5', prices['gpt-5'], withEntry, { hidden: ['gpt-5'] }), undefined);
-  assert.equal(officialFor('gpt-5', prices['gpt-5'], withEntry, { hidden: new Set(['gpt-5']) }), undefined);
+  const was = prices['gpt-5'].original;
+  const checked = parseOfficial({ catalog_verified: { 'gpt-5': { currency: 'USD', input: was.input, output: was.output } } });
+  for (const list of [withEntry, checked]) {
+    for (const hidden of [['gpt-5'], new Set(['gpt-5'])]) {
+      const entry = officialFor('gpt-5', prices['gpt-5'], list, { hidden });
+      assert.deepEqual(entry, { ...was, from: 'catalog', official: false, currency: 'USD' });
+      assert.equal(officialOnly(entry), undefined, 'no saving is counted against it');
+    }
+  }
+  const { original: _, ...plain } = prices['gpt-5'];
+  assert.equal(officialFor('gpt-5', plain, withEntry, { hidden: ['gpt-5'] }), undefined, 'no struck-out price: nothing, not the list\'s entry');
+  const overstated = parseOfficial({ catalog_overstated: ['gpt-5'] });
+  assert.equal(officialFor('gpt-5', prices['gpt-5'], overstated, { hidden: ['gpt-5'] }), undefined);
   assert.equal(officialFor('gpt-5', prices['gpt-5'], parseOfficial({ models: { 'gpt-5': { input: 3, output: 30 } }, catalog_overstated: ['gpt-5'] })), undefined);
 });
 

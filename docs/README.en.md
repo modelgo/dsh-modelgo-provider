@@ -23,7 +23,7 @@ Desktop app: **Plugins → Add plugin**, enter `@model-go/dsh-modelgo-provider`.
 Command line:
 
 ```sh
-dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.14.1
+dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.14.2
 ```
 
 Use `--profile tui` or `--profile headless` for those profiles.
@@ -84,6 +84,7 @@ export MODELGO_API_KEY=mgk_...
 | 🧮 **Know roughly what you spend** | Each answer shows its estimated cost, and the **Usage** tab adds it up by day, model and project. |
 | ⏰ **Avoid peak-hour prices** | Tells you when the conversation's model is in peak hours, and which models cost less right now. |
 | 🎨 **Generate images in a conversation** | Turn it on in the **Images** tab, then ask for a picture; off by default, and **every image is charged**. |
+| 🎙️ **Hand over tasks by talking** | **Voice call**: talk, and interrupt at any time; off by default, turned on in the **Usage** tab, and **charged by use**. |
 | 🩺 **Find out why a model does not work** | **Self-check and updates**, at the foot of the **Usage** tab, goes through the network, key and models, and says what to do next. |
 | 🔄 **Update the plugin** | The page says when a new version is out, and two clicks install it; automatic updates are off by default. |
 

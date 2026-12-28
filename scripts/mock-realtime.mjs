@@ -1,5 +1,5 @@
 /**
- * A stand-in for ModelGo's realtime voice model: the DashScope Realtime protocol over a WebSocket at
+ * A stand-in for ModelGo's realtime voice model: the same events over a WebSocket at
  * /api-ws/v1/realtime, with the order of events recorded from the real one (test/fixtures/voice/*.json). It costs
  * nothing, needs no key and no dependency, and "hears" what a test tells it to:
  *
