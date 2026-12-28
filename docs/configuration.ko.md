@@ -32,6 +32,8 @@
 | `insight.enabled` | `true` | **Insight** 탭. 탭을 열면 이 컴퓨터의 세션 로그를 읽어 집계. 꺼져 있으면 읽지 않음([네트워크와 개인정보 보호](privacy.ko.md#insight가-읽고-저장하는-내용) 참고) |
 | `autoUpdate.enabled` | `false` | 유휴 상태일 때 플러그인을 자동으로 업데이트(먼저 알아 둘 두 가지를 포함해 [자동 업데이트](updates.ko.md) 참고). 꺼져 있으면 새 버전을 플러그인 페이지에서 **Update**와 함께 안내합니다 |
 | `newModelNotice.enabled` | `true` | Models 탭을 열 때까지 사이드바의 ModelGo 옆에 새 모델 개수 표시. "New" 태그와 필터는 어느 쪽이든 유지됩니다(`pricing.enabled`가 꺼져 있을 때도 표시하지 않음) |
+| `voice.enabled` | `false` | **Voice call**(음성 통화): DSH 창에서 말로 컴퓨터를 조작하고 언제든 끼어들 수 있음. 통화 중 음성은 ModelGo의 실시간 음성 모델로 전송되며 사용량에 따라 과금됩니다([네트워크와 개인정보 보호](privacy.ko.md#음성-통화) 참고) |
+| `voice.idleSeconds` | `90` | 통화 중 이 시간(초) 동안 조용하면 마이크를 끄고 연결을 끊음. 60–300 |
 | `pricing.catalogURL` | 사이트별 | 가격 카탈로그 주소. 비어 있으면 사이트 주소에 맞는 것을 고릅니다 |
 | `catalogTtlMs` | `600000` | 가져온 모델 목록을 재사용하는 시간 |
 | `streamIdleTimeoutMs` | `300000` | 이 시간 동안 응답이 없는 스트림을 중단 |

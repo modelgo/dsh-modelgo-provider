@@ -132,10 +132,11 @@ export const REFUSALS = {
  * @param options.keyInfo - () => `[status, body, headers]` for `GET /v1/key`.
  * @param options.gemini - the whole answer to a Gemini image request, instead of one with a picture.
  * @param options.unlisted - `{ id: protocols }`: models it answers for that its list does not name.
+ * @param options.chat - `(body) => undefined | { text } | { call: { name, args } }`, or a promise of it: what a Chat Completions request gets, instead of the usual reply.
  * @param options.refuse - () => why to refuse chats (402), a name in {@link REFUSALS}, or undefined.
  * @returns the origin, every request seen so far, and a close function.
  */
-export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-sonnet-5'], imageDelayMs = 0, catalog = CATALOG, catalogDelayMs = 0, hidden = [], hiddenDelayMs = 0, usage = { input: 5, cached: 0, output: 3 }, thinkMs = 0, listing = {}, keyInfo, refuse, gemini, unlisted = {} } = {}) {
+export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-sonnet-5'], imageDelayMs = 0, catalog = CATALOG, catalogDelayMs = 0, hidden = [], hiddenDelayMs = 0, usage = { input: 5, cached: 0, output: 3 }, thinkMs = 0, listing = {}, keyInfo, refuse, gemini, unlisted = {}, chat } = {}) {
   const offered = (id) => unlisted[id] ?? protocolsOf(id);
   const seen = [];
   const server = http.createServer(async (req, res) => {
@@ -213,6 +214,13 @@ export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-so
       return json(res, 400, { error: { message: 'invalid temperature: only 1 is allowed for this model', type: 'invalid_request_error', param: null, code: 400 } });
     }
     if (req.method === 'POST' && route === '/v1/chat/completions') {
+      const planned = await chat?.(payload);
+      if (planned) {
+        const part = (delta, finish = null) => `data: ${JSON.stringify({ id: 'chatcmpl-smoke', object: 'chat.completion.chunk', created: 1, model: payload.model, choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
+        return sse(res, planned.call
+          ? [part({ role: 'assistant', content: '' }), part({ tool_calls: [{ index: 0, id: `call_${seen.length}`, type: 'function', function: { name: planned.call.name, arguments: JSON.stringify(planned.call.args) } }] }), part({}, 'tool_calls'), 'data: [DONE]\n\n']
+          : [part({ role: 'assistant', content: planned.text }), part({}, 'stop'), 'data: [DONE]\n\n']);
+      }
       // What came in since the model last spoke; DSH may add context messages of its own after the prompt.
       const since = payload.messages.slice(payload.messages.findLastIndex((m) => m.role === 'assistant') + 1);
       const asked = since.filter((m) => m.role === 'user');

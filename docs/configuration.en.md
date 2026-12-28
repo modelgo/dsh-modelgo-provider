@@ -32,6 +32,8 @@ Everything is optional. Override the plugin row in your profile's `cordis.patch.
 | `insight.enabled` | `true` | The **Insight** tab: read this computer's session logs once the tab is opened; off, none is read (see [Network and privacy](privacy.en.md#what-insight-reads-and-keeps)) |
 | `autoUpdate.enabled` | `false` | Update the plugin by itself while idle (see [Automatic updates](updates.en.md), including the two things to know first); off, a new version is announced on the plugin page with **Update** |
 | `newModelNotice.enabled` | `true` | Count newly launched models beside ModelGo in the sidebar until the Models tab is opened; the "New" tags and filter stay either way (also off while `pricing.enabled` is off) |
+| `voice.enabled` | `false` | **Voice call**: operate the computer by talking in the DSH window, and interrupt at any time; during a call your voice goes to ModelGo's realtime voice model, charged by use (see [Network and privacy](privacy.en.md#voice-calls)) |
+| `voice.idleSeconds` | `90` | Seconds of silence after which a call turns the microphone off and disconnects, 60–300 |
 | `pricing.catalogURL` | by site | Price catalog address; empty picks the one matching the site address |
 | `catalogTtlMs` | `600000` | How long a fetched model list is reused |
 | `streamIdleTimeoutMs` | `300000` | Abort a stream that stays silent this long |

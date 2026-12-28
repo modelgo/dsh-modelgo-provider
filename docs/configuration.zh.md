@@ -32,6 +32,8 @@
 | `insight.enabled` | `true` | **会话洞察**页签：打开页签后读取本机的会话日志并统计；关闭后不读取（见[网络与隐私](privacy.zh.md#洞察读什么存什么)） |
 | `autoUpdate.enabled` | `false` | 是否在空闲时自动更新插件（见[自动更新](updates.zh.md)，包括打开前要知道的两件事）；关掉时有新版本在插件页提示，点**更新**即可 |
 | `newModelNotice.enabled` | `true` | 是否在侧栏 ModelGo 旁标出新上线模型的数量，打开模型管理页签后消失；“新”标识和筛选不受影响（`pricing.enabled` 关闭时也不显示） |
+| `voice.enabled` | `false` | **语音通话**：在 DSH 窗口里用说话操作电脑，可以随时打断；通话时声音会发给 ModelGo 的实时语音模型，按用量计费（见[网络与隐私](privacy.zh.md#语音通话)） |
+| `voice.idleSeconds` | `90` | 通话中安静多少秒后关闭麦克风并断开，60–300 |
 | `pricing.catalogURL` | 按站点 | 价格目录地址；不填时按站点地址选择 |
 | `catalogTtlMs` | `600000` | 模型列表的缓存时长 |
 | `streamIdleTimeoutMs` | `300000` | 流式响应静默超过该时长则中止 |

@@ -6,6 +6,7 @@
 
 ## 未发布
 
+- 🆕 **语音通话**（默认关闭，在**用量统计**页底部打开）：在 DSH 窗口里用说话操作电脑，随时可以打断，任务交给当前会话的主模型，按 Esc 立即停止。声音会发给 ModelGo 的实时语音模型，按用量计费，见[网络与隐私](docs/privacy.zh.md#语音通话)。
 - 🐞 配置里的 `reasoningLevels` 写了 `off` 时，不再把模型不认的值发出去，对话、标题和压缩上下文不会因此失败。
 - ⚡ 不能关闭思考、或插件不知道怎样关闭的模型，写了 `off` 也不再提供 Off，**模型管理**里该模型下面会写明原因。什么时候有效见[配置项](docs/configuration.zh.md#推理等级reasoninglevels)。
 - 🐞 `reasoningLevels` 里写了 `minimal` 时，默认菜单里有 Minimal 的 Claude 模型选这一档，不再发出 `minimal` 这个词，改为和不写时一样发 `low`。

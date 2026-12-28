@@ -6,6 +6,7 @@
 
 ## Unreleased
 
+- 🆕 **Voice call** (off by default, at the foot of the usage page): operate the computer by voice, interrupt any time; the conversation's main model does the work and Esc stops it. Your voice goes to ModelGo's voice model, billed by use: [Network and privacy](privacy.en.md#voice-calls).
 - 🐞 With `off` listed in `reasoningLevels` in the configuration, a value the model does not take is no longer sent, so chats, titles and context compaction no longer fail over it.
 - ⚡ Models that cannot turn thinking off, or that the plugin does not know how to, no longer offer Off even when `off` is listed; the **Models** tab says why under that model. See [Configuration](configuration.en.md#reasoning-levels-reasoninglevels) for when it works.
 - 🐞 With `minimal` listed in `reasoningLevels`, choosing Minimal on a Claude model whose default menu has it no longer sends the word `minimal`, but `low`, as it does without the list.

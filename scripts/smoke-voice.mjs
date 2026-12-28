@@ -1,0 +1,185 @@
+#!/usr/bin/env node
+/**
+ * A voice call from end to end on the real DSH (`dsh web`) in a real browser: this repo's plugin, installed into an
+ * isolated home, a stand-in for the voice model (scripts/mock-realtime.mjs) and one for the main model
+ * (scripts/mock-gateway.mjs). The microphone is a file, the loudspeaker is mute, no real key is used and nothing
+ * reaches the network. It proves what unit tests cannot: DSH's own log, questions, prompts and stop are what
+ * lib/voice-task.js takes them for, on the DSH it is run with.
+ *
+ *   node scripts/smoke-voice.mjs
+ *   DSH_BIN=/path/to/dsh SHOTS=/tmp/shots node scripts/smoke-voice.mjs
+ */
+import assert from 'node:assert/strict';
+import { execFile, spawn } from 'node:child_process';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { promisify } from 'node:util';
+import { MOCK_KEY, startMockGateway } from './mock-gateway.mjs';
+import { startRealtime } from './mock-realtime.mjs';
+import { pack } from './pack.mjs';
+import { openPage, writeWav } from './voice-browser.mjs';
+
+const bin = process.env.DSH_BIN ?? 'dsh';
+const { SHOTS } = process.env;
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-modelgo-voice-'));
+const home = path.join(root, 'home');
+fs.mkdirSync(home);
+const env = { PATH: process.env.PATH, HOME: home, DSH_HOME: path.join(home, '.dsh'), TMPDIR: root, NO_COLOR: '1', LANG: 'zh_CN.UTF-8', MODELGO_API_KEY: MOCK_KEY };
+const waitFor = async (check, what, ms = 10_000) => { for (const end = Date.now() + ms; ;) { const value = await check(); if (value) return value; if (Date.now() > end) throw new Error(`waited in vain for: ${what}`); await new Promise((r) => { setTimeout(r, 30); }); } };
+const step = (text) => console.log(`ok: ${text}`);
+
+/** The main model: what it does next is decided here, request by request. */
+let answer = () => ({ text: '你好' });
+const asked = [];
+const gateway = await startMockGateway({ chat: (body) => {
+  // DSH's own side calls (a title) are not the conversation.
+  if (!body.tools?.length) return { text: '标题' };
+  asked.push(body);
+  return answer(body);
+} });
+const voice = await startRealtime({ key: MOCK_KEY, pace: 60, thinkMs: 60, handle: (req, res) => {
+  const { hostname, port } = new URL(gateway.origin);
+  req.pipe(http.request({ hostname, port, path: req.url, method: req.method, headers: req.headers }, (from) => { res.writeHead(from.statusCode, from.headers); from.pipe(res); })).on('error', () => res.destroy());
+  return true;
+} });
+
+let child;
+let page;
+try {
+  const { tarball } = await pack(root);
+  await promisify(execFile)(bin, ['plugin', '--profile', 'web', 'add', '--workspace-root', tarball], { env, cwd: home, timeout: 120_000 });
+  const patch = path.join(env.DSH_HOME, 'profiles', 'web', 'cordis.patch.yml');
+  fs.writeFileSync(patch, `- id: modelgo\n  config:\n    sites:\n      modelgo: ${JSON.stringify({ baseURL: voice.url })}\n- id: agent-default-model\n  config: { provider: modelgo, model: gpt-5 }\n`);
+  let out = '';
+  child = spawn(bin, ['web', '--no-open', '--port', '0'], { env, cwd: home });
+  for (const stream of [child.stdout, child.stderr]) stream.on('data', (data) => { out += data; });
+  const url = await waitFor(() => /https?:\/\/(?:127|localhost)\S+/.exec(out)?.[0], 'dsh web', 60_000);
+  // 0.6 s of a tone every 5 s: somebody who speaks up now and then.
+  const microphone = path.join(root, 'mic.wav');
+  writeWav(microphone, [[0.8, 0.8], [4.2, 0]]);
+  page = await openPage(url, { microphone });
+  const { evaluate, until } = page;
+  // The plugin page is 280 px narrower than the window: 895 and 1100.
+  const shot = async (name, widths = [[1280, 860]]) => { if (SHOTS) for (const [w, h] of widths) { await page.resize(w, h); await new Promise((r) => { setTimeout(r, 250); }); await page.shot(path.join(SHOTS, `${name}-${w}.png`)); } await page.resize(1280, 860); };
+  const press = (words, scope = 'document', ms = 8000) => until(`(() => { const b = [...${scope}.querySelectorAll('button,[role=button],[role=radio],[role=option],label')].find((b) => !b.disabled && ((b.getAttribute('aria-label') ?? '') === ${JSON.stringify(words)} || b.innerText?.trim() === ${JSON.stringify(words)})); if (!b) return false; b.click(); return true; })()`, `a button "${words}"`, ms);
+  const bar = () => evaluate('document.querySelector(".mgo-voice")?.innerText ?? ""');
+  const barSays = (pattern, what = String(pattern), ms) => waitFor(async () => { const text = await bar(); return pattern.test(text) && text; }, `${what} on the bar`, ms).catch(async (error) => { throw new Error(`${error.message}\nit says: ${await bar()}`); });
+
+  // ------------------------------------------------------------ off until turned on
+  await until('[...document.querySelectorAll("button")].some((b) => b.innerText.trim() === "ModelGo" || b.getAttribute("aria-label") === "ModelGo")', 'the plugin in the sidebar', 40_000);
+  // DSH's welcome comes a moment after the page, on the versions that have one.
+  await press('继续', 'document', 4000).catch(() => {});
+  const say = async (text) => {
+    await until('(() => { const el = [...document.querySelectorAll("[contenteditable=true],textarea")].find((el) => el.offsetParent); el?.focus(); return Boolean(el); })()', 'the message box');
+    await page.type(text);
+    await press('发送消息');
+  };
+  await say('打个招呼');
+  await waitFor(() => asked.length === 1, 'the first message at the main model');
+  assert.equal(await evaluate('document.querySelectorAll(".mgo-voice-button").length'), 0, 'a button though voice calls are off');
+  await press('ModelGo');
+  await until('Boolean(document.querySelector(".mgo-voice-card"))', 'the voice section');
+  assert.equal(await evaluate('document.querySelector(".mgo-voice-card .mgo-switch").checked'), false, 'voice calls are on by default');
+  await evaluate('document.querySelector(".mgo-voice-card").scrollIntoView({ block: "center" })');
+  await shot('panel-off', [[1175, 860], [1380, 860]]);
+  await evaluate('document.querySelector(".mgo-voice-card .mgo-switch").click()');
+  await waitFor(() => /voice:[\s\S]*enabled: true/.test(fs.readFileSync(patch, 'utf8')), 'the switch in the configuration');
+  assert.equal(voice.connections.length, 0, 'switching on connected something');
+  step('off by default; the switch on the page is kept in DSH\'s settings, and nothing connects');
+
+  // ------------------------------------------------------------ a call from the panel
+  await until('!document.querySelector(".mgo-voice-card .mgo-btn.primary").disabled', 'the start button');
+  voice.script = () => ({ say: '嗯。', pieces: 1 });
+  await evaluate('document.querySelector(".mgo-voice-card .mgo-btn.primary").click()');
+  await barSays(/正在听/);
+  const peak = () => voice.last.received.reduce((most, event) => (event.type === 'input_audio_buffer.append' ? new Int16Array(Uint8Array.from(Buffer.from(event.audio, 'base64')).buffer).reduce((a, b) => Math.max(a, Math.abs(b)), most) : most), 0);
+  await waitFor(() => peak() > 3000, 'the microphone\'s sound at the voice model').catch((error) => { throw new Error(`${error.message}; the loudest was ${peak()} in ${voice.last.received.length} messages`); });
+  await shot('panel-call', [[1175, 860], [1380, 860]]);
+  step('a call starts from the panel; the microphone\'s sound reaches the voice model');
+
+  // ------------------------------------------------------------ talking over an answer
+  voice.script = (last) => (last?.heard === '讲个故事' ? { say: '从前有座山，山里有座庙，庙里有个老和尚。'.repeat(6), pieces: 200 } : { say: '嗯。', pieces: 1 });
+  await voice.hear('讲个故事').catch(() => {});
+  await barSays(/讲个故事[\s\S]*从前有座山/);
+  await waitFor(() => voice.last.received.some((event) => event.type === 'response.cancel'), 'the interruption', 15_000);
+  step('speech over an answer cuts it off from the page');
+
+  // ------------------------------------------------------------ a task, and its real state
+  let release;
+  const hold = () => new Promise((resolve) => { release = resolve; });
+  answer = hold;
+  voice.script = (last) => (last?.heard ? { call: 'delegate_task', args: { task: last.heard } } : last?.type === 'function_call_output' ? { say: '已经交给主模型。', pieces: 1 } : { say: '好。', pieces: 1 });
+  await voice.hear('把报告发给老师');
+  await waitFor(() => asked.length === 2, 'the task at the main model');
+  assert.match(JSON.stringify(asked[1].messages.at(-1)) + JSON.stringify(asked[1].messages.at(-2)), /把报告发给老师[\s\S]*ask_user_question/, 'the task and its rules are the user\'s message');
+  await barSays(/正在操作电脑|正在回答/);
+  await barSays(/主模型正在做/);
+  const output = () => voice.connections.flatMap((c) => c.received).filter((event) => event.item?.type === 'function_call_output').map((event) => JSON.parse(event.item.output));
+  await waitFor(() => output().length, 'the tool\'s result');
+  assert.deepEqual([output()[0].status, output()[0].done], ['started', false]);
+  step('a task given by voice runs in the conversation, and the voice model is told "started", not "done"');
+
+  const question = asked[1].tools.map((tool) => tool.function.name).find((name) => /ask_user/.test(name));
+  assert.ok(question, 'this DSH offers no question tool');
+  release({ call: { name: question, args: { questions: [{ id: 'send', question: '要发送吗？', header: '发送', multiSelect: false, options: [{ label: '确认发送', description: '发出去' }, { label: '先不发', description: '不发' }] }] } } });
+  await barSays(/等你确认[\s\S]*口头同意不算/, 'waiting for the click');
+  const notices = () => voice.connections.flatMap((c) => c.received).filter((event) => event.item?.type === 'message').map((event) => event.item.content[0].text);
+  await waitFor(() => notices().some((text) => /口头同意没有用/.test(text)), 'the voice model told about the click');
+  const before = asked.length;
+  await voice.hear('好的，发送吧');
+  await waitFor(() => output().some((result) => result.status === 'needs_click'), 'the refusal of a spoken yes');
+  assert.equal(asked.length, before, 'a spoken yes went to the main model');
+  await press('去会话里确认');
+  await until('document.body.innerText.includes("要发送吗？")', 'DSH\'s own question');
+  await shot('waiting', [[1280, 860], [895, 860]]);
+  step('DSH\'s question makes the task "waiting"; saying yes changes nothing');
+
+  answer = hold;
+  await evaluate('[...document.querySelectorAll("button,label,[role=radio],[role=option]")].find((el) => el.innerText?.includes("确认发送"))?.click()');
+  await new Promise((r) => { setTimeout(r, 300); });
+  if (asked.length === before) await evaluate('[...document.querySelectorAll("button")].find((b) => /^(提交|确认|完成|发送|继续)/.test(b.innerText.trim()) && !b.disabled && !b.closest(".mgo-voice"))?.click()');
+  await waitFor(() => asked.length === before + 1, 'the clicked answer at the main model');
+  await barSays(/主模型正在做/);
+  release({ text: '报告已写好，但邮件没有发出去：收件人不对。' });
+  await barSays(/主模型已结束[\s\S]*邮件没有发出去/);
+  await waitFor(() => notices().some((text) => /邮件没有发出去/.test(text)), 'the result at the voice model');
+  await shot('finished', [[1280, 860], [895, 860]]);
+  step('a click lets it go on; what is told at the end is what the main model said');
+
+  // ------------------------------------------------------------ the stop key
+  answer = hold;
+  await voice.hear('再检查一遍文件');
+  await waitFor(() => asked.length === before + 2, 'the next task');
+  await barSays(/主模型正在做/);
+  await shot('working', [[1280, 860], [895, 860]]);
+  await press('ModelGo');
+  await barSays(/主模型正在做/, 'the task on another page of the window');
+  await page.key('Escape');
+  await barSays(/任务已停止，没有做完/);
+  release({ text: '太晚了' });
+  await new Promise((r) => { setTimeout(r, 500); });
+  assert.match(await bar(), /任务已停止/);
+  step('Esc stops the main model from another page of the window; a late answer changes nothing');
+
+  // ------------------------------------------------------------ the end
+  await press('结束通话');
+  await waitFor(() => !voice.last.open, 'the connection closed');
+  assert.equal(await bar(), '');
+  await until('/今天的语音费用约/.test(document.querySelector(".mgo-voice-card").innerText)', 'the day\'s cost');
+  await evaluate('document.querySelector(".mgo-voice-card").scrollIntoView({ block: "center" })');
+  await shot('panel-on', [[1175, 860], [1380, 860]]);
+  assert.doesNotMatch(out, /did not activate|failed to import|mgk_smoke/, out.slice(-2000));
+  assert.deepEqual(page.log.filter((line) => /mgo|modelgo|voice/i.test(line)), [], 'errors of the plugin in the page');
+  step('ending closes the connection, and the page has the day\'s cost');
+} catch (error) {
+  if (page && SHOTS) await page.shot(path.join(SHOTS, 'failed.png')).catch(() => {});
+  throw error;
+} finally {
+  await page?.close();
+  if (child && child.exitCode === null) { const gone = new Promise((resolve) => { child.once('exit', resolve); }); child.kill('SIGTERM'); const timer = setTimeout(() => child.kill('SIGKILL'), 5000); await gone; clearTimeout(timer); }
+  await voice.close();
+  gateway.close();
+  fs.rmSync(root, { recursive: true, force: true });
+}

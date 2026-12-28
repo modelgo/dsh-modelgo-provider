@@ -44,7 +44,7 @@ const conversationHost = (definitions, viewDefs, events, fold) => {
   return service;
 };
 
-export function loadClient({ lang = 'en', services = ['connection', 'uiConversation'], answer = async () => ({ ok: true, value: {} }), discover = async () => ({ ok: true, value: ['a'] }), undeclared = [], titles, session, localStorage, workspace, events, fold, pluginManager, timers, visibility = 'visible', reducedMotion, dom, elementFor, clock, MutationObserver, credentials } = {}) {
+export function loadClient({ lang = 'en', services = ['connection', 'uiConversation'], answer = async () => ({ ok: true, value: {} }), discover = async () => ({ ok: true, value: ['a'] }), undeclared = [], titles, session, localStorage, workspace, events, fold, pluginManager, timers, visibility = 'visible', reducedMotion, dom, elementFor, clock, MutationObserver, credentials, globals, mediaDevices, windowMore } = {}) {
   let current;
   const hook = (create) => { const i = current.at; current.at += 1; return (current.hooks[i] ??= create()); };
   const React = {
@@ -66,13 +66,14 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
   let client;
   const winListeners = {};
   const window = {
+    ...windowMore,
     innerWidth: 1000, innerHeight: 800,
     addEventListener: (name, listener) => { (winListeners[name] ??= new Set()).add(listener); },
     removeEventListener: (name, listener) => { winListeners[name]?.delete(listener); },
     __ModuleLoader__: { load: ({ factory }) => { client = factory((name) => name === 'react-dom' ? ReactDOM : React); } },
   };
   vm.runInNewContext(fs.readFileSync(new URL('../../client.js', import.meta.url), 'utf8'), {
-    window, document, navigator: { language: lang, clipboard: { writeText: async () => {} } }, URL, console,
+    window, document, navigator: { language: lang, clipboard: { writeText: async () => {} }, ...(mediaDevices ? { mediaDevices } : {}) }, URL, console,
     // Timers run only when a test brings its own (to watch them); otherwise nothing is scheduled.
     setTimeout: timers?.setTimeout ?? (() => 0), clearTimeout: timers?.clearTimeout ?? (() => {}),
     AbortController, crypto: globalThis.crypto,
@@ -83,6 +84,8 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
     ...(localStorage ? { localStorage } : {}),
     // Only when a test drives one.
     ...(MutationObserver ? { MutationObserver } : {}),
+    // What else of a browser a test brings (sound, `fetch`).
+    ...globals,
   });
 
   const slots = new Map();
@@ -175,11 +178,13 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
   const hidden = () => { document.visibilityState = 'hidden'; for (const listener of docListeners.visibilitychange ?? []) listener(); };
   /** Something the reader does anywhere on the page (`pointerdown`, `keydown`). */
   const onDocument = (name, event) => { for (const listener of [...docListeners[name] ?? []]) listener(event); };
+  /** Something that happens to the window (`keydown`, `blur`). */
+  const onWindow = (name, event) => { for (const listener of [...winListeners[name] ?? []]) listener(event); };
   /** The window changes size. */
   const resize = (width, height) => { Object.assign(window, { innerWidth: width, innerHeight: height }); for (const listener of [...winListeners.resize ?? []]) listener(); };
   /** How many listeners the page and the window have, by event. */
   const pageListeners = () => Object.fromEntries(Object.entries({ ...docListeners, ...winListeners }).filter(([, set]) => set.size).map(([name, set]) => [name, set.size]));
   /** How many of the plugin's listeners a host event has. */
   const listening = (name) => remoteListeners[name]?.size ?? 0;
-  return { slots, definitions, calls, nav, mount, emit, listening, visible, hidden, onDocument, resize, pageListeners };
+  return { slots, definitions, calls, nav, mount, emit, listening, visible, hidden, onDocument, onWindow, resize, pageListeners };
 }
