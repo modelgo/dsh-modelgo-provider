@@ -23,7 +23,7 @@
 명령줄:
 
 ```sh
-dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.14.1
+dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.14.2
 ```
 
 다른 프로필에서는 `--profile tui` 또는 `--profile headless`를 사용하세요.
