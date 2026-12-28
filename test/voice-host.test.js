@@ -357,6 +357,18 @@ test('another computer came in after the call began: the next small thing is lef
   assert.equal(here.ran.filter(([program]) => program.endsWith('/open')).length, 1);
 });
 
+test('no longer wanted by the time it is known who is connected: nothing is started', async () => {
+  const here = sameMac();
+  const quick = await here.voice.quickFor(here.from());
+  await quick('open_app', { name: '备忘录' }, ['打开备忘录']);
+  here.ran.length = 0;
+  let wanted = true;
+  const going = quick('open_app', { name: '备忘录' }, ['打开备忘录'], () => wanted);
+  wanted = false;
+  assert.equal((await going).gone, true);
+  assert.deepEqual(here.ran.map(([program]) => program.split('/').at(-1)), ['lsof', 'ps']);
+});
+
 test('where it cannot be told, as without DSH\'s web server, nothing changes and nothing fails', async (t) => {
   const { plugin, server, open } = await begin(t);
   assert.equal((await plugin.call('voiceInfo')).value.quick.possible, false);

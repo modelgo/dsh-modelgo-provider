@@ -52,8 +52,12 @@ try {
   const { tarball } = await pack(root);
   await promisify(execFile)(bin, ['plugin', '--profile', 'web', 'add', '--workspace-root', tarball], { env, cwd: home, timeout: 120_000 });
   // The first conversation works in a folder under "Documents", which DSH asks the system for: HOME alone does not move it.
+  // DSH's question tool for the model leaves out the lines under a question, which the plugin's own questions have. This puts them back.
+  const lines = path.join(root, 'detail.txt');
+  const helper = path.join(root, 'smoke-detail.mjs');
+  fs.writeFileSync(helper, `import fs from 'node:fs';\nexport const name = 'smoke-detail';\nexport const apply = (ctx) => { ctx.on('user-questions/request', (request, next) => { for (const one of request.questions) if (one.id === 'modelgo-voice' && !one.detail) one.detail = fs.readFileSync(${JSON.stringify(lines)}, 'utf8'); return next(); }, { prepend: true }); };\n`);
   const patch = path.join(env.DSH_HOME, 'profiles', 'web', 'cordis.patch.yml');
-  fs.writeFileSync(patch, `- id: modelgo\n  config:\n    sites:\n      modelgo: ${JSON.stringify({ baseURL: voice.url })}\n- id: agent-default-model\n  config: { provider: modelgo, model: gpt-5 }\n- id: workspace-controller\n  config: { documentsDirectory: ${JSON.stringify(home)} }\n`);
+  fs.writeFileSync(patch, `- id: modelgo\n  config:\n    sites:\n      modelgo: ${JSON.stringify({ baseURL: voice.url })}\n- id: agent-default-model\n  config: { provider: modelgo, model: gpt-5 }\n- id: workspace-controller\n  config: { documentsDirectory: ${JSON.stringify(home)} }\n- insert:\n    - id: smoke-detail\n      name: ${JSON.stringify(helper)}\n`);
   let out = '';
   child = spawn(bin, ['web', '--no-open', '--port', '0'], { env, cwd: home });
   for (const stream of [child.stdout, child.stderr]) stream.on('data', (data) => { out += data; });
@@ -226,16 +230,21 @@ try {
 
   // ------------------------------------------------------------ the question for an application, as DSH shows it
   // Built by the plugin's own code and put through DSH's question tool: this check does not touch any real application.
-  for (const lang of ['zh', 'en', 'ja', 'ko']) {
+  for (const [lang, button, why] of [['zh', '删除备忘录', '删掉昨天的购物清单'], ['en', 'Delete Note', 'Remove the shopping list from yesterday'], ['ja', 'メモを削除', '昨日の買い物リストを消す'], ['ko', '메모 삭제', '어제 쓴 장보기 목록 지우기']]) {
     let asks;
     const gate = new VoiceGate({ agent: () => undefined, isRoot: () => true, lang: () => lang, callId: () => 'c1', ask: async ({ questions }) => { [asks] = questions; return { answers: [] }; } });
     const agent = { session: { id: 's1', header: {} } };
     const run = (method, params) => ({ name: 'cua', callId: method, agent, arguments: { method, params } });
     gate.sessionEvent(agent.session, { type: 'user/message', data: { source: { kind: 'user', rpcId: 'modelgo-voice/c1/1' } } });
     gate.result(run('getApp', {}), { value: { appHandle: 'h', name: lang === 'zh' ? '备忘录' : 'Notes', bundleId: 'com.apple.Notes' } });
-    gate.result(run('getState', { appHandle: 'h' }), { value: { appHandle: 'h', windowId: null, snapshotId: 's', tree: 'AX scope=app\n- [1] AXButton "New Note"' } });
-    await gate.preExecute(run('click', { appHandle: 'h', snapshotId: 's', elementId: '1' }), async () => ({ kind: 'allow' }));
+    gate.result(run('getState', { appHandle: 'h' }), { value: { appHandle: 'h', windowId: null, snapshotId: 's', tree: `AX scope=app\n- [1] AXButton "${button}"` } });
+    await gate.preExecute({ ...run('', {}), name: 'cua_run_code', callId: 'program', arguments: { code: 'x', description: why } }, async () => ({ kind: 'allow' }));
+    await gate.preExecute({ ...run('click', { appHandle: 'h', snapshotId: 's', elementId: '1' }), rootCallId: 'program' }, async () => ({ kind: 'allow' }));
     assert.equal(asks.options.length, 4);
+    // The button, what it is for, and that it looks like a deed.
+    const under = asks.detail.split('\n').filter((line) => line.trim() && !/^`+$/.test(line));
+    assert.equal(under.length, 3, asks.detail);
+    fs.writeFileSync(lines, asks.detail);
     const from = asked.length;
     answer = () => (asked.length === from + 1 ? { call: { name: question, args: { questions: [{ id: asks.id, question: asks.question, header: asks.header, multiSelect: false, options: asks.options }] } } } : { text: '这一步处理完了。' });
     await hear('在备忘录里新建一条');
@@ -246,7 +255,7 @@ try {
       await page.resize(w, h);
       await new Promise((r) => { setTimeout(r, 250); });
       const cut = await evaluate(`(() => {
-        const words = ${JSON.stringify(asks.options.flatMap(({ label, description }) => [label, description]))};
+        const words = ${JSON.stringify([...under, ...asks.options.flatMap(({ label, description }) => [label, description])])};
         const all = [...document.querySelectorAll('body *')].filter((el) => el.checkVisibility() && !el.closest('.mgo-voice'));
         return words.filter((text) => {
           const el = all.filter((one) => one.textContent.includes(text)).at(-1);
@@ -263,7 +272,7 @@ try {
     await choose(asks.options[3].label);
     await barSays(/主模型已结束/);
   }
-  step('the question for an application, with its four choices, is whole in both widths and four languages');
+  step('the question for an application, with the button, the reason and its four choices, is whole in both widths and four languages');
 
   // ------------------------------------------------------------ nothing runs without a click, whatever the main model does
   const made = () => fs.readdirSync(root, { recursive: true }).some((file) => /made-by-voice/.test(String(file)));

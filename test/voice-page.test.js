@@ -474,7 +474,7 @@ test('small things have their own switch in the same card, only where they can b
 
 test('what was done at once is on the bar as it came out, in four languages', async () => {
   const name = 'Zed';
-  const all = [{ kind: 'app', name, ok: true }, { kind: 'site', name, ok: true }, { kind: 'search', name, ok: true }, { kind: 'volume', level: 37, muted: false, ok: true }, { kind: 'volume', level: 37, muted: true, ok: true }, ...['unknown', 'which', 'first', 'address', 'failed'].map((why) => ({ kind: 'app', name, ok: false, why })), { kind: 'volume', ok: false, why: 'device' }, { kind: 'volume', ok: false, why: 'failed' }, { kind: 'app', name, ok: false, why: 'something new' }];
+  const all = [{ kind: 'app', name, ok: true }, { kind: 'site', name, ok: true }, { kind: 'search', name, ok: true }, { kind: 'volume', level: 37, muted: false, ok: true }, { kind: 'volume', level: 37, muted: true, ok: true }, ...['unknown', 'which', 'first', 'address', 'slow', 'failed'].map((why) => ({ kind: 'app', name, ok: false, why })), { kind: 'volume', ok: false, why: 'device' }, { kind: 'volume', ok: false, why: 'failed' }, { kind: 'app', name, ok: false, why: 'something new' }];
   const foreign = { zh: /[ぁ-んァ-ヶ가-힣]/, en: /[ぁ-んァ-ヶ가-힣一-龥]/, ja: /[가-힣]/, ko: /[ぁ-んァ-ヶ一-龥]/ };
   for (const lang of ['zh', 'en', 'ja', 'ko']) {
     const it = await page({ lang });
