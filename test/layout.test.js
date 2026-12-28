@@ -101,6 +101,21 @@ for (const situation of ['rest', 'hover', 'touch']) {
   });
 }
 
+test('what a model row says about the user\'s own configuration in a real Chrome: whole, and over nothing else', { skip }, async () => {
+  const listed = [
+    ['deepseek-flash', 0.0746, 0.2985, [0.1493, 0.597], peak(), { offLeftOut: 'alone', outputCut: { asked: 1_000_000, sent: 393_216, why: 'model' } }],
+    ['gpt-6.3-astra', 2.5, 12.5, [5, 25], [], { offLeftOut: 'never' }],
+    ['deepseek-very-long-model-name-instruct-2026-12-24-preview-thinking', 12.3456, 123.4567, [24.6912, 246.9134], [], { offLeftOut: 'unknown', unlisted: true }],
+  ];
+  const cases = Object.fromEntries(await Promise.all(['zh', 'en'].map(async (lang) => [lang, await mounted(lang, PEAK, [], listed)])));
+  const areas = await measurePages(chrome, { css: cases.en.css, cases: { zh: cases.zh.html, en: cases.en.html }, widths: [420, 560, 700, 820, 895, 900, 1040], situation: 'rest' });
+  assert.equal(areas.length, 14);
+  for (const { case: lang, width, texts, covered } of areas) {
+    assert.deepEqual(covered, [], `${lang} ${width}px`);
+    assert.equal(new Set(texts.filter((text) => /reasoningLevels/.test(text))).size, 3, `${lang} ${width}px`);
+  }
+});
+
 test('a long discounted price and the chat action share one row, aligned with undiscounted cards', { skip }, async () => {
   const cards = ['deepseek-calm', 'deepseek-custom', 'deepseek-flash'];
   for (const lang of ['zh', 'en']) {

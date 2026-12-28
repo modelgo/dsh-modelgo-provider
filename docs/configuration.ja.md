@@ -13,7 +13,7 @@
           - id: some-new-model
             contextWindow: 256000
             input: [text, image]
-            reasoningLevels: [off, low, high]
+            reasoningLevels: [low, high]        # off は書かない：下記参照
 ```
 
 | フィールド | 既定値 | 意味 |
@@ -38,6 +38,18 @@
 | `retryPolicy` | DSH の既定 | モデルへのリクエストの再試行ポリシー |
 
 モデルの項目には `id` が必須で、`name`、`contextWindow`、`maxTokens`、`input`、`reasoningLevels`、`api`（`openai-completions`、`anthropic-messages`、`openai-responses` のいずれか）を任意で指定できます。
+
+## 推論レベル（`reasoningLevels`）
+
+モデル選択に表示するレベルを `off`、`minimal`、`low`、`medium`、`high`、`xhigh`、`max` から指定します。モデルが対応しているものだけを書いてください。指定しない場合はプラグインに同梱したレベルを使い、指定した場合はその一覧だけを使います。
+
+`off`（推論しない）が有効なのは、そのモデルの推論をオフにする方法がプラグインの同梱データにある場合だけです（deepseek-flash など）。次の場合は `off` を書いても表示しません。ほかのレベルはそのまま使えます。
+
+- 推論をオフにできないモデル（gpt-6.3-astra など）。
+- オフにする方法がプラグインにわからないモデル（公開直後で未登録のモデルや、`api` でプロトコルを変えたモデルなど）。
+- `off` だけを書いた場合。ほかのレベルが少なくとも 1 つ必要です。
+
+`off` を表示しないときは、**Models** タブのそのモデルの下に理由を表示します。
 
 ## 最大出力（`maxTokens`）
 

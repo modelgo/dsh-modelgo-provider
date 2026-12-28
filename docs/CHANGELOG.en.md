@@ -4,6 +4,12 @@
 
 🆕 New · ⚡ Changed · 🐞 Fixed · 👉 For you to do after updating
 
+## Unreleased
+
+- 🐞 With `off` listed in `reasoningLevels` in the configuration, a value the model does not take is no longer sent, so chats, titles and context compaction no longer fail over it.
+- ⚡ Models that cannot turn thinking off, or that the plugin does not know how to, no longer offer Off even when `off` is listed; the **Models** tab says why under that model. See [Configuration](configuration.en.md#reasoning-levels-reasoninglevels) for when it works.
+- 👉 In a session where Off was chosen on such a model, choose a level again after updating.
+
 ## 0.14.1
 
 `2026-12-26`

@@ -72,8 +72,29 @@ test('the user entry wins over both the site and the snapshot', () => {
   assert.deepEqual([model.name, model.contextWindow, model.maxTokens, model.api], ['Mine', 64000, 4096, 'openai-responses']);
   assert.deepEqual(model.input, ['text', 'image']);
   assert.equal(model.reasoning, true);
-  assert.deepEqual(model.thinkingLevelMap, { off: 'off', minimal: null, low: null, medium: null, high: 'high', xhigh: null, max: null });
+  assert.deepEqual(model.thinkingLevelMap, { off: null, minimal: null, low: null, medium: null, high: 'high', xhigh: null, max: null });
   assert.equal(pinnedMaxTokens, 4096);
+});
+
+test('an `off` the user lists is offered as the profile has it, and left out with the reason where the model cannot or nothing says how', () => {
+  const listed = (id, override = {}) => {
+    const { model, offLeftOut } = resolveModel(site, { id }, { override: { id, reasoningLevels: ['off', 'low', 'high'], ...override } });
+    assert.deepEqual([model.thinkingLevelMap?.low, model.thinkingLevelMap?.high], model.reasoning ? ['low', 'high'] : [undefined, undefined], id);
+    return [offLeftOut, model.reasoning ? model.thinkingLevelMap.off : 'no levels'];
+  };
+  for (const id of ['deepseek-flash', 'qwen4-max', 'glm-5.2', 'minimax-m3', 'claude-opus-5']) assert.deepEqual(listed(id), [undefined, undefined], `${id}: its own switch`);
+  for (const api of [undefined, 'openai-responses']) assert.deepEqual(listed('gpt-6-sol', { api }), [undefined, 'none']);
+  for (const id of ['gpt-6.3-astra', 'claude-opus-5.6', 'glm-5.3-flash', 'kimi-k3', 'step-5']) assert.deepEqual(listed(id), ['never', null], id);
+  for (const id of ['gemini-3.7-flash', 'grok-4.7', 'gpt-4o', 'brand-new-model', 'claude-brand-new']) assert.deepEqual(listed(id), ['unknown', null], id);
+  // A profile speaks for its own protocol.
+  assert.deepEqual(listed('deepseek-flash', { api: 'openai-responses' }), ['unknown', null]);
+  assert.deepEqual(listed('deepseek-flash', { api: 'anthropic-messages' }), ['unknown', null]);
+  assert.deepEqual(listed('claude-opus-5', { api: 'openai-completions' }), ['unknown', null]);
+  assert.deepEqual(listed('gpt-6-sol', { api: 'anthropic-messages' }), ['unknown', null]);
+  assert.deepEqual(listed('deepseek-flash', { reasoningLevels: ['off'] }), ['alone', 'no levels']);
+  assert.deepEqual(listed('gpt-6.3-astra', { reasoningLevels: ['off'] }), ['never', 'no levels']);
+  assert.deepEqual(listed('brand-new-model', { reasoningLevels: ['low', 'high'] }), [undefined, null], 'not listed: nothing to tell');
+  assert.equal(resolveModel(site, { id: 'gpt-6.3-astra' }).offLeftOut, undefined, 'nobody listed anything');
 });
 
 test('a model the site offers on no chat protocol is dropped', () => {

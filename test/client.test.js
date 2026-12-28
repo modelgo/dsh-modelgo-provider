@@ -898,6 +898,20 @@ test('a `maxTokens` from the configuration of which less is sent is told in the 
   }
 });
 
+test('an `off` from the configuration that is not offered is told in the model\'s row, with the reason', async () => {
+  const list = [model('gpt-a', { offLeftOut: 'never' }), model('gpt-b', { offLeftOut: 'unknown' }), model('gpt-c', { offLeftOut: 'alone' }), model('gpt-d')];
+  const words = {
+    zh: [/^配置里的 reasoningLevels 写了 off，但没有提供“关闭”这一档：该模型不能关闭思考。$/, /：不知道怎样关闭该模型的思考。$/, /：还需要至少再写一个思考档位。$/],
+    en: [/^reasoningLevels lists off in the configuration, but Off is not offered: this model cannot turn thinking off\.$/, /: how to turn this model's thinking off is not known\.$/, /: at least one more level has to be listed\.$/],
+  };
+  for (const lang of LANGS) {
+    const { page } = await openModels({ lang, answer: keeper(list).answer });
+    const said = list.map((m) => within(rowOf(page, m.id), (n) => /mgo-off-left-out/.test(n.props.className ?? '')).map(textOf));
+    words[lang].forEach((expected, i) => assert.match(said[i][0], expected));
+    assert.deepEqual(said[3], [], 'nothing left out, nothing said');
+  }
+});
+
 test('chat rows show the supported inputs, an arrow and text output with a localized tooltip', async () => {
   const list = [model('gpt-a', { text: true }), model('gpt-b', { image: true }), model('gpt-c', { text: false, image: true })];
   for (const lang of LANGS) {

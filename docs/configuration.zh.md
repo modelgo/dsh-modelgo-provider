@@ -13,7 +13,7 @@
           - id: some-new-model
             contextWindow: 256000
             input: [text, image]
-            reasoningLevels: [off, low, high]
+            reasoningLevels: [low, high]        # 不写 off：见下文
 ```
 
 | 字段 | 默认值 | 含义 |
@@ -38,6 +38,18 @@
 | `retryPolicy` | DSH 默认 | 模型请求的重试策略 |
 
 模型条目必填 `id`，可选 `name`、`contextWindow`、`maxTokens`、`input`、`reasoningLevels` 和 `api`（`openai-completions`、`anthropic-messages` 或 `openai-responses`）。
+
+## 推理等级（`reasoningLevels`）
+
+列出要在选择器里提供的档位：`off`、`minimal`、`low`、`medium`、`high`、`xhigh`、`max`，只写该模型支持的。不写时用插件内置的档位；写了就完全以你列的为准。
+
+`off`（关闭思考）只在插件内置数据里有该模型的关闭方式时才有效，例如 deepseek-flash。下面几种情况写了 `off` 也不提供这一档，其他档位照常可用：
+
+- 该模型不能关闭思考，例如 gpt-6.3-astra。
+- 插件不知道怎样关闭它的思考，例如刚上架、还没登记的模型，或者用 `api` 改了协议的模型。
+- 只写了 `off` 一档：至少还要再写一个思考档位。
+
+没有提供 `off` 时，**模型管理**里该模型下面会写明原因。
 
 ## 最大输出（`maxTokens`）
 

@@ -86,7 +86,7 @@ const Model = z.object({
   contextWindow: z.number().step(1).min(1).description('Context window in tokens; overrides what the site publishes.'),
   maxTokens: z.number().step(1).min(1).description('Maximum output tokens, sent as the per-request cap.'),
   input: z.array(z.union(['text', 'image'])).default(undefined).description('Input types the model accepts.'),
-  reasoningLevels: z.array(z.union([...LEVELS])).default(undefined).description('Reasoning levels to offer. Only list levels the model accepts.'),
+  reasoningLevels: z.array(z.union([...LEVELS])).default(undefined).description('Reasoning levels to offer. Only list levels the model accepts; off is offered only where it is known how to turn thinking off.'),
   api: z.union([...APIS]).description('Force the wire protocol for this model.'),
 });
 
