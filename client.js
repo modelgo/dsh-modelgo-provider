@@ -8741,11 +8741,11 @@ window.__ModuleLoader__.load({
         needNew: '需要更新的 DSH 才能使用语音通话。', needSecure: '浏览器只允许在 https 或本机地址上使用麦克风，请换个地址打开 DSH。',
         asking: '等待麦克风权限', connecting: '正在连接', listening: '正在听', hearing: '正在听你说', speaking: '正在回答', working: '正在操作电脑', needsYou: '等你确认', reconnecting: '连接断了，正在重连', announcing: '正在播报结果', paused: '已停止收音',
         micOn: '麦克风已打开', micOff: '麦克风已关闭', you: '你', ai: '语音', cost: (usd) => `约 ${usd}`,
-        sending: '正在交给主模型', queued: '在排队，主模型还在忙别的事', running: '主模型正在做', step: (n) => `第 ${n} 步`, waiting: '主模型在等你点击确认，口头同意不算。', finished: '主模型已结束，它说：', finishedMute: '主模型已结束，没有留下说明，请到会话里看结果。', failed: '任务失败，没有做完', notTaken: '任务没有交出去', stopped: '任务已停止，没有做完',
+        sending: '正在交给主模型', queued: '在排队，主模型还在忙别的事', running: '主模型正在做', step: (n) => `第 ${n} 步`, waiting: '主模型在等你点击确认，口头同意不算。', finished: '主模型已结束，它说：', partly: '这一步做完了，还有后台任务在跑。主模型说：', partlyMute: '这一步做完了，还有后台任务在跑。', minutesLeft: (n) => `通话最长 60 分钟，大约 ${n} 分钟后自动结束。任务会照常继续。`, finishedMute: '主模型已结束，没有留下说明，请到会话里看结果。', failed: '任务失败，没有做完', notTaken: '任务没有交出去', stopped: '任务已停止，没有做完',
         doubt: '语音的说法和实际状态不一致，以这里的任务状态为准。',
         stop: '停止 Esc', stopping: '正在停止…', stuck: '还没有停下来，请到会话里按停止。', goSession: '去会话里确认', open: '打开会话', end: '结束通话', resume: '继续通话', close: '关闭', headphones: '建议戴耳机',
-        ended: { idle: '一会儿没有声音，通话已自动结束。', lost: '连接断了，通话已结束。', off: '语音通话已关闭。', gone: '通话已结束。' },
-        why: { NO_FUNDS: 'ModelGo 余额不足，充值后再试。', BUDGET: '这个 Key 的预算用完了。', KEY_REFUSED: 'ModelGo 不接受当前的 Key，请在插件页检查。', MISSING_CREDENTIAL: '还没有填 ModelGo Key，请先在插件页填写。', INVALID_CREDENTIAL: '当前的 Key 格式不对，请在插件页检查。', NO_MODEL: '当前的 Key 不能使用实时语音模型。', BUSY_LIMIT: '请求太多，请稍后再试。', UNREACHABLE: '连不上语音模型，请检查网络后再试。', SESSION_REFUSED: '语音模型拒绝了这次通话。', BUSY: '已经有一个通话在进行。', OFF: '语音通话没有开启。', UNSUPPORTED: '需要更新的 DSH 才能使用语音通话。', MIC_DENIED: '没有麦克风权限，请在系统设置或浏览器里允许后再试。', MIC_NONE: '没有找到可用的麦克风。', MIC_LOST: '麦克风断开了，通话已结束。', HOST: '通话意外中断，请重试。' },
+        ended: { limit: '通话已满 60 分钟，自动结束了。正在做的任务会照常继续，请到会话里看进度；需要时可以再开始通话。', idle: '一会儿没有声音，通话已自动结束。', lost: '连接断了，通话已结束。', off: '语音通话已关闭。', gone: '通话已结束。' },
+        why: { UNSTABLE: '连接反复中断，已停止重连，现在没有在听。请检查网络，稍后再试。', NO_FUNDS: 'ModelGo 余额不足，充值后再试。', BUDGET: '这个 Key 的预算用完了。', KEY_REFUSED: 'ModelGo 不接受当前的 Key，请在插件页检查。', MISSING_CREDENTIAL: '还没有填 ModelGo Key，请先在插件页填写。', INVALID_CREDENTIAL: '当前的 Key 格式不对，请在插件页检查。', NO_MODEL: '当前的 Key 不能使用实时语音模型。', BUSY_LIMIT: '请求太多，请稍后再试。', UNREACHABLE: '连不上语音模型，请检查网络后再试。', SESSION_REFUSED: '语音模型拒绝了这次通话。', BUSY: '已经有一个通话在进行。', OFF: '语音通话没有开启。', UNSUPPORTED: '需要更新的 DSH 才能使用语音通话。', MIC_DENIED: '没有麦克风权限，请在系统设置或浏览器里允许后再试。', MIC_NONE: '没有找到可用的麦克风。', MIC_LOST: '麦克风断开了，通话已结束。', HOST: '通话意外中断，请重试。' },
       },
       en: {
         name: 'Voice call',
@@ -8757,33 +8757,33 @@ window.__ModuleLoader__.load({
         needNew: 'Voice calls need a newer DSH.', needSecure: 'Browsers allow the microphone only over https or on this computer\'s own address. Open DSH there.',
         asking: 'Waiting for microphone access', connecting: 'Connecting', listening: 'Listening', hearing: 'Hearing you', speaking: 'Answering', working: 'Using the computer', needsYou: 'Waiting for your click', reconnecting: 'Connection lost, reconnecting', announcing: 'Telling the result', paused: 'Not listening',
         micOn: 'Microphone on', micOff: 'Microphone off', you: 'You', ai: 'Voice', cost: (usd) => `about ${usd}`,
-        sending: 'Handing over to the main model', queued: 'Queued, the main model is still busy', running: 'The main model is working', step: (n) => `Step ${n}`, waiting: 'The main model is waiting for your click. Saying yes does not count.', finished: 'The main model has ended. It says:', finishedMute: 'The main model has ended without a word. See the conversation for the result.', failed: 'The task failed and is not done', notTaken: 'The task was not handed over', stopped: 'The task was stopped and is not done',
+        sending: 'Handing over to the main model', queued: 'Queued, the main model is still busy', running: 'The main model is working', step: (n) => `Step ${n}`, waiting: 'The main model is waiting for your click. Saying yes does not count.', finished: 'The main model has ended. It says:', partly: 'This step is done; something is still running in the background. The main model says:', partlyMute: 'This step is done; something is still running in the background.', minutesLeft: (n) => `A call lasts 60 minutes at most. This one ends in about ${n} ${n === 1 ? 'minute' : 'minutes'}; the task goes on.`, finishedMute: 'The main model has ended without a word. See the conversation for the result.', failed: 'The task failed and is not done', notTaken: 'The task was not handed over', stopped: 'The task was stopped and is not done',
         doubt: 'What the voice says does not match. The task state here is what counts.',
         stop: 'Stop Esc', stopping: 'Stopping…', stuck: 'It has not stopped yet. Press stop in the conversation.', goSession: 'Confirm in the conversation', open: 'Open conversation', end: 'End call', resume: 'Go on talking', close: 'Close', headphones: 'Headphones recommended',
-        ended: { idle: 'It was quiet for a while, so the call ended.', lost: 'The connection was lost and the call ended.', off: 'Voice calls were turned off.', gone: 'The call ended.' },
-        why: { NO_FUNDS: 'Your ModelGo balance is too low. Top up and try again.', BUDGET: 'This key\'s budget is used up.', KEY_REFUSED: 'ModelGo does not accept the current key. Check it on the plugin page.', MISSING_CREDENTIAL: 'No ModelGo key yet. Add one on the plugin page.', INVALID_CREDENTIAL: 'The current key is malformed. Check it on the plugin page.', NO_MODEL: 'The current key cannot use the realtime voice model.', BUSY_LIMIT: 'Too many requests. Try again in a moment.', UNREACHABLE: 'The voice model cannot be reached. Check the network and try again.', SESSION_REFUSED: 'The voice model refused this call.', BUSY: 'A call is already open.', OFF: 'Voice calls are off.', UNSUPPORTED: 'Voice calls need a newer DSH.', MIC_DENIED: 'No microphone access. Allow it in the system settings or the browser and try again.', MIC_NONE: 'No microphone was found.', MIC_LOST: 'The microphone was disconnected and the call ended.', HOST: 'The call broke off. Try again.' },
+        ended: { limit: 'The call reached 60 minutes and ended. A task under way goes on: see the conversation. You can start another call at any time.', idle: 'It was quiet for a while, so the call ended.', lost: 'The connection was lost and the call ended.', off: 'Voice calls were turned off.', gone: 'The call ended.' },
+        why: { UNSTABLE: 'The connection kept dropping, so it is no longer retried and nobody is listening. Check the network and try again later.', NO_FUNDS: 'Your ModelGo balance is too low. Top up and try again.', BUDGET: 'This key\'s budget is used up.', KEY_REFUSED: 'ModelGo does not accept the current key. Check it on the plugin page.', MISSING_CREDENTIAL: 'No ModelGo key yet. Add one on the plugin page.', INVALID_CREDENTIAL: 'The current key is malformed. Check it on the plugin page.', NO_MODEL: 'The current key cannot use the realtime voice model.', BUSY_LIMIT: 'Too many requests. Try again in a moment.', UNREACHABLE: 'The voice model cannot be reached. Check the network and try again.', SESSION_REFUSED: 'The voice model refused this call.', BUSY: 'A call is already open.', OFF: 'Voice calls are off.', UNSUPPORTED: 'Voice calls need a newer DSH.', MIC_DENIED: 'No microphone access. Allow it in the system settings or the browser and try again.', MIC_NONE: 'No microphone was found.', MIC_LOST: 'The microphone was disconnected and the call ended.', HOST: 'The call broke off. Try again.' },
       },
       ja: {
         name: '音声通話',
         start: '通話を開始', startIn: '音声通話を開始',
         asking: 'マイクの許可を待っています', connecting: '接続中', listening: '聞いています', hearing: 'お話を聞いています', speaking: '回答中', working: 'パソコンを操作中', needsYou: '確認待ち', reconnecting: '接続が切れました。再接続中', announcing: '結果をお知らせ中', paused: 'マイクは停止中',
         micOn: 'マイクはオン', micOff: 'マイクはオフ', you: 'あなた', ai: '音声', cost: (usd) => `約 ${usd}`,
-        sending: 'メインモデルに渡しています', queued: '順番待ちです。メインモデルは別の作業中です', running: 'メインモデルが作業中', step: (n) => `ステップ ${n}`, waiting: 'メインモデルがクリックでの確認を待っています。声での同意は無効です。', finished: 'メインモデルが終了しました。その報告：', finishedMute: 'メインモデルは報告なしで終了しました。会話で結果を確認してください。', failed: '失敗しました。完了していません', notTaken: 'タスクを渡せませんでした', stopped: '停止しました。完了していません',
+        sending: 'メインモデルに渡しています', queued: '順番待ちです。メインモデルは別の作業中です', running: 'メインモデルが作業中', step: (n) => `ステップ ${n}`, waiting: 'メインモデルがクリックでの確認を待っています。声での同意は無効です。', finished: 'メインモデルが終了しました。その報告：', partly: 'この手順は終わりましたが、バックグラウンドの処理がまだ動いています。メインモデルの説明：', partlyMute: 'この手順は終わりましたが、バックグラウンドの処理がまだ動いています。', minutesLeft: (n) => `通話は最長 60 分です。あと約 ${n} 分で自動的に終了します。タスクはそのまま続きます。`, finishedMute: 'メインモデルは報告なしで終了しました。会話で結果を確認してください。', failed: '失敗しました。完了していません', notTaken: 'タスクを渡せませんでした', stopped: '停止しました。完了していません',
         doubt: '音声の内容が実際の状態と一致していません。ここのタスク状態が正しい情報です。',
         stop: '停止 Esc', stopping: '停止しています…', stuck: 'まだ停止していません。会話で停止を押してください。', goSession: '会話で確認する', open: '会話を開く', end: '通話を終了', resume: '通話を続ける', close: '閉じる', headphones: 'ヘッドホン推奨',
-        ended: { idle: 'しばらく音声がなかったため、通話を終了しました。', lost: '接続が切れ、通話が終了しました。', off: '音声通話はオフになりました。', gone: '通話が終了しました。' },
-        why: { NO_FUNDS: 'ModelGo の残高が不足しています。チャージしてからお試しください。', BUDGET: 'このキーの予算を使い切りました。', KEY_REFUSED: '現在のキーは ModelGo で受け付けられません。プラグインのページで確認してください。', MISSING_CREDENTIAL: 'ModelGo のキーが未設定です。プラグインのページで入力してください。', INVALID_CREDENTIAL: '現在のキーの形式が正しくありません。プラグインのページで確認してください。', NO_MODEL: '現在のキーではリアルタイム音声モデルを使えません。', BUSY_LIMIT: 'リクエストが多すぎます。しばらくしてからお試しください。', UNREACHABLE: '音声モデルに接続できません。ネットワークを確認してください。', SESSION_REFUSED: '音声モデルがこの通話を拒否しました。', BUSY: 'すでに通話中です。', OFF: '音声通話はオフです。', UNSUPPORTED: '音声通話には新しい DSH が必要です。', MIC_DENIED: 'マイクの許可がありません。システム設定またはブラウザーで許可してください。', MIC_NONE: '使えるマイクが見つかりません。', MIC_LOST: 'マイクが切断され、通話が終了しました。', HOST: '通話が途切れました。もう一度お試しください。' },
+        ended: { limit: '通話が 60 分に達したため、自動的に終了しました。実行中のタスクはそのまま続きます。進み具合は会話でご確認ください。必要なら、もう一度通話を始められます。', idle: 'しばらく音声がなかったため、通話を終了しました。', lost: '接続が切れ、通話が終了しました。', off: '音声通話はオフになりました。', gone: '通話が終了しました。' },
+        why: { UNSTABLE: '接続が繰り返し切れるため、再接続を止めました。今は音声を聞いていません。ネットワークを確認して、しばらくしてからお試しください。', NO_FUNDS: 'ModelGo の残高が不足しています。チャージしてからお試しください。', BUDGET: 'このキーの予算を使い切りました。', KEY_REFUSED: '現在のキーは ModelGo で受け付けられません。プラグインのページで確認してください。', MISSING_CREDENTIAL: 'ModelGo のキーが未設定です。プラグインのページで入力してください。', INVALID_CREDENTIAL: '現在のキーの形式が正しくありません。プラグインのページで確認してください。', NO_MODEL: '現在のキーではリアルタイム音声モデルを使えません。', BUSY_LIMIT: 'リクエストが多すぎます。しばらくしてからお試しください。', UNREACHABLE: '音声モデルに接続できません。ネットワークを確認してください。', SESSION_REFUSED: '音声モデルがこの通話を拒否しました。', BUSY: 'すでに通話中です。', OFF: '音声通話はオフです。', UNSUPPORTED: '音声通話には新しい DSH が必要です。', MIC_DENIED: 'マイクの許可がありません。システム設定またはブラウザーで許可してください。', MIC_NONE: '使えるマイクが見つかりません。', MIC_LOST: 'マイクが切断され、通話が終了しました。', HOST: '通話が途切れました。もう一度お試しください。' },
       },
       ko: {
         name: '음성 통화',
         start: '통화 시작', startIn: '음성 통화 시작',
         asking: '마이크 권한을 기다리는 중', connecting: '연결 중', listening: '듣는 중', hearing: '말씀을 듣는 중', speaking: '답변 중', working: '컴퓨터를 조작하는 중', needsYou: '확인 대기 중', reconnecting: '연결이 끊겨 다시 연결하는 중', announcing: '결과를 알리는 중', paused: '마이크 중지됨',
         micOn: '마이크 켜짐', micOff: '마이크 꺼짐', you: '나', ai: '음성', cost: (usd) => `약 ${usd}`,
-        sending: '메인 모델에 전달하는 중', queued: '대기 중입니다. 메인 모델이 다른 일을 하고 있습니다', running: '메인 모델이 작업 중', step: (n) => `${n}단계`, waiting: '메인 모델이 클릭 확인을 기다립니다. 말로 한 동의는 인정되지 않습니다.', finished: '메인 모델이 끝냈습니다. 보고 내용:', finishedMute: '메인 모델이 설명 없이 끝났습니다. 대화에서 결과를 확인하세요.', failed: '작업이 실패해 완료되지 않았습니다', notTaken: '작업을 전달하지 못했습니다', stopped: '작업이 중지되어 완료되지 않았습니다',
+        sending: '메인 모델에 전달하는 중', queued: '대기 중입니다. 메인 모델이 다른 일을 하고 있습니다', running: '메인 모델이 작업 중', step: (n) => `${n}단계`, waiting: '메인 모델이 클릭 확인을 기다립니다. 말로 한 동의는 인정되지 않습니다.', finished: '메인 모델이 끝냈습니다. 보고 내용:', partly: '이 단계는 끝났지만 백그라운드 작업이 아직 실행 중입니다. 메인 모델의 설명:', partlyMute: '이 단계는 끝났지만 백그라운드 작업이 아직 실행 중입니다.', minutesLeft: (n) => `통화는 최대 60분입니다. 약 ${n}분 뒤 자동으로 끝나며, 작업은 계속됩니다.`, finishedMute: '메인 모델이 설명 없이 끝났습니다. 대화에서 결과를 확인하세요.', failed: '작업이 실패해 완료되지 않았습니다', notTaken: '작업을 전달하지 못했습니다', stopped: '작업이 중지되어 완료되지 않았습니다',
         doubt: '음성 내용이 실제 상태와 다릅니다. 여기 표시된 작업 상태가 맞습니다.',
         stop: '중지 Esc', stopping: '중지하는 중…', stuck: '아직 멈추지 않았습니다. 대화에서 중지를 누르세요.', goSession: '대화에서 확인', open: '대화 열기', end: '통화 종료', resume: '계속 통화', close: '닫기', headphones: '헤드폰 권장',
-        ended: { idle: '한동안 소리가 없어 통화를 종료했습니다.', lost: '연결이 끊겨 통화가 종료되었습니다.', off: '음성 통화가 꺼졌습니다.', gone: '통화가 종료되었습니다.' },
-        why: { NO_FUNDS: 'ModelGo 잔액이 부족합니다. 충전 후 다시 시도하세요.', BUDGET: '이 키의 예산을 모두 사용했습니다.', KEY_REFUSED: 'ModelGo가 현재 키를 받아들이지 않습니다. 플러그인 페이지에서 확인하세요.', MISSING_CREDENTIAL: 'ModelGo 키가 없습니다. 플러그인 페이지에서 입력하세요.', INVALID_CREDENTIAL: '현재 키의 형식이 올바르지 않습니다. 플러그인 페이지에서 확인하세요.', NO_MODEL: '현재 키로는 실시간 음성 모델을 쓸 수 없습니다.', BUSY_LIMIT: '요청이 너무 많습니다. 잠시 후 다시 시도하세요.', UNREACHABLE: '음성 모델에 연결할 수 없습니다. 네트워크를 확인하세요.', SESSION_REFUSED: '음성 모델이 이 통화를 거부했습니다.', BUSY: '이미 통화 중입니다.', OFF: '음성 통화가 꺼져 있습니다.', UNSUPPORTED: '음성 통화에는 새 버전의 DSH가 필요합니다.', MIC_DENIED: '마이크 권한이 없습니다. 시스템 설정이나 브라우저에서 허용하세요.', MIC_NONE: '사용할 수 있는 마이크가 없습니다.', MIC_LOST: '마이크 연결이 끊겨 통화가 종료되었습니다.', HOST: '통화가 중단되었습니다. 다시 시도하세요.' },
+        ended: { limit: '통화가 60분이 되어 자동으로 끝났습니다. 진행 중인 작업은 계속되니 대화에서 확인하세요. 필요하면 다시 통화를 시작할 수 있습니다.', idle: '한동안 소리가 없어 통화를 종료했습니다.', lost: '연결이 끊겨 통화가 종료되었습니다.', off: '음성 통화가 꺼졌습니다.', gone: '통화가 종료되었습니다.' },
+        why: { UNSTABLE: '연결이 계속 끊겨 다시 연결하지 않습니다. 지금은 듣고 있지 않습니다. 네트워크를 확인한 뒤 나중에 다시 시도하세요.', NO_FUNDS: 'ModelGo 잔액이 부족합니다. 충전 후 다시 시도하세요.', BUDGET: '이 키의 예산을 모두 사용했습니다.', KEY_REFUSED: 'ModelGo가 현재 키를 받아들이지 않습니다. 플러그인 페이지에서 확인하세요.', MISSING_CREDENTIAL: 'ModelGo 키가 없습니다. 플러그인 페이지에서 입력하세요.', INVALID_CREDENTIAL: '현재 키의 형식이 올바르지 않습니다. 플러그인 페이지에서 확인하세요.', NO_MODEL: '현재 키로는 실시간 음성 모델을 쓸 수 없습니다.', BUSY_LIMIT: '요청이 너무 많습니다. 잠시 후 다시 시도하세요.', UNREACHABLE: '음성 모델에 연결할 수 없습니다. 네트워크를 확인하세요.', SESSION_REFUSED: '음성 모델이 이 통화를 거부했습니다.', BUSY: '이미 통화 중입니다.', OFF: '음성 통화가 꺼져 있습니다.', UNSUPPORTED: '음성 통화에는 새 버전의 DSH가 필요합니다.', MIC_DENIED: '마이크 권한이 없습니다. 시스템 설정이나 브라우저에서 허용하세요.', MIC_NONE: '사용할 수 있는 마이크가 없습니다.', MIC_LOST: '마이크 연결이 끊겨 통화가 종료되었습니다.', HOST: '통화가 중단되었습니다. 다시 시도하세요.' },
       },
     };
     const voiceLang = () => /^(zh|ja|ko)/i.exec(document.documentElement.lang || navigator.language || '')?.[1].toLowerCase() ?? 'en';
@@ -8935,6 +8935,7 @@ window.__ModuleLoader__.load({
         if (live === call) live = undefined;
         return true;
       };
+      const closeMic = (call) => { call.mic?.stop(); call.mic = undefined; call.fresh = false; call.frames = []; };
       const finish = (call, ended) => { if (teardown(call)) set({ phase: 'idle', view: undefined, ended: ended ? { sessionId: call.sessionId, ...ended } : undefined }); };
 
       /** Sound goes up one request at a time, all there is each time: order is kept, and a slow moment is caught up on. */
@@ -8972,7 +8973,8 @@ window.__ModuleLoader__.load({
           case 'hello': call.id = line.callId; break;
           case 'view':
             // The Host turns the microphone off, never on: that takes the user's click.
-            if (!line.view.mic && call.mic) { call.mic.stop(); call.mic = undefined; call.frames = []; }
+            // A line from before the user's click still says "off"; that the Host has turned it on is seen when it says so.
+            if (line.view.mic) call.fresh = false; else if (!call.fresh) closeMic(call);
             set({ phase: 'open', view: line.view });
             break;
           case 'audio':
@@ -9014,7 +9016,9 @@ window.__ModuleLoader__.load({
       /** The stop key. The Host stops the main model; where it cannot, DSH's own stop does. */
       engine.stop = () => {
         const { sessionId } = live ?? {};
-        const byDsh = () => { if (sessionId) return Promise.resolve().then(() => io.cancel({ sessionId })).catch(() => {}); return undefined; };
+        // DSH's own stop ends whatever is under way, which is not the voice task while that one still waits.
+        const waits = engine.state.view?.task?.state === 'queued';
+        const byDsh = () => { if (sessionId && !waits) return Promise.resolve().then(() => io.cancel({ sessionId })).catch(() => {}); return undefined; };
         void hush('stop')?.then((done) => (done?.reached === false ? byDsh() : undefined), byDsh);
       };
       /** Whether the stop key has something to stop. */
@@ -9042,14 +9046,16 @@ window.__ModuleLoader__.load({
         const call = live;
         if (!call || call.mic || call.resuming) return;
         call.resuming = true;
+        set({ problem: undefined });
         try {
           const mic = await io.mic(hearFor(call));
           if (call.over) { mic.stop(); return; }
-          call.frames = [];
-          await io.call('voiceAct', { callId: call.id, action: 'resume' });
-          if (call.over) { mic.stop(); return; }
-          call.mic = mic;
-        } catch (error) { set({ problem: error?.code ?? 'HOST' }); } finally { call.resuming = false; }
+          // On the call from the first moment, so that whatever ends or pauses it closes the microphone too.
+          Object.assign(call, { mic, fresh: true, frames: [] });
+          const { mic: on } = await io.call('voiceAct', { callId: call.id, action: 'resume' }) ?? {};
+          // The Host's own word on how it stands now, also where its lines have not come yet.
+          if (on === false) closeMic(call);
+        } catch (error) { closeMic(call); if (!call.over) set({ problem: error?.code ?? 'HOST' }); } finally { call.resuming = false; }
       };
       engine.end = () => {
         const call = live;
@@ -9200,7 +9206,7 @@ window.__ModuleLoader__.load({
     /** The task as DSH's log has it. */
     function VoiceTaskView({ w, task }) {
       if (!task || task.state === 'idle') return null;
-      const words = task.state === 'finished' ? (task.said ? w.finished : w.finishedMute) : task.state === 'failed' && task.reason === 'not-taken' ? w.notTaken : w[task.state];
+      const words = task.state === 'finished' ? (task.more ? (task.said ? w.partly : w.partlyMute) : task.said ? w.finished : w.finishedMute) : task.state === 'failed' && task.reason === 'not-taken' ? w.notTaken : w[task.state];
       return h('div', { className: `mgo-voice-task ${task.state}` },
         task.title ? h('p', { className: 'mgo-voice-title' }, task.title) : null,
         h('p', { className: 'mgo-voice-state', role: 'status' }, words, task.open && task.step ? h('b', null, w.step(task.step)) : null),
@@ -9236,7 +9242,8 @@ window.__ModuleLoader__.load({
         return h('section', { ref: box, className: 'mgo-voice', 'aria-label': w.name },
           h('div', { className: 'mgo-voice-head' }, h('i', { className: 'mgo-voice-dot wait', 'aria-hidden': true }), h('strong', null, w.name), h('button', { type: 'button', className: 'mgo-voice-x', 'aria-label': w.close, onClick: () => engine.dismiss() }, '×')),
           h('div', { className: 'mgo-voice-body' }, h('p', { className: 'mgo-voice-why', role: 'alert' }, w.why[ended.code] ?? w.ended[ended.reason] ?? w.why.HOST),
-            h(VoiceTaskView, { w, task: ended.view?.task })));
+            // At the end of its time the call leaves a task under way behind: what is known of it now is soon old.
+            h(VoiceTaskView, { w, task: ended.reason === 'limit' && ended.view?.task?.open ? undefined : ended.view?.task })));
       }
       const { view } = state;
       const [head, tone] = voiceHead(state);
@@ -9250,6 +9257,7 @@ window.__ModuleLoader__.load({
           view?.cost.usd ? h('span', { className: 'mgo-voice-cost' }, w.cost(voiceUsd(view.cost.usd))) : null,
           h('button', { type: 'button', className: 'mgo-voice-end', onClick: () => engine.end() }, w.end)),
         h('div', { className: 'mgo-voice-body' }, problem ? h('p', { className: 'mgo-voice-why', role: 'alert' }, w.why[problem] ?? w.why.HOST) : null,
+        view?.minutesLeft ? h('p', { className: 'mgo-voice-why', role: 'status' }, w.minutesLeft(view.minutesLeft)) : null,
         view?.heard.text ? h('p', { className: 'mgo-voice-line' }, h('b', null, w.you), h('span', null, view.heard.text)) : null,
         view?.said.text ? h('p', { className: 'mgo-voice-line' }, h('b', null, w.ai), h('span', null, view.said.text)) : null,
         view?.said.doubt ? h('p', { className: 'mgo-voice-doubt', role: 'alert' }, w.doubt) : null,

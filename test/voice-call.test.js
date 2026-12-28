@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DRAIN_MS, RENEW_LATEST_MS, RENEW_MS, STOP_MS, TURNS, TURN_CHARS, VOICE_PRICES, costOf } from '../lib/voice-call.js';
+import { CALL_MS, CALL_WARN_MS, DRAIN_MS, RENEW_LATEST_MS, RENEW_MS, STABLE_MS, STOP_MS, TRIES, TURNS, TURN_CHARS, VOICE_PRICES, costOf } from '../lib/voice-call.js';
 import { claimsDone, promises } from '../lib/voice-words.js';
 import { SOUND, USAGE, listener, settle, startCall } from './support/voice.js';
 
@@ -203,7 +203,7 @@ test('the end of the turn is told once, in the main model\'s own words, with the
 });
 
 test('a turn that failed or was stopped is never told as done', async () => {
-  for (const [kind, error, state, words] of [['error', { message: 'boom' }, 'failed', /失败了，没有做完。原因：boom/], ['max-tokens', undefined, 'failed', /没有做完/], ['aborted', undefined, 'stopped', /已经停止，没有做完/]]) {
+  for (const [kind, error, state, words] of [['error', { message: 'ENOENT /Users/me/secret mgk_abc' }, 'failed', /失败了，没有做完/], ['max-tokens', undefined, 'failed', /没有做完/], ['aborted', undefined, 'stopped', /已经停止，没有做完/]]) {
     const it = await working();
     it.link.say('r2', '好');
     it.dsh.says('做到一半');
@@ -211,6 +211,10 @@ test('a turn that failed or was stopped is never told as done', async () => {
     await it.clock.pass(2_000);
     assert.equal(it.view.task.state, state);
     assert.match(it.link.notices()[0], words);
+    // The text of an error stays on this computer: a path or a piece of a key may be in it. The bar has it.
+    it.link.call('r3', 'check_progress');
+    if (error) assert.equal(it.view.task.reason, error.message);
+    assert.equal(/secret|mgk_/.test(JSON.stringify(it.links.map(({ session, sent }) => [session, sent]))), false);
   }
 });
 
@@ -812,4 +816,136 @@ test('what was said into a line that was already dead is said again on the new o
   await it.clock.pass(8_000);
   assert.equal(it.links.length, 2);
   assert.deepEqual(it.link.of('input_audio_buffer.append').map(({ audio }) => audio), ['c2FpZA==']);
+});
+
+// ------------------------------------------------------------ a server that takes the call and drops it
+/** A second of the microphone at a time, until the call is over or `ms` have passed. */
+const talkOn = async (it, ms) => { for (let left = ms; left > 0 && !it.call.over && it.view.mic; left -= 100) { it.call.audio(SOUND); await it.clock.pass(100); } };
+const resent = (it) => it.links.reduce((n, link) => n + link.of('input_audio_buffer.append').length, 0) / 10;
+
+test('connected and dropped again and again: a few tries, then an end that says why', async () => {
+  for (const speaks of [false, true]) {
+    const it = startCall({ behave: (link, clock) => clock.setTimeout(() => { if (speaks) link.event('input_audio_buffer.speech_started'); clock.setTimeout(() => { if (!link.closed) link.drop(); }, 300); }, 200) });
+    await it.call.start();
+    await talkOn(it, 600_000);
+    assert.equal(it.links.length, 1 + TRIES);
+    assert.deepEqual([it.of('end')[0].reason, it.of('end')[0].code], ['lost', 'UNSTABLE']);
+    assert.ok(it.clock.now() - it.call.startedAt < 60_000);
+    assert.ok(resent(it) < 40, `${resent(it)} s of sound went out`);
+  }
+});
+
+test('the same with a task under way: the microphone is off and the reason is on the bar', async () => {
+  const it = await working();
+  for (let n = 0; n <= TRIES; n += 1) { it.link.drop(); await it.clock.pass(5_000); }
+  assert.deepEqual([it.view.phase, it.view.mic, it.view.problem], ['paused', false, 'UNSTABLE']);
+  // The user's own click starts the count anew.
+  await it.call.resume();
+  assert.equal(it.view.phase, 'listening');
+  it.link.drop();
+  await it.clock.pass(1_000);
+  assert.equal(it.view.phase, 'listening');
+});
+
+test('drops far apart do not add up; drops close together do, however long each connection held', async () => {
+  const far = await live();
+  for (let n = 0; n < 12; n += 1) { await chat(far, STABLE_MS); far.link.drop(); await far.clock.pass(1_000); }
+  assert.equal(far.view.phase, 'listening');
+  const near = await live();
+  for (let n = 0; n <= TRIES && !near.call.over; n += 1) { await chat(near, 20_000); near.link.drop(); await near.clock.pass(5_000); }
+  assert.equal(near.of('end')[0].code, 'UNSTABLE');
+});
+
+test('a sentence goes out twice at most; after that the user is asked to say it again', async () => {
+  const it = await live();
+  it.link.event('input_audio_buffer.speech_started');
+  for (const piece of ['AAAA', 'BBBB']) { it.call.audio(piece); await it.clock.pass(100); }
+  const heard = (link) => link.of('input_audio_buffer.append').map(({ audio }) => audio);
+  it.link.drop();
+  await it.clock.pass(600);
+  assert.deepEqual(heard(it.link), ['AAAA', 'BBBB']);
+  assert.equal(it.view.phase, 'hearing');
+  it.link.drop();
+  await it.clock.pass(3_000);
+  assert.equal(it.links.length, 3);
+  assert.deepEqual(heard(it.link), []);
+  assert.equal(it.view.phase, 'listening');
+  assert.match(it.link.notices()[0], /没有听到.*再说一遍/);
+});
+
+test('silence ends the call also when the line is dropped now and then', async () => {
+  const it = await live();
+  for (let n = 0; n < 10 && !it.call.over; n += 1) { await it.clock.pass(STABLE_MS + 1_000); if (!it.call.over) it.link.drop(); await it.clock.pass(600); }
+  assert.equal(it.of('end')[0].reason, 'idle');
+  assert.ok(it.links.length <= 3);
+});
+
+// ------------------------------------------------------------ the longest call
+test('a call that something in the room keeps open ends after an hour, and says so before; the task goes on', async () => {
+  const it = await working();
+  await chat(it, CALL_MS - CALL_WARN_MS - 30_000);
+  assert.equal(it.view.minutesLeft, undefined);
+  await chat(it, 60_000);
+  assert.equal(it.view.minutesLeft, 5);
+  assert.equal(it.links.flatMap((link) => link.notices()).filter((text) => /5 分钟后会自动结束/.test(text)).length, 1);
+  await chat(it, 150_000);
+  assert.equal(it.of('view').at(-1).view.minutesLeft, 2, 'the bar counts down');
+  assert.equal(it.of('end').length, 0);
+  await chat(it, 180_000);
+  assert.equal(it.of('end')[0].reason, 'limit');
+  assert.ok(it.links.every((link) => link.closed));
+  assert.equal(it.stopped, 0);
+  assert.equal(it.task.state, 'running');
+});
+
+test('the hour counts from the last click: gone on after a pause, the call has its time again', async () => {
+  const it = await working();
+  await it.clock.pass(CALL_MS + 60_000);
+  assert.equal(it.view.phase, 'paused');
+  await it.call.resume();
+  await chat(it, 120_000);
+  assert.equal(it.of('end').length, 0);
+  assert.equal(it.view.minutesLeft, undefined);
+});
+
+// ------------------------------------------------------------ what goes on behind the turn
+test('the turn is over while something still runs in the background: never "all done"; what DSH makes of it later is told', async () => {
+  let running = 1;
+  const it = await working({ background: () => running });
+  it.link.say('r2', '好');
+  it.dsh.says('测试在后台跑，好了我再说'); it.dsh.end();
+  await it.clock.pass(2_000);
+  assert.deepEqual([it.view.task.state, it.view.task.more], ['finished', true]);
+  assert.match(it.link.notices()[0], /这一步做完了，还有后台任务在跑.*不能说全部做完了/);
+  it.link.say('r3', '全部做完了。');
+  assert.equal(it.view.said.doubt, true);
+  it.link.call('r4', 'check_progress');
+  assert.deepEqual([it.link.outputs().at(-1).status, it.link.outputs().at(-1).done], ['background_running', false]);
+  it.link.say('r5', '这一步做完了，还有后台任务在跑。');
+  assert.equal(it.view.said.doubt, false);
+  // The command ends, and DSH opens a turn with that news.
+  running = 0;
+  it.dsh.write('turn/start', { turn: 9 }); it.dsh.write('user/message', { source: { kind: 'tool-jobs' }, content: [] });
+  assert.equal(it.view.task.state, 'running');
+  it.dsh.says('测试都通过了'); it.dsh.end();
+  await it.clock.pass(2_000);
+  assert.deepEqual([it.view.task.state, it.view.task.more, it.view.task.said], ['finished', undefined, '测试都通过了']);
+  assert.match(it.link.notices().at(-1), /测试都通过了/);
+});
+
+test('what ran in the background ends and nothing follows: the state says so; a word typed by the user is not taken for the task', async () => {
+  let running = 2;
+  const it = await working({ background: () => running });
+  it.link.say('r2', '好');
+  it.dsh.end();
+  await it.clock.pass(10_000);
+  assert.equal(it.view.task.more, true);
+  running = 0;
+  await it.clock.pass(5_000);
+  assert.equal(it.view.task.more, undefined);
+  running = 1;
+  const other = await working({ background: () => running });
+  other.dsh.end();
+  other.dsh.write('turn/start', { turn: 9 }); other.dsh.write('user/message', { source: { kind: 'user', rpcId: 'web-1' }, content: [] });
+  assert.deepEqual([other.view.task.state, other.view.task.more], ['finished', undefined]);
 });

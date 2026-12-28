@@ -773,6 +773,7 @@ export function apply(ctx, config) {
     const seconds = Number.isFinite(idleSeconds) ? idleSeconds : IDLE_SECONDS.default;
     return { enabled: enabled === true, idleSeconds: Math.min(IDLE_SECONDS.max, Math.max(IDLE_SECONDS.min, seconds)) };
   };
+  const service = (id) => { try { return ctx.get(id); } catch { return undefined; } };
   const voice = new Voice({
     config: voiceConfig,
     site: () => structuredClone(sites()[0]),
@@ -780,18 +781,29 @@ export function apply(ctx, config) {
     headers: (site) => ({ ...attributionHeaders(), ...clientHeadersFor(site) }),
     agent: (sessionId) => { try { return ctx.get('agents')?.get?.(sessionId); } catch { return undefined; } },
     begin: () => activity.begin(),
+    background: (sessionId, since = 0) => {
+      const agents = service('agents');
+      const all = agents?.list?.() ?? [];
+      const family = new Set([sessionId]);
+      // Agents an agent started, and those these started.
+      for (let size = 0; size !== family.size;) { size = family.size; for (const { session } of all) if (session?.header?.origin === 'subagent' && family.has(session.header.parentSession)) family.add(session.id); }
+      const jobs = service('jobs');
+      const running = [...family].flatMap((id) => (jobs?.list?.(id) ?? []).filter(({ owner, status, startedAt }) => owner === id && startedAt >= since && (status === 'running' || status === 'stopping')));
+      return running.length + all.filter(({ session, status }) => session?.id !== sessionId && family.has(session?.id) && status === 'running').length;
+    },
     file: path.join(dataDir, 'voice-spend.json'),
     log: (line) => ctx.logger.warn(`modelgo: ${redact(line)}`),
     linesFile: path.join(dataDir, 'voice-connections.log'),
   });
   ctx.effect(() => () => voice.close());
   // Nothing with consequences is done for a voice task before the user clicked (lib/voice-gate.js).
-  const service = (id) => { try { return ctx.get(id); } catch { return undefined; } };
   const gate = new VoiceGate({
     agent: (sessionId) => service('agents')?.get?.(sessionId),
     isRoot: (agent) => { const agents = service('agents'); return agent.session?.header?.origin !== 'subagent' && (typeof agents?.roots !== 'function' || agents.roots().includes(agent)); },
     get ask() { const questions = service('userQuestions'); return typeof questions?.ask === 'function' ? (request) => questions.ask(request) : undefined; },
     lang: () => voice.lang,
+    cwd: (agent) => { try { return service('workingDirectory')?.get?.(agent.session) ?? agent.session?.header?.cwd; } catch { return agent.session?.header?.cwd; } },
+    suspect: () => voice.used,
   });
   // The task's state is what DSH writes down about the session, nothing else (lib/voice-task.js).
   ctx.on('session/event', (session, event) => { gate.sessionEvent(session, event); voice.sessionEvent(session, event); });

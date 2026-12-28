@@ -28,6 +28,7 @@ async function page({ enabled = true, lang = 'zh', deny, session = {}, undeclare
   }
   const mediaDevices = { getUserMedia: async (wanted) => {
     it.wanted = structuredClone(wanted);
+    await it.gate;
     if (deny) throw Object.assign(new Error('no'), { name: deny });
     const track = { stop: () => { track.stopped = true; } };
     it.tracks.push(track);
@@ -236,6 +237,83 @@ test('paused: the microphone is let go, and only the user\'s click opens it agai
   // The Host's first word after that still is about the pause it is leaving.
   await it.say({ t: 'view', view: base({ phase: 'connecting', task: task() }) });
   assert.equal(it.tracks[1].stopped, undefined);
+});
+
+test('gone on talking, and refused at once: the microphone is closed, in whatever order the news comes, and can be opened again', async () => {
+  const on = { t: 'view', view: base({ phase: 'connecting', task: task() }) };
+  const off = { t: 'view', view: base({ phase: 'paused', mic: false, problem: 'MISSING_CREDENTIAL', task: task() }) };
+  const ways = {
+    'the lines before the answer': (it) => async () => { await it.say(on, off); return { ok: true, value: { mic: false } }; },
+    'the lines before the answer, which is older': (it) => async () => { await it.say(on, off); return { ok: true, value: { mic: true } }; },
+    'the answer before the lines': (it) => async () => { setTimeout(() => { it.lines.enqueue(new TextEncoder().encode(`${JSON.stringify(on)}\n${JSON.stringify(off)}\n`)); }, 5); return { ok: true, value: { mic: true } }; },
+    'only the answer': () => async () => ({ ok: true, value: { mic: false } }),
+    'the call to the Host fails': () => async () => { throw new Error('network'); },
+    'the Host refuses': () => async () => ({ ok: false, error: { code: 'modelgo/NO_CALL', message: 'over' } }),
+  };
+  for (const [way, make] of Object.entries(ways)) {
+    const acts = {};
+    const it = await page({ acts });
+    acts.resume = make(it);
+    await it.open({ task: task() });
+    await it.say({ t: 'view', view: base({ phase: 'paused', mic: false, task: task() }) });
+    await it.click('继续通话');
+    await new Promise((resolve) => { setTimeout(resolve, 15); }); await turns(); await it.bar.settle();
+    assert.equal(it.tracks.length, 2, way);
+    assert.equal(it.tracks[1].stopped, true, way);
+    assert.equal(it.bar.find((node) => node.props['aria-label'] === '麦克风已关闭').length, 1, way);
+    acts.resume = async () => { await it.say(on); return { ok: true, value: { mic: true } }; };
+    await it.click('继续通话');
+    assert.equal(it.tracks.length, 3, way);
+    assert.equal(it.tracks[2].stopped, undefined, way);
+  }
+});
+
+test('a line from before the click on "go on" does not close the microphone it opened', async () => {
+  const it = await page({ acts: { resume: async () => ({ ok: true, value: { mic: true } }) } });
+  await it.open({ task: task() });
+  const paused = { t: 'view', view: base({ phase: 'paused', mic: false, task: task() }) };
+  await it.say(paused);
+  await it.click('继续通话');
+  await it.say(paused, { t: 'view', view: base({ phase: 'connecting', task: task() }) }, { t: 'view', view: base({ task: task() }) });
+  assert.equal(it.tracks[1].stopped, undefined);
+  await it.say(paused);
+  assert.equal(it.tracks[1].stopped, true);
+});
+
+test('ended while the microphone is being opened, at the start or to go on: closed as soon as it is there', async () => {
+  const it = await page();
+  await it.open({ task: task() });
+  await it.say({ t: 'view', view: base({ phase: 'paused', mic: false, task: task() }) });
+  let release;
+  it.gate = new Promise((resolve) => { release = resolve; });
+  await it.click('继续通话');
+  await it.click('结束通话');
+  release(); await turns();
+  assert.equal(it.tracks.length, 2);
+  assert.ok(it.tracks.every((track) => track.stopped));
+  it.gate = new Promise((resolve) => { release = resolve; });
+  await it.start();
+  await it.click('结束通话');
+  release(); await turns();
+  assert.equal(it.tracks.length, 3);
+  assert.equal(it.tracks[2].stopped, true);
+});
+
+test('the call is near its longest time: how long it still has; and at the end why, without a state that is soon old', async () => {
+  const it = await page();
+  await it.open({ task: task(), minutesLeft: 4 });
+  assert.match(it.bar.text(), /通话最长 60 分钟，大约 4 分钟后自动结束。任务会照常继续/);
+  await it.say({ t: 'end', reason: 'limit', view: base({ task: task() }) });
+  assert.match(it.bar.text(), /已满 60 分钟.*任务会照常继续/);
+  assert.doesNotMatch(it.bar.text(), /主模型正在做/);
+  assert.equal(it.tracks[0].stopped, true);
+});
+
+test('something still runs in the background: the bar does not say that all is done', async () => {
+  const it = await page();
+  await it.open({ task: task({ state: 'finished', open: false, more: true, said: '测试在跑' }) });
+  assert.match(it.bar.text(), /这一步做完了，还有后台任务在跑.*测试在跑/);
+  assert.doesNotMatch(it.bar.text(), /主模型已结束/);
 });
 
 test('ended by the user: microphone, sound and connection go at once', async () => {

@@ -34,7 +34,7 @@ export const SOUND = Buffer.alloc(15360).toString('base64');
  * @param options.limitMs - every connection is cut this long after it was opened, without a word.
  * @param options.behave - `(link, clock)`, for each connection: a server that acts by itself ({@link listener}).
  */
-export function startCall({ limitMs = 0, behave, openMs = 0, refuse = () => undefined, idleMs = 90_000, lang = 'zh', accept = true, stops = true } = {}) {
+export function startCall({ limitMs = 0, behave, openMs = 0, refuse = () => undefined, idleMs = 90_000, lang = 'zh', accept = true, stops = true, background } = {}) {
   const clock = new Clock();
   const links = [];
   const out = [];
@@ -43,7 +43,7 @@ export function startCall({ limitMs = 0, behave, openMs = 0, refuse = () => unde
   let stopped = 0;
   let turn = 0;
   const queue = [];
-  const task = new VoiceTask({ sessionId: 's1', now: clock.now, timers: clock, pending: () => queue.map((message) => message.source.rpcId), onRevoked: () => dsh.cancel() });
+  const task = new VoiceTask({ sessionId: 's1', now: clock.now, timers: clock, pending: () => queue.map((message) => message.source.rpcId), onRevoked: () => dsh.cancel(), ...(background ? { background } : {}) });
   const connect = ({ session, onEvent, onClose }) => {
     const n = links.length + 1;
     const code = refuse(n);

@@ -4,19 +4,20 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { startPlugin } from './support/host.js';
-import { LINES_KEPT, Voice, VoiceSpend } from '../lib/voice.js';
+import { LINES_KEPT, Voice, VoiceSpend, stopVoice } from '../lib/voice.js';
+import { VoiceTask } from '../lib/voice-task.js';
 import { startRealtime } from '../scripts/mock-realtime.mjs';
 
 const KEY = 'mgk_voicehosttest';
 const wait = async (check, ms = 4000) => { const until = Date.now() + ms; while (!check()) { if (Date.now() > until) throw new Error(`waited in vain: ${check}`); await new Promise((r) => { setTimeout(r, 5); }); } };
 const envelope = (name, payload) => new Request(`http://dsh/api/modelgo.${name}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'client-request', rpcId: 'r', method: `modelgo.${name}`, payload }) });
 
-async function begin(t, { voice = { enabled: true }, key = KEY, agents, ...rest } = {}) {
+async function begin(t, { voice = { enabled: true }, key = KEY, agents, services = {}, ...rest } = {}) {
   process.env.DSH_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'mgo-voice-'));
   const server = await startRealtime({ key: KEY });
   const cancelled = [];
   const agent = { id: 's1', inbox: { nextTurn: [], nextStep: [] }, cancel: (cause) => cancelled.push(cause) };
-  const plugin = startPlugin({ key, config: { sites: { modelgo: { baseURL: server.url } }, ...(voice ? { voice } : {}), pricing: { enabled: false } }, extra: { agents: agents ?? { get: (id) => (id === 's1' ? agent : undefined), list: () => [] } }, ...rest });
+  const plugin = startPlugin({ key, config: { sites: { modelgo: { baseURL: server.url } }, ...(voice ? { voice } : {}), pricing: { enabled: false } }, extra: { agents: agents ?? { get: (id) => (id === 's1' ? agent : undefined), list: () => [] }, ...services }, ...rest });
   t.after(async () => { await plugin.dispose(); await server.close(); });
   /** Open a call the way the page does, and read its lines as they come. */
   const open = async (payload = { sessionId: 's1', lang: 'zh' }) => {
@@ -182,4 +183,81 @@ test('the file of ended connections stays small, and a disk that refuses it stop
   voice.host.linesFile = dir;
   voice.note('x');
   assert.match(said[0], /not noted/);
+});
+
+/** DSH's agent as far as a stop goes: a queue that is written down before it shows, as DSH does it. */
+function agentWith(task) {
+  const it = { cancelled: 0, agent: undefined };
+  const inbox = { nextTurn: [], nextStep: [], remove(id) { const at = inbox.nextTurn.findIndex((message) => message.id === id); if (at < 0) return false; inbox.nextTurn.splice(at, 1); task.event({ type: 'agent/inbox/spliced', data: { inserted: [], removedCount: 1, outcome: 'canceled' } }, 'modelgo-voice/c1/'); return true; } };
+  it.agent = { inbox, cancel: () => { it.cancelled += 1; inbox.nextTurn.length = 0; } };
+  it.queue = (rpcId) => { const message = { id: `m-${rpcId}`, source: { kind: 'user', rpcId }, content: [] }; task.event({ type: 'agent/inbox/spliced', data: { inserted: [message] } }, 'modelgo-voice/c1/'); inbox.nextTurn.push(message); return message; };
+  it.typed = () => { task.event({ type: 'turn/start', data: { turn: 1 } }, 'modelgo-voice/c1/'); task.event({ type: 'user/message', data: { source: { kind: 'user', rpcId: 'web-1' } } }, 'modelgo-voice/c1/'); };
+  return it;
+}
+const settled = async () => { for (let i = 0; i < 5; i += 1) await null; };
+
+test('stop while the voice task waits behind a typed one: only the voice task goes', async () => {
+  const task = new VoiceTask({ sessionId: 's1', pending: () => it.agent.inbox.nextTurn.map(({ source }) => source.rpcId) });
+  const it = agentWith(task);
+  it.typed();
+  void task.send('modelgo-voice/c1/1', 'x');
+  it.queue('modelgo-voice/c1/1');
+  it.queue('web-2');
+  assert.equal(task.state, 'queued');
+  stopVoice(it.agent, task, 'modelgo-voice/c1/');
+  await settled();
+  assert.equal(it.cancelled, 0);
+  assert.deepEqual(it.agent.inbox.nextTurn.map(({ source }) => source.rpcId), ['web-2']);
+  assert.equal(task.state, 'stopped');
+});
+
+test('stop while it is on its way: taken out when it arrives; while it runs or is just beginning: DSH stops', async () => {
+  const pending = () => it.agent.inbox.nextTurn.map(({ source }) => source.rpcId);
+  let task = new VoiceTask({ sessionId: 's1', pending: () => pending(), onRevoked: () => stopVoice(it.agent, task, 'modelgo-voice/c1/') });
+  let it = agentWith(task);
+  it.typed();
+  void task.send('modelgo-voice/c1/1', 'x');
+  task.revoke(); stopVoice(it.agent, task, 'modelgo-voice/c1/');
+  it.queue('modelgo-voice/c1/1');
+  await settled();
+  assert.deepEqual([it.cancelled, it.agent.inbox.nextTurn.length, task.state], [0, 0, 'stopped']);
+
+  task = new VoiceTask({ sessionId: 's1', pending: () => pending() });
+  it = agentWith(task);
+  void task.send('modelgo-voice/c1/1', 'x');
+  const message = it.queue('modelgo-voice/c1/1');
+  it.agent.inbox.nextTurn.length = 0;
+  task.event({ type: 'turn/start', data: { turn: 1 } }, 'modelgo-voice/c1/');
+  stopVoice(it.agent, task, 'modelgo-voice/c1/');
+  await settled();
+  assert.equal(it.cancelled, 1, 'taken out of the queue, not yet in the turn');
+  task.event({ type: 'user/message', data: message }, 'modelgo-voice/c1/');
+  stopVoice(it.agent, task, 'modelgo-voice/c1/');
+  assert.equal(it.cancelled, 2);
+  stopVoice(undefined, task, 'modelgo-voice/c1/');
+});
+
+test('what still runs by itself: commands and agents of this conversation, begun since the task', async (t) => {
+  const kid = { session: { id: 'kid', header: { origin: 'subagent', parentSession: 's1' } }, status: 'running' };
+  const jobs = [{ owner: 's1', status: 'running', startedAt: 1 }, { owner: undefined, status: 'running', startedAt: Infinity }];
+  const main = { id: 's1', session: { id: 's1', header: {} }, status: 'idle', inbox: { nextTurn: [], nextStep: [], remove() {} }, cancel() {} };
+  const { plugin, server, open } = await begin(t, { agents: { get: () => main, list: () => [main, kid, { session: { id: 'other', header: {} }, status: 'running' }] }, services: { jobs: { list: () => jobs } } });
+  server.script = (last) => (last?.heard ? { call: 'delegate_task', args: { task: last.heard } } : { say: '好。' });
+  const call = await open();
+  await wait(() => call.view?.phase === 'listening');
+  await server.hear('跑测试');
+  await wait(() => call.of('do').length === 1);
+  const message = { content: [], source: { kind: 'user', rpcId: call.of('do')[0].requestId } };
+  const write = (type, data) => plugin.fire('session/event', { id: 's1' }, { type, data });
+  const turn = () => { write('turn/start', { turn: 1 }); write('user/message', message); write('turn/end', { reason: { kind: 'completed' } }); };
+  write('agent/inbox/spliced', { inserted: [message] });
+  turn();
+  await wait(() => call.view.task.state === 'finished');
+  assert.equal(call.view.task.more, true, 'the subagent');
+  kid.status = 'idle';
+  turn();
+  await wait(() => call.view.task.state === 'finished' && !call.view.task.more);
+  jobs.push({ owner: 's1', status: 'running', startedAt: Date.now() + 1000 });
+  turn();
+  await wait(() => call.view.task.more === true);
 });
