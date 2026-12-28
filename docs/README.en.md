@@ -141,3 +141,13 @@ Still stuck? See [more problems](troubleshooting.en.md), or [open an issue](http
 ## 📄 License
 
 MIT. Third-party material: [CREDITS](CREDITS.md).
+
+## 📈 Star history
+
+<a href="https://www.star-history.com/?repos=modelgo%2Fdsh-modelgo-provider&amp;type=date&amp;legend=top-left">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=modelgo/dsh-modelgo-provider&amp;type=date&amp;theme=dark&amp;legend=top-left">
+  <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=modelgo/dsh-modelgo-provider&amp;type=date&amp;legend=top-left">
+  <img alt="Star history chart of this repository; click to open it on Star History" src="https://api.star-history.com/chart?repos=modelgo/dsh-modelgo-provider&amp;type=date&amp;legend=top-left">
+</picture>
+</a>
