@@ -164,8 +164,8 @@ test('links inside a page land: anchors on a heading, relative ones on a file', 
       }
     }
   }
-  // npm rewrites a relative src, but not a relative srcset.
-  for (const [, source] of zh.text.matchAll(/srcset="([^"]+)"/g)) assert.ok(source.startsWith(raw), source);
+  // npm rewrites a relative src, but not a relative srcset. The star chart is drawn by Star History, so its full address is there.
+  for (const [, source] of zh.text.matchAll(/srcset="([^"]+)"/g)) assert.ok([raw, 'https://api.star-history.com/'].some((start) => source.startsWith(start)), source);
 });
 
 /** Pairs up line n of a page in all four languages: they match line for line (tested above). */

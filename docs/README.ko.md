@@ -141,3 +141,13 @@ export MODELGO_API_KEY=mgk_...
 ## 📄 라이선스
 
 MIT. 서드파티 소재는 [CREDITS](CREDITS.md)를 참고하세요.
+
+## 📈 스타 추이
+
+<a href="https://www.star-history.com/?repos=modelgo%2Fdsh-modelgo-provider&amp;type=date&amp;legend=top-left">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=modelgo/dsh-modelgo-provider&amp;type=date&amp;theme=dark&amp;legend=top-left">
+  <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=modelgo/dsh-modelgo-provider&amp;type=date&amp;legend=top-left">
+  <img alt="이 저장소의 스타 수 추이 그래프. 클릭하면 Star History에서 열립니다" src="https://api.star-history.com/chart?repos=modelgo/dsh-modelgo-provider&amp;type=date&amp;legend=top-left">
+</picture>
+</a>
