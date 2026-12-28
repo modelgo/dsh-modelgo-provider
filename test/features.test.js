@@ -443,11 +443,13 @@ const HIDDEN_FLASH = {
   is_new: true, released_at: '2026-12-20', coding_tools: ['claude-code', 'codex'],
 };
 
-test('a model the website keeps off its list but serves to coding tools gets its price, and is not announced or compared', withMock({ models: ['gpt-5', 'deepseek-v4.1-flash'], hidden: [HIDDEN_FLASH] }, async (mock) => {
+test('a model the website keeps off its list but serves to coding tools gets its price and its discount against the list price, and is not announced or compared with an official one', withMock({ models: ['gpt-5', 'deepseek-v4.1-flash'], hidden: [HIDDEN_FLASH] }, async (mock) => {
   const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
   const { value } = await plugin.call('pricing');
-  assert.deepEqual(value.prices['deepseek-v4.1-flash'], { currency: 'USD', input: 0.0672, output: 0.2687, cacheRead: 0.0013, cacheWrite: 0.0672, cacheWriteAssumed: true });
-  assert.equal(value.official.models['deepseek-v4.1-flash'], undefined, 'no official price to compare it with');
+  assert.deepEqual(value.prices['deepseek-v4.1-flash'], { currency: 'USD', input: 0.0672, output: 0.2687, cacheRead: 0.0013, cacheWrite: 0.0672, cacheWriteAssumed: true, original: { input: 0.1493, output: 0.597 } });
+  const { discount, ...against } = value.official.models['deepseek-v4.1-flash'];
+  assert.deepEqual(against, { input: 0.1493, output: 0.597, from: 'catalog', official: false, currency: 'USD' }, 'the list price, not an official one');
+  assert.deepEqual([discount.tenths, discount.official], [4.5, false]);
   // When it was read and until when the page may use it.
   assert.deepEqual(value.hidden.ids, ['deepseek-v4.1-flash']);
   assert.ok(Number.isFinite(value.hidden.at) && value.hidden.expiresAt === value.hidden.at + 24 * 3600_000);
@@ -470,12 +472,42 @@ test('a model the website keeps off its list but serves to coding tools gets its
   assert.equal(usage.total.unpriced, 0);
   assert.ok(Math.abs(usage.total.cost - (3400 * 0.0672 + 40000 * 0.0013 + 260 * 0.2687) / 1e6) < 1e-9, 'priced at its own rate');
   assert.deepEqual([usage.vsOfficial.calls, usage.vsOfficial.uncounted], [0, 1]);
-  // Called new and discounted by its hidden entry, it still gets no label in the picker and no struck-out price.
+  // Called new and discounted by its hidden entry, it gets the discount in the picker, and is not called new.
   const picked = (await plugin.adapter.listModels('modelgo')).find((m) => m.id === 'deepseek-v4.1-flash');
   assert.ok(picked, 'it can be picked');
-  assert.equal('badge' in picked, false, 'never "New", never a discount');
-  assert.equal(value.official.models['deepseek-v4.1-flash']?.discount, undefined);
+  assert.deepEqual(picked.badge, { text: { en: '55% off', zh: '4.5 折' }, tone: 'success' }, 'never "New"');
 }));
+
+test('hidden models as the public catalog gives them show the discount of their base price, in peak hours too', async () => {
+  // Read on 2026-12-28 with coding_tool and include_hidden: price, cache read, pre-promotion price, and the catalog's own label.
+  const CATALOGS = {
+    USD: { 'deepseek-v4.1-flash': [['0.0682', '0.2727', '0.0014'], ['0.1515', '0.6061', '0.00303'], 4.5], 'deepseek-v4-flash': [['0.0409', '0.1636', '0.00082'], ['0.1515', '0.6061', '0.00303'], 2.7] },
+    CNY: { 'deepseek-v4.1-flash': [['0.48', '1.92', '0.0096'], ['1', '4', '0.02'], 4.8], 'deepseek-v4.1-flash-1017': [['0.58', '2.32', '0.0116'], ['1', '4', '0.02'], 5.8], 'deepseek-v4-flash': [['0.3', '1.2', '0.006'], ['1', '4', '0.02'], 3] },
+  };
+  for (const [currency, models] of Object.entries(CATALOGS)) {
+    const hidden = Object.entries(models).map(([id, [now, was]]) => ({
+      ...HIDDEN_FLASH, id: `cat-${id}`, model_id: id, name: id, display_name: id, is_new: false,
+      pricing: { input_per_1m: now[0], output_per_1m: now[1], cache_read_per_1m: now[2], currency, mode: 'token', per_call_price: '0' },
+      promotion: { free: false, original_price: was[0], original_input_per_1m: was[0], original_output_per_1m: was[1], original_cache_read_per_1m: was[2] },
+      price_tiers: null,
+      pricing_rules: [['09:00', '12:00'], ['14:00', '18:00']].map(([start_time, end_time]) => ({ dimension: 'peak_time', label: `${start_time}–${end_time}`, input_per_1m: String(2 * was[0]), output_per_1m: String(2 * was[1]), start_time, end_time, timezone: 'Asia/Shanghai', mode: 'multiplier', rate: '2', unit: 'M', unit_en: 'M' })),
+    }));
+    const listed = { ...CATALOG[0], pricing: { ...CATALOG[0].pricing, currency } };
+    for (const hour of [10, 20]) {
+      await withMock({ models: [listed.model_id, ...Object.keys(models)], catalog: [listed], hidden }, async (mock) => at$(mondayCst(hour), async () => {
+        const plugin = startPlugin({ key: MOCK_KEY, config: at(mock, { picker: { turnedOn: Object.keys(models) } }) });
+        const { value } = await plugin.call('pricing');
+        const picker = await plugin.adapter.listModels('modelgo');
+        for (const [id, [, was, tenths]] of Object.entries(models)) {
+          const entry = value.official.models[id];
+          assert.deepEqual([entry.input, entry.output, entry.official, entry.discount.tenths], [Number(was[0]), Number(was[1]), false, tenths], `${currency} ${id} at ${hour}:00`);
+          assert.equal(picker.find((m) => m.id === id)?.badge?.text.zh, `${tenths} 折`, `${currency} ${id} in the picker`);
+        }
+        plugin.dispose?.();
+      }))();
+    }
+  }
+});
 
 test('a failed read for hidden models leaves the public list working', withMock({ models: ['gpt-5', 'deepseek-v4.1-flash'], hidden: null }, async (mock) => {
   const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });

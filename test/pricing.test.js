@@ -309,7 +309,7 @@ test('models the website hides from its list but serves to coding tools are pric
     const table = await new Pricing({ cacheDir, fetchImpl }).get('modelgo', url);
     assert.deepEqual(seen.map((s) => new URL(s.url).search), ['?page_size=100', '?page_size=100&coding_tool=claude-code&include_hidden=true']);
     assert.ok(seen.every((s) => s.auth === undefined), 'neither read carries a key');
-    assert.deepEqual(table.prices['deepseek-v4.1-flash'], { currency: 'USD', input: 0.0672, output: 0.2687, cacheRead: 0.0013, cacheWrite: 0.0672, cacheWriteAssumed: true }, 'its own price, with no struck-out price to compare against (no cache-write price: the input price)');
+    assert.deepEqual(table.prices['deepseek-v4.1-flash'], { currency: 'USD', input: 0.0672, output: 0.2687, cacheRead: 0.0013, cacheWrite: 0.0672, cacheWriteAssumed: true, original: { input: 0.1493, output: 0.597 } }, 'its own price, struck-out price included (no cache-write price: the input price)');
     assert.equal(table.prices['gpt-5'].input, 1.25, 'a model the public list has keeps its public price');
     assert.equal(table.prices['deepseek-v4-flash'], undefined, 'never priced by a look-alike name');
     assert.deepEqual(table.hidden, ['deepseek-v4.1-flash']);
@@ -318,6 +318,16 @@ test('models the website hides from its list but serves to coding tools are pric
     const offline = new Pricing({ cacheDir, wait: async () => {}, fetchImpl: async () => { throw new Error('offline'); } });
     assert.equal(offline.peek('modelgo', url).prices['deepseek-v4.1-flash'].input, 0.0672);
     assert.deepEqual(offline.peek('modelgo', url).hidden, ['deepseek-v4.1-flash']);
+    // Saved by 0.14.1 or before, without the struck-out price: the first read after the update brings it, however fresh the file.
+    const file = path.join(cacheDir, 'prices-modelgo.json');
+    const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+    delete saved.hiddenState.prices['deepseek-v4.1-flash'].original;
+    fs.writeFileSync(file, JSON.stringify(saved));
+    const updated = new Pricing({ cacheDir, fetchImpl });
+    assert.equal(updated.peek('modelgo', url).prices['deepseek-v4.1-flash'].original, undefined);
+    await updated.settled();
+    await updated.settled();
+    assert.deepEqual(updated.peek('modelgo', url).prices['deepseek-v4.1-flash'].original, { input: 0.1493, output: 0.597 });
   } finally {
     fs.rmSync(cacheDir, { recursive: true, force: true });
   }

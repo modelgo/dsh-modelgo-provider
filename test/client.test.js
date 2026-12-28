@@ -2085,7 +2085,7 @@ test('a model with peak hours and no discount: the usual price in its window and
 });
 
 test('in peak hours every row shows the same kind of price: the usual one, discounted, undiscounted or kept off the public list', async () => {
-  // deepseek-v4.1-flash as Howard saw it (#40): off the public list, so never compared and never discounted.
+  // deepseek-v4.1-flash as in #40: off the public list, and here without a pre-promotion price.
   const hiddenId = 'deepseek-v4.1-flash';
   const window = (start, end) => ({ ...TABLE.prices['peak-demo'].peaks[0], start, end, rate: 2, input: 0.1344, output: 0.5374 });
   const prices = { ...WITH_OFFICIAL.prices, [hiddenId]: { currency: 'USD', input: 0.0672, output: 0.2687, cacheRead: 0.0013, cacheWrite: 0.0672, peaks: [window(540, 720), window(840, 1080)] } };
@@ -2102,6 +2102,54 @@ test('in peak hours every row shows the same kind of price: the usual one, disco
     const calm = await openModels({ lang, clock: () => CALM, answer: host({ pricing, models }) });
     assert.equal(textOf(within(rowOf(calm.page, hiddenId), (n) => n.props.className === 'mgo-now')[0]), '$0.0672 / $0.2687');
   }
+});
+
+/** deepseek-v4.1-flash, off the public list, with its discount against the list price. */
+const hiddenDiscount = (at) => {
+  const id = 'deepseek-v4.1-flash';
+  const was = { input: 0.1515, output: 0.6061 };
+  const price = { currency: 'USD', input: 0.0682, output: 0.2727, cacheRead: 0.0014, cacheWrite: 0.0682, original: was };
+  const discount = { ...discountFor(price, was), official: false };
+  const pricing = {
+    ...WITH_OFFICIAL, prices: { ...WITH_OFFICIAL.prices, [id]: price }, hidden: { ids: [id], at, expiresAt: at + 24 * 3600_000 },
+    official: { ...WITH_OFFICIAL.official, models: { ...WITH_OFFICIAL.official.models, [id]: { ...was, from: 'catalog', official: false, currency: 'USD', discount } } },
+  };
+  const models = { models: Object.keys(pricing.prices).map((one) => model(one, { price: pricing.prices[one], ...(one === id ? { unlisted: true, shown: true } : {}) })), showNew: true, untouched: true, pinned: 0, writable: true };
+  return { id, answer: host({ pricing, models }) };
+};
+
+test('a model off the public list that is still in use shows its discount, called the list price', async () => {
+  for (const [lang, badge, source] of [['zh', '限时45折', /标价/], ['en', undefined, /List price/]]) {
+    const { id, answer } = hiddenDiscount(CALM);
+    const { page } = await openModels({ lang, clock: () => CALM, answer });
+    const row = rowOf(page, id);
+    const [shown] = within(row, (n) => /mgo-disc /.test(n.props.className ?? ''));
+    assert.ok(shown, `${lang}: a badge`);
+    if (badge) assert.equal(textOf(shown), badge);
+    const [rate] = within(row, (n) => n.props.className === 'mgo-rate');
+    assert.match(rate.props['aria-label'], source);
+    assert.match(rate.props['aria-label'], /\$0\.1515 .*\$0\.6061/);
+    assert.doesNotMatch(rate.props['aria-label'], /官方价|Official/);
+    assert.doesNotMatch(textOf(within(row, (n) => n.props.className === 'mgo-now')[0]), /0\.1515/, 'the pre-promotion price is in the note only');
+  }
+});
+
+test('on a models page left open, a hidden model\'s price and discount go once they are too old to use, and no other\'s', async () => {
+  const at = movingClock(CALM);
+  const { id, answer } = hiddenDiscount(CALM);
+  const { page, calls } = await openModels({ lang: 'zh', clock: at.now, timers: at.timers, answer });
+  const badges = (one) => within(rowOf(page, one), (n) => /mgo-disc /.test(n.props.className ?? '')).length;
+  const others = Object.keys(WITH_OFFICIAL.prices).filter((one) => badges(one));
+  const reads = calls.filter((c) => c.method === 'modelgo.pricing').length;
+  const drawn = { settle: page.react };
+  at.sleep(CALM + 24 * 3600_000 - 30_000);
+  await at.until(CALM + 24 * 3600_000 - 1000, drawn);
+  assert.equal(badges(id), 1, 'a second before');
+  await at.until(CALM + 24 * 3600_000 + 20_000, drawn);
+  assert.equal(badges(id), 0, '20 seconds after');
+  assert.doesNotMatch(textOf(rowOf(page, id)), /\$0\.0682/);
+  assert.ok(others.length && others.every((one) => badges(one)));
+  assert.equal(calls.filter((c) => c.method === 'modelgo.pricing').length, reads, 'without reading the prices again');
 });
 
 /** "2026-12-25 17:59" in Beijing, as epoch ms. */

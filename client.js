@@ -3579,20 +3579,21 @@ window.__ModuleLoader__.load({
      * Calls `again` once a window of `windows` has opened or closed since its `on` was told, for as
      * long as they differ. The clock is looked at every so often, and when the page comes back into
      * view, rather than waited on until the next edge: a timer that long stands still while the computer sleeps.
+     * `until`, when given: a moment after which what is shown no longer holds; `again` is called once it has passed too.
      */
-    function usePeakEdges(windows, again) {
+    function usePeakEdges(windows, again, until) {
       const told = useRef(undefined);
-      told.current = { windows, again };
+      told.current = { windows, again, past: Date.now() >= until };
       useEffect(() => {
-        if (!windows.length) return undefined;
+        if (!windows.length && until === undefined) return undefined;
         let timer;
-        const look = () => { const now = Date.now(); if (told.current.windows.some((w) => inPeak(now, w) !== w.on)) told.current.again(); };
+        const look = () => { const now = Date.now(); if (told.current.windows.some((w) => inPeak(now, w) !== w.on) || (now >= until) !== told.current.past) told.current.again(); };
         const wait = () => { timer = setTimeout(() => { look(); wait(); }, PEAK_LOOK_MS); };
         const onVisibility = () => { if (document.visibilityState !== 'hidden') look(); };
         wait();
         document.addEventListener('visibilitychange', onVisibility);
         return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', onVisibility); };
-      }, [windows.length > 0]);
+      }, [windows.length > 0, until]);
     }
     const SYMBOLS = { USD: '$' };
     /** An amount, with enough digits that a small call is not shown as nothing. */
@@ -3756,8 +3757,10 @@ window.__ModuleLoader__.load({
     const priceFacts = (prices, id, fallback) => {
       const ok = prices && prices.enabled && !prices.problem;
       // A table that was read is the answer, even when it has no price for this model: the model list's price may be older.
-      const price = ok ? prices.prices?.[id] : fallback;
-      const off = ok ? prices.official?.models?.[id] : undefined;
+      // A hidden model's price and discount go together once they are too old to use (`hidden.expiresAt`), as in priceFor.
+      const usable = ok && !(prices.hidden?.ids?.includes(id) && !(Date.now() < prices.hidden.expiresAt));
+      const price = ok ? (usable ? prices.prices?.[id] : undefined) : fallback;
+      const off = usable ? prices.official?.models?.[id] : undefined;
       return {
         price,
         off,
@@ -4127,9 +4130,10 @@ window.__ModuleLoader__.load({
       // made from another model list than this, leaves it empty until one works: nothing is recommended on prices or a key that could not be checked.
       // A use this page has no name for (a newer list) and a model it does not list are left out.
       const byUse = prices?.byUse;
-      // Every price below says whether it is peak now: all are drawn again when a peak window opens or closes.
+      // Every price below says whether it is peak now: all are drawn again when a peak window opens or closes,
+      // and when the hidden models' prices run out.
       const [, redraw] = useState(0);
-      usePeakEdges(windowsAt(Object.values(prices?.value?.prices ?? {}), Date.now()), () => redraw((n) => n + 1));
+      usePeakEdges(windowsAt(Object.values(prices?.value?.prices ?? {}), Date.now()), () => redraw((n) => n + 1), prices?.value?.hidden?.expiresAt);
       const ids = new Set((given.data?.models ?? []).map((m) => m.id));
       // The tab order follows the labels. Keep the host's ranking within each scene.
       const byScene = new Map((byUse?.scenes ?? []).map((s) => [s.id, s.models]));
