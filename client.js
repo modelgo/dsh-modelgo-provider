@@ -1976,6 +1976,10 @@ window.__ModuleLoader__.load({
       .mgo-update-close:hover{background:var(--mgo-hover);color:var(--mgo-ink)}
       .mgo-update-close:focus-visible{outline:2px solid var(--mgo-blue-text);outline-offset:1px}
       .mgo-voice-card{display:grid;gap:8px;padding:14px 16px;border:1px solid var(--mgo-line);border-radius:14px;background:var(--mgo-card);color:var(--mgo-ink)}
+      .mgo-voice-hint{display:flex;align-items:center;gap:6px;margin:0;font-size:12px;line-height:18px;color:var(--mgo-ink2)}
+      .mgo-voice-hint svg{flex:none}
+      .mgo-voice-to{padding:0;border:0;background:none;font:inherit;color:var(--mgo-blue-text);cursor:pointer;border-radius:4px}
+      .mgo-voice-to:hover{text-decoration:underline}
       .mgo-voice-card>.mgo-row>svg{flex:none;color:var(--mgo-ink2)}
       .mgo-voice-row{flex-wrap:wrap}
       .mgo-voice-row .mgo-grow{min-width:180px}
@@ -5113,6 +5117,14 @@ window.__ModuleLoader__.load({
         toggle?.scrollIntoView?.({ block: 'start' });
         toggle?.focus({ preventScroll: true });
       }, [toCheck]);
+      // The line about voice calls on the Models tab leads to their switch.
+      const [toVoice, setToVoice] = useState(0);
+      const openVoiceCard = () => { setTab('usage'); setToVoice((n) => n + 1); };
+      useEffect(() => {
+        if (!toVoice) return;
+        document.getElementById('mgo-voice-title')?.scrollIntoView?.({ block: 'center' });
+        document.getElementById('mgo-voice-switch')?.focus({ preventScroll: true });
+      }, [toVoice]);
       const hero = h(Hero, {
         key: 'hero', t, k, account, models: { ...models, retry: () => setVersion((n) => n + 1) }, image, onImageOn: () => setTab('image'), onCheck: call ? openCheck : undefined,
         onSetup: call ? () => { setTab('setup'); document.getElementById('mgo-key')?.focus(); } : undefined,
@@ -5122,13 +5134,12 @@ window.__ModuleLoader__.load({
       // A DSH without a tool registry has nothing to switch on.
       const tabs = [
         setup ? ['setup', t.tabSetup, () => h(SetupPanel, { t, k })] : null,
-        ['usage', t.tabUsage, () => [h(UsageBoard, { key: 'board', t, call, connected: !k.problem && k.configured && k.count !== undefined, onModels: () => setTab('models'), newSession: hostNav.newSession(), onCleared: () => void models.refresh() }),
-          h(VoiceSection, { key: 'voice', t }),
+        ['usage', t.tabUsage, () => [h(VoiceSection, { key: 'voice', t }), h(UsageBoard, { key: 'board', t, call, connected: !k.problem && k.configured && k.count !== undefined, onModels: () => setTab('models'), newSession: hostNav.newSession(), onCleared: () => void models.refresh() }),
           h(CheckSection, { key: 'check', t, open: checking, onToggle: setChecking },
             h(CheckPanel, { key: 'check', t, call, version, active: checking && tab === 'usage', onDone: () => { void k.check(); void models.refresh(); } }),
             h(UpdateSettings, { key: 'updates', t, call, allowed: updateAllowed }))]],
         ['insight', t.tabInsight, () => h(InsightPanel, { t, call, active: tab === 'insight' })],
-        ['models', t.tabModels, () => h(ModelsPanel, { t, models, prices, fresh: freshValue, call, focus, onImages: () => { setTab('image'); document.getElementById('mgo-tab-image')?.focus(); } })],
+        ['models', t.tabModels, () => [h(VoiceHint, { key: 'voice', t, onOpen: openVoiceCard }), h(ModelsPanel, { key: 'models', t, models, prices, fresh: freshValue, call, focus, onImages: () => { setTab('image'); document.getElementById('mgo-tab-image')?.focus(); } })]],
         image.data && !image.data.available ? null : ['image', t.tabImage, () => h(ImagePanel, { t, image, call, active: picked === 'image', prices: prices.value, fresh: freshValue })],
       ].filter(Boolean);
       // Without a key the page opens on setting one; with one, on usage.
@@ -8644,9 +8655,10 @@ window.__ModuleLoader__.load({
     const VOICE = {
       zh: {
         name: '语音通话',
-        about: '用说话来操作电脑，随时可以打断。通话时，你的声音会发给 ModelGo 的实时语音模型，按用量计费；要办的事会交给当前会话选定的主模型去操作电脑，主模型的用量另计。',
+        about: '用说话来操作电脑，随时可以打断。通话时，你的声音会发给 ModelGo 的实时语音模型，按用量计费；要办的事会交给当前会话选定的主模型去操作电脑，主模型的用量另计。运行命令、改文件、点按钮这类操作，要你在 DSH 里点了允许才会执行。',
+        hint: '可以用说话来操作电脑，随时打断。', hintGo: '去开启语音通话',
         tips: '建议戴耳机：外放时，它可能把自己的声音当成你在说话。只有点了开始才会打开麦克风，安静一会儿会自动断开。',
-        turnOn: '开启语音通话', today: (usd, n) => `今天的语音费用约 ${usd}（${n} 次通话）`, estimate: '按公开价和用量估算，以账单为准。', uncounted: (n) => `另有 ${n} 次回答被打断，服务端没有给出用量，未计入。`,
+        turnOn: '开启语音通话', today: (usd, n) => `今天的语音费用约 ${usd}（${n} 次通话）`, estimate: '按公开价和用量估算，以账单为准。', uncounted: (n) => `另有 ${n} 次回答被打断，服务端没有给出用量，未计入估算。`,
         start: '开始通话', startIn: '开始语音通话', noSession: '先打开一个会话，再开始通话。', where: '通话会用你最近打开的会话。',
         needNew: '需要更新的 DSH 才能使用语音通话。', needSecure: '浏览器只允许在 https 或本机地址上使用麦克风，请换个地址打开 DSH。',
         asking: '等待麦克风权限', connecting: '正在连接', listening: '正在听', hearing: '正在听你说', speaking: '正在回答', working: '正在操作电脑', needsYou: '等你确认', reconnecting: '连接断了，正在重连', announcing: '正在播报结果', paused: '已停止收音',
@@ -8659,9 +8671,10 @@ window.__ModuleLoader__.load({
       },
       en: {
         name: 'Voice call',
-        about: 'Talk to your computer and interrupt at any time. During a call your voice goes to ModelGo\'s realtime voice model, charged by use. Tasks are handed to the main model selected in the conversation, which operates the computer; its use is charged separately.',
+        about: 'Talk to your computer and interrupt at any time. During a call your voice goes to ModelGo\'s realtime voice model, charged by use. Tasks are handed to the main model selected in the conversation, which operates the computer; its use is charged separately. Commands, file changes and button presses run only after you click to allow them in DSH.',
+        hint: 'You can operate your computer by talking, and interrupt at any time.', hintGo: 'Turn on voice calls',
         tips: 'Headphones are recommended: over loudspeakers it may take its own voice for yours. The microphone is on only after you click start, and the call ends by itself after some silence.',
-        turnOn: 'Turn on voice calls', today: (usd, n) => `Voice today: about ${usd} (${n} ${n === 1 ? 'call' : 'calls'})`, estimate: 'Estimated from usage at public prices; your bill is what counts.', uncounted: (n) => `${n} interrupted ${n === 1 ? 'answer' : 'answers'} came without usage and ${n === 1 ? 'is' : 'are'} not included.`,
+        turnOn: 'Turn on voice calls', today: (usd, n) => `Voice today: about ${usd} (${n} ${n === 1 ? 'call' : 'calls'})`, estimate: 'Estimated from usage at public prices; your bill is what counts.', uncounted: (n) => `${n} interrupted ${n === 1 ? 'answer' : 'answers'} came without usage from the server and ${n === 1 ? 'is' : 'are'} not in the estimate.`,
         start: 'Start call', startIn: 'Start a voice call', noSession: 'Open a conversation first, then start the call.', where: 'The call uses the conversation you opened last.',
         needNew: 'Voice calls need a newer DSH.', needSecure: 'Browsers allow the microphone only over https or on this computer\'s own address. Open DSH there.',
         asking: 'Waiting for microphone access', connecting: 'Connecting', listening: 'Listening', hearing: 'Hearing you', speaking: 'Answering', working: 'Using the computer', needsYou: 'Waiting for your click', reconnecting: 'Connection lost, reconnecting', announcing: 'Telling the result', paused: 'Not listening',
@@ -9109,6 +9122,15 @@ window.__ModuleLoader__.load({
           task.open ? h('button', { type: 'button', className: 'mgo-btn danger mgo-voice-stop', onClick: () => engine.stop() }, w.stop) : null) : null);
     }
 
+    /** One light line on the Models tab while voice calls are off and possible here: that there is such a thing, and the way to its switch. */
+    function VoiceHint({ t, onOpen }) {
+      useVoice();
+      useEffect(() => { if (!voice.info) void voice.load(); }, []);
+      if (!voice.info?.available || voice.info.enabled || voice.missing()) return null;
+      const w = t === ZH ? VOICE.zh : VOICE.en;
+      return h('p', { className: 'mgo-voice-hint' }, micGlyph(14), h('span', null, w.hint, ' ', h('button', { type: 'button', className: 'mgo-voice-to', onClick: onOpen }, w.hintGo)));
+    }
+
     /** On the usage page: the switch with what it means, and once it is on, a start button and the day's cost. */
     function VoiceSection({ t }) {
       const state = useVoice();
@@ -9125,7 +9147,7 @@ window.__ModuleLoader__.load({
           micGlyph(17),
           h('h3', { id: 'mgo-voice-title', className: 'mgo-title mgo-grow' }, w.name),
           h('input', {
-            type: 'checkbox', role: 'switch', className: 'mgo-switch', 'aria-label': w.turnOn, 'aria-describedby': 'mgo-voice-about', checked: info.enabled === true && !missing, disabled: info.writable === false || Boolean(missing),
+            id: 'mgo-voice-switch', type: 'checkbox', role: 'switch', className: 'mgo-switch', 'aria-label': w.turnOn, 'aria-describedby': 'mgo-voice-about', checked: info.enabled === true && !missing, disabled: info.writable === false || Boolean(missing),
             onChange: (event) => {
               const enabled = event.target.checked;
               setMessage(undefined);

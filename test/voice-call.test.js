@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { RENEW_MS, STOP_MS, VOICE_PRICES, costOf } from '../lib/voice-call.js';
-import { claimsDone } from '../lib/voice-words.js';
+import { claimsDone, promises } from '../lib/voice-words.js';
 import { SOUND, USAGE, settle, startCall } from './support/voice.js';
 
 const live = async (options) => { const it = startCall(options); await it.call.start(); return it; };
@@ -528,4 +528,105 @@ test('ended by the user: nothing more goes out and the microphone is off, the ta
   assert.equal(it.of('end').length, 1);
   assert.equal(it.of('end')[0].view.mic, false);
   assert.equal(it.clock.due.size, 0);
+});
+
+test('a task that ends right after the pause is still told: the connection for it is not taken for one that has said everything', async () => {
+  const it = startCall({ openMs: 1_000, idleMs: 60_000 });
+  void it.call.start();
+  await it.clock.pass(1_000);
+  await it.talk();
+  it.link.call('r1', 'delegate_task', { task: '查高铁' });
+  await it.clock.pass(500);
+  it.link.say('r2', '好');
+  while (it.view.phase !== 'paused') await it.clock.pass(10);
+  it.dsh.says('记好了'); it.dsh.end();
+  await it.clock.pass(1_500);
+  assert.equal(it.of('end').length, 0);
+  assert.match(it.link.notices()[0], /记好了/);
+});
+
+test('a network that is gone without a word: noticed, said, and connected again', async () => {
+  const it = startCall();
+  await it.call.start();
+  await it.clock.pass(20_000);
+  assert.equal(it.links.length, 1, 'a server that answers is left alone');
+  it.link.mute = true;
+  await it.clock.pass(15_000);
+  assert.equal(it.links[0].closed, true);
+  assert.ok(it.of('view').some(({ view }) => view.phase === 'reconnecting'));
+  assert.equal(it.links.length, 2);
+  assert.equal(it.view.phase, 'listening');
+  await it.clock.pass(80_000);
+  assert.equal(it.of('end')[0].reason, 'idle', 'the signs of life do not keep a silent call open');
+});
+
+const nudges = (it) => it.link.notices().filter((text) => /没有交给主模型/.test(text));
+
+test('"right away" without a tool call is marked, and the voice model is asked once to hand it over', async () => {
+  const it = startCall();
+  await it.call.start();
+  await it.talk();
+  it.link.say('r1', '我这就去查后天的票，马上给你结果。');
+  assert.equal(it.view.said.doubt, true);
+  await it.clock.pass(100);
+  assert.equal(nudges(it).length, 1);
+  it.link.call('r2', 'delegate_task', { task: '查后天的票' });
+  await it.clock.pass(500);
+  assert.match(it.of('do')[0].text, /^查后天的票/);
+  // Once per thing said, whatever the second answer is.
+  await it.talk();
+  it.link.say('r3', '已经转给主模型了，正在查。'); await it.clock.pass(100);
+  it.link.say('r4', '我马上去做。'); await it.clock.pass(3_000);
+  assert.equal(nudges(it).length, 2);
+});
+
+test('no reminder after a tool call, after plain talk, or once the user goes on speaking', async () => {
+  const it = startCall();
+  await it.call.start();
+  await it.talk();
+  it.link.begin('r1');
+  it.link.event('response.audio_transcript.done', { response_id: 'r1', transcript: '好，我这就去查。' });
+  it.link.finish('r1', { output: [{ type: 'function_call', call_id: 'c1', name: 'delegate_task', arguments: '{"task":"查票"}' }] });
+  await it.clock.pass(500);
+  it.link.say('r2', '已经交给主模型了，正在帮你查。');
+  await it.talk();
+  it.link.say('r3', '西湖在杭州，四季都很美。');
+  await it.clock.pass(1_000);
+  assert.equal(nudges(it).length, 0);
+  await it.talk();
+  it.link.begin('r4'); it.link.event('response.audio_transcript.done', { response_id: 'r4', transcript: '我马上去做。' });
+  it.link.event('input_audio_buffer.speech_started'); it.link.finish('r4', { status: 'cancelled' });
+  await it.clock.pass(1_000);
+  assert.equal(nudges(it).length, 0);
+});
+
+test('promises, as the voice model really made them', () => {
+  for (const text of ['天哪，我这就去查后天的票，马上给你结果。', '已经转给主模型了，正在查后天的票。', '行，那我把日期改成后天，不查明天的了。', "I'll get that file renamed for you right now.", 'I will open the page.', 'すぐに確認します。', '바로 찾아드릴게요.']) assert.equal(promises(text), true, text);
+  for (const text of ['杭州西湖是中国著名的淡水湖泊。', '一加一等于二。', '你刚才让我介绍的是杭州西湖。', '我没法替你点确认，得你去 DSH 窗口里操作一下。', '还没做完，因为邮箱没登录，报告发不出去。', "I can't see the screen.", '西湖は杭州にあります。']) assert.equal(promises(text), false, text);
+});
+
+test('time without a connection is not silence: back on the line, the call is not ended for it', async () => {
+  const it = startCall({ idleMs: 60_000, refuse: (n) => (n > 1 && n < 4 ? 'UNREACHABLE' : undefined) });
+  await it.call.start();
+  await it.talk();
+  await it.clock.pass(56_000);
+  it.link.drop();
+  await it.clock.pass(6_500);
+  assert.equal(it.view.phase, 'listening');
+  await it.clock.pass(2_000);
+  assert.equal(it.of('end').length, 0);
+  await it.clock.pass(6_000);
+  assert.equal(it.of('end')[0].reason, 'idle');
+});
+
+test('what was said into a line that was already dead is said again on the new one', async () => {
+  const it = startCall();
+  await it.call.start();
+  await it.clock.pass(1_000);
+  it.link.mute = true;
+  await it.clock.pass(9_000);
+  it.call.audio('c2FpZA==');
+  await it.clock.pass(8_000);
+  assert.equal(it.links.length, 2);
+  assert.deepEqual(it.link.of('input_audio_buffer.append').map(({ audio }) => audio), ['c2FpZA==']);
 });

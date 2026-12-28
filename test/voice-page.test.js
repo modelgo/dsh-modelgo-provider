@@ -330,6 +330,20 @@ test('what was read before the switch was moved does not move it back', async ()
   assert.equal(main.find((node, text) => node.type === 'button' && text === '开始通话').length, 1);
 });
 
+test('the Models tab has one line that leads to the switch, only while voice calls are off and possible', async () => {
+  const it = await page({ enabled: false });
+  const { main } = await section(it);
+  const hint = () => main.find((node) => node.props.className === 'mgo-voice-hint');
+  assert.equal(hint().length, 1);
+  main.find((node) => node.props.className === 'mgo-voice-to')[0].props.onClick();
+  await main.settle();
+  assert.equal(main.find((node) => node.props.id === 'mgo-panel-usage')[0].props.hidden, false);
+  main.find((node) => node.props['aria-describedby'] === 'mgo-voice-about')[0].props.onChange({ target: { checked: true } });
+  await main.settle();
+  assert.equal(hint().length, 0);
+  assert.equal((await section(await page({ enabled: false, info: { supported: false } }))).main.find((node) => node.props.className === 'mgo-voice-hint').length, 0);
+});
+
 test('a DSH whose plugin side has no voice calls: nothing at all', async () => {
   const it = await page({ info: { available: false } });
   assert.equal(it.button.text(), '');

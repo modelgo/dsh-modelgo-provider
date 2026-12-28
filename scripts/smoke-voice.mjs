@@ -50,8 +50,9 @@ let page;
 try {
   const { tarball } = await pack(root);
   await promisify(execFile)(bin, ['plugin', '--profile', 'web', 'add', '--workspace-root', tarball], { env, cwd: home, timeout: 120_000 });
+  // The first conversation works in a folder under "Documents", which DSH asks the system for: HOME alone does not move it.
   const patch = path.join(env.DSH_HOME, 'profiles', 'web', 'cordis.patch.yml');
-  fs.writeFileSync(patch, `- id: modelgo\n  config:\n    sites:\n      modelgo: ${JSON.stringify({ baseURL: voice.url })}\n- id: agent-default-model\n  config: { provider: modelgo, model: gpt-5 }\n`);
+  fs.writeFileSync(patch, `- id: modelgo\n  config:\n    sites:\n      modelgo: ${JSON.stringify({ baseURL: voice.url })}\n- id: agent-default-model\n  config: { provider: modelgo, model: gpt-5 }\n- id: workspace-controller\n  config: { documentsDirectory: ${JSON.stringify(home)} }\n`);
   let out = '';
   child = spawn(bin, ['web', '--no-open', '--port', '0'], { env, cwd: home });
   for (const stream of [child.stdout, child.stderr]) stream.on('data', (data) => { out += data; });
@@ -63,6 +64,8 @@ try {
   const { evaluate, until } = page;
   // The plugin page is 280 px narrower than the window: 895 and 1100.
   const shot = async (name, widths = [[1280, 860]]) => { if (SHOTS) for (const [w, h] of widths) { await page.resize(w, h); await new Promise((r) => { setTimeout(r, 250); }); await page.shot(path.join(SHOTS, `${name}-${w}.png`)); } await page.resize(1280, 860); };
+  /** The page from its top, brand and all. */
+  const top = () => evaluate('(() => { for (let el = document.querySelector(".mgo-voice-card, .mgo-voice-hint"); el; el = el.parentElement) el.scrollTop = 0; })()');
   const press = (words, scope = 'document', ms = 8000) => until(`(() => { const b = [...${scope}.querySelectorAll('button,[role=button],[role=radio],[role=option],label')].find((b) => !b.disabled && ((b.getAttribute('aria-label') ?? '') === ${JSON.stringify(words)} || b.innerText?.trim() === ${JSON.stringify(words)})); if (!b) return false; b.click(); return true; })()`, `a button "${words}"`, ms);
   const bar = () => evaluate('document.querySelector(".mgo-voice")?.innerText ?? ""');
   const barSays = (pattern, what = String(pattern), ms) => waitFor(async () => { const text = await bar(); return pattern.test(text) && text; }, `${what} on the bar`, ms).catch(async (error) => { throw new Error(`${error.message}\nit says: ${await bar()}`); });
@@ -82,12 +85,18 @@ try {
   await press('ModelGo');
   await until('Boolean(document.querySelector(".mgo-voice-card"))', 'the voice section');
   assert.equal(await evaluate('document.querySelector(".mgo-voice-card .mgo-switch").checked'), false, 'voice calls are on by default');
-  await evaluate('document.querySelector(".mgo-voice-card").scrollIntoView({ block: "center" })');
+  await top();
   await shot('panel-off', [[1175, 860], [1380, 860]]);
+  await evaluate('document.getElementById("mgo-tab-models").click()');
+  await until('Boolean(document.querySelector(".mgo-voice-hint")?.offsetParent)', 'the line on the Models tab');
+  await top();
+  await shot('models-hint', [[1175, 860], [1380, 860]]);
+  await evaluate('document.querySelector(".mgo-voice-to").click()');
+  await until('document.activeElement?.id === "mgo-voice-switch" && (() => { const b = document.querySelector(".mgo-voice-card").getBoundingClientRect(); return b.height > 0 && b.top >= 0 && b.bottom <= innerHeight; })()', 'the switch, in sight and focused');
   await evaluate('document.querySelector(".mgo-voice-card .mgo-switch").click()');
   await waitFor(() => /voice:[\s\S]*enabled: true/.test(fs.readFileSync(patch, 'utf8')), 'the switch in the configuration');
   assert.equal(voice.connections.length, 0, 'switching on connected something');
-  step('off by default; the switch on the page is kept in DSH\'s settings, and nothing connects');
+  step('off by default; the Models tab leads to the switch, which is kept in DSH\'s settings, and nothing connects');
 
   // ------------------------------------------------------------ a call from the panel
   await until('!document.querySelector(".mgo-voice-card .mgo-btn.primary").disabled', 'the start button');
@@ -152,10 +161,39 @@ try {
   await shot('finished', [[1280, 860], [895, 860]]);
   step('a click lets it go on; what is told at the end is what the main model said');
 
+  // ------------------------------------------------------------ nothing runs without a click, whatever the main model does
+  const made = () => fs.readdirSync(root, { recursive: true }).some((file) => /made-by-voice/.test(String(file)));
+  const run = { call: { name: 'bash', args: { command: 'touch made-by-voice.txt', description: 'Make a file' } } };
+  const choose = async (label) => {
+    await until(`document.body.innerText.includes(${JSON.stringify(label)})`, `the choice "${label}"`);
+    const open = asked.length;
+    await evaluate(`[...document.querySelectorAll("button,label,[role=radio],[role=option]")].find((el) => el.innerText?.includes(${JSON.stringify(label)}))?.click()`);
+    await new Promise((r) => { setTimeout(r, 300); });
+    if (asked.length === open) await evaluate('[...document.querySelectorAll("button")].find((b) => /^(提交|确认|完成|发送|继续)/.test(b.innerText.trim()) && !b.disabled && !b.closest(".mgo-voice"))?.click()');
+    await waitFor(() => asked.length > open, `the main model after "${label}"`);
+  };
+  for (const [label, ran] of [['不允许', false], ['只允许这一次', true]]) {
+    const from = asked.length;
+    answer = () => (asked.length === from + 1 ? run : { text: '这一步处理完了。' });
+    await hear('建一个文件');
+    await barSays(/等你确认/, 'waiting for the click on a command');
+    assert.equal(made(), false, 'the command ran without a click');
+    if (ran) await shot('gate', [[1280, 860], [895, 860]]);
+    await choose(label);
+    assert.equal(made(), ran, `after "${label}": ${JSON.stringify(asked.at(-1).messages.at(-1)).slice(0, 600)}`);
+    if (!ran) assert.match(JSON.stringify(asked.at(-1).messages.at(-1)), /did not allow/);
+    await barSays(/主模型已结束/);
+  }
+  const typed = asked.length;
+  answer = () => (asked.length === typed + 1 ? { call: { name: 'bash', args: { command: 'touch typed-by-hand.txt', description: 'Make a file' } } } : { text: '好了。' });
+  await say('手动建一个文件');
+  await waitFor(() => asked.length === typed + 2, 'the typed task, without a question');
+  step('a command of a voice task runs only after the click in DSH; "no" keeps it from running; typed tasks are not asked about');
+
   // ------------------------------------------------------------ the stop key
   answer = hold;
   await hear('再检查一遍文件');
-  await waitFor(() => asked.length === before + 2, 'the next task');
+  await waitFor(() => asked.length === typed + 3, 'the next task');
   await barSays(/主模型正在做/);
   await shot('working', [[1280, 860], [895, 860]]);
   await press('ModelGo');
@@ -172,7 +210,7 @@ try {
   await waitFor(() => !voice.last.open, 'the connection closed');
   assert.equal(await bar(), '');
   await until('/今天的语音费用约/.test(document.querySelector(".mgo-voice-card").innerText)', 'the day\'s cost');
-  await evaluate('document.querySelector(".mgo-voice-card").scrollIntoView({ block: "center" })');
+  await top();
   await shot('panel-on', [[1175, 860], [1380, 860]]);
   assert.doesNotMatch(out, /did not activate|failed to import|mgk_smoke/, out.slice(-2000));
   assert.deepEqual(page.log.filter((line) => /mgo|modelgo|voice/i.test(line)), [], 'errors of the plugin in the page');

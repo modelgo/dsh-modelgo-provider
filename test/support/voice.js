@@ -29,9 +29,10 @@ export const settle = async () => { for (let i = 0; i < 20; i += 1) await null; 
 export const SOUND = Buffer.alloc(15360).toString('base64');
 
 /**
+ * @param options.openMs - how long a connection takes.
  * @param options.refuse - `(n) => code | undefined`: whether connection `n` (from 1) is refused.
  */
-export function startCall({ refuse = () => undefined, idleMs = 90_000, lang = 'zh', accept = true, stops = true } = {}) {
+export function startCall({ openMs = 0, refuse = () => undefined, idleMs = 90_000, lang = 'zh', accept = true, stops = true } = {}) {
   const clock = new Clock();
   const links = [];
   const out = [];
@@ -46,8 +47,10 @@ export function startCall({ refuse = () => undefined, idleMs = 90_000, lang = 'z
     const code = refuse(n);
     const link = {
       n, session, sent: [], closed: false,
-      ready: code ? Promise.reject(new SiteError('refused', code)) : Promise.resolve(),
-      send(type, body = {}) { if (link.closed) return false; link.sent.push({ type, ...body }); return true; },
+      ready: code ? Promise.reject(new SiteError('refused', code)) : openMs ? new Promise((resolve) => { clock.setTimeout(resolve, openMs); }) : Promise.resolve(),
+      send(type, body = {}) { if (link.closed) return false; link.sent.push({ type, ...body }); if (type === 'session.update' && !link.mute) queueMicrotask(() => link.event('session.updated')); return true; },
+      /** The network is gone, and nobody says so. */
+      mute: false,
       close() { link.closed = true; },
       /** The server says. */
       event: (type, body = {}) => onEvent({ type, ...body }),

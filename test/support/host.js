@@ -104,7 +104,7 @@ export function startPlugin({ config = {}, key, services = ['tools', 'connection
     /** Settings' "fetch available models". */
     discover: (request = {}) => discover({ provider: 'modelgo', ...request }),
     /** A host event, as DSH sends it. */
-    fire(event, ...args) { listeners.get(event)?.(...args); },
+    fire(event, ...args) { return listeners.get(event)?.(...args); },
     /** DSH unloads the plugin (a live update removes it, or DSH stops): everything it set up is undone, newest first; settled once each undo is, as DSH waits for them. */
     dispose() { return Promise.all(disposers.splice(0).reverse().map((undo) => undo())); },
     configure(next) { stored = next; listeners.get('loader/volatile-update')(); },

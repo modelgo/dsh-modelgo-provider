@@ -49,6 +49,7 @@ import { SESSION_CALLS, UsageLog, callOf, summarize, usageRow } from './lib/usag
 import { Activity, DEFAULT_AUTO, PACKAGE, QUIET_MS, UpdateStore, Updater, commandFor, profileKeyOf, profileOf } from './lib/updates.js';
 import { redact, siteRoot } from './lib/util.js';
 import { IDLE_SECONDS, Voice } from './lib/voice.js';
+import { VoiceGate } from './lib/voice-gate.js';
 
 /** The account's home directory, whatever HOME says here: a new terminal starts from this one. */
 const userHome = () => { try { return os.userInfo().homedir; } catch { return undefined; } };
@@ -771,8 +772,18 @@ export function apply(ctx, config) {
     log: (line) => ctx.logger.warn(`modelgo: ${redact(line)}`),
   });
   ctx.effect(() => () => voice.close());
+  // Nothing with consequences is done for a voice task before the user clicked (lib/voice-gate.js).
+  const service = (id) => { try { return ctx.get(id); } catch { return undefined; } };
+  const gate = new VoiceGate({
+    agent: (sessionId) => service('agents')?.get?.(sessionId),
+    isRoot: (agent) => { const agents = service('agents'); return agent.session?.header?.origin !== 'subagent' && (typeof agents?.roots !== 'function' || agents.roots().includes(agent)); },
+    get ask() { const questions = service('userQuestions'); return typeof questions?.ask === 'function' ? (request) => questions.ask(request) : undefined; },
+    lang: () => voice.lang,
+  });
   // The task's state is what DSH writes down about the session, nothing else (lib/voice-task.js).
-  ctx.on('session/event', (session, event) => voice.sessionEvent(session, event));
+  ctx.on('session/event', (session, event) => { gate.sessionEvent(session, event); voice.sessionEvent(session, event); });
+  ctx.on('tools/pre-execute', (exec, next) => gate.preExecute(exec, next));
+  ctx.on('tools/result', (exec, result) => { gate.result(exec, result); });
   // Questions only a click answers are looked at on their way and passed on as they are.
   ctx.on('user-questions/request', (request, next) => {
     const answered = voice.question(request?.agent?.id ?? request?.agent?.session?.id);

@@ -108,9 +108,10 @@ class Connection {
     this.push('conversation.item.input_audio_transcription.delta', { item_id: item, content_index: 0, text: words.slice(0, words.length >> 1), stash: words.slice(words.length >> 1), language: 'zh' });
     this.push('input_audio_buffer.speech_stopped', { audio_end_ms: 0, item_id: item });
     this.push('input_audio_buffer.committed', { item_id: item });
-    this.push('conversation.item.input_audio_transcription.completed', { item_id: item, content_index: 0, transcript: words, language: 'zh' });
     this.items.push({ type: 'message', role: 'user', heard: words });
     await sleep(this.server.thinkMs);
+    // The real one often starts its answer first and says what it heard a moment later.
+    setTimeout(() => this.push('conversation.item.input_audio_transcription.completed', { item_id: item, content_index: 0, transcript: words, language: 'zh', emotion: 'neutral' }), 1);
     if (!this.speaking && !this.active) await this.respond(this.server.script({ role: 'user', heard: words }, this));
   }
 
@@ -121,6 +122,13 @@ class Connection {
     this.active = response;
     const ids = { response_id: response.id, item_id: response.item, output_index: 0 };
     this.push('response.created', { response: { id: response.id, object: 'realtime.response', status: 'in_progress', output: [] } });
+    // It may say something and call a tool in one answer.
+    if (answer.call && answer.say) {
+      this.push('response.audio_transcript.delta', { ...ids, content_index: 0, delta: answer.say });
+      this.push('response.audio.delta', { ...ids, content_index: 0, delta: TONE });
+      response.audio += 1;
+      this.push('response.audio_transcript.done', { ...ids, content_index: 0, transcript: answer.say });
+    }
     if (answer.call) {
       const call = { id: response.item, object: 'realtime.item', type: 'function_call', call_id: id('call'), name: answer.call };
       const args = typeof answer.args === 'string' ? answer.args : JSON.stringify(answer.args ?? {});
@@ -162,8 +170,10 @@ class Connection {
       id: response.id, object: 'realtime.response', status, output: response.output,
       ...(reason ? { status_details: { reason, type: 'cancelled' } } : {}),
       // As recorded: an answer that was cut off comes without usage.
-      usage: status === 'completed' ? { total_tokens: input + 20 + sound, input_tokens: input, output_tokens: 20 + sound, input_tokens_details: { text_tokens: 260, audio_tokens: 40 }, output_tokens_details: { text_tokens: 20, audio_tokens: sound } } : null,
+      ...(status === 'completed' ? { usage: { total_tokens: input + 20 + sound, input_tokens: input, output_tokens: 20 + sound, input_tokens_details: { text_tokens: 260, audio_tokens: 40 }, output_tokens_details: { text_tokens: 20, audio_tokens: sound } } } : {}),
     } });
+    // Recorded: speech that goes on right after the answer began takes the user's item before it out of the talk.
+    if (reason === 'turn_detected' && response.audio <= 15 && this.item) this.push('conversation.item.deleted', { item_id: this.item });
   }
 
   drop() { this.open = false; this.socket.destroy(); }
