@@ -223,6 +223,17 @@ export function apply(ctx, config) {
       keepPrices(siteId);
       return onPrices(siteId).catch((error) => ctx.logger.warn(error));
     },
+    // DSH keeps the picker's list until told to list again: a discount must not outlive the price it came from.
+    // The catalog is asked first; whatever comes of it, the labels are then compared with those the picker has.
+    onExpire: async (siteId, url) => {
+      try {
+        const site = sites().find((s) => s.id === siteId);
+        if (!site || pricesUrl(site) !== url) return;
+        pricing.peek(siteId, url);
+        await pricing.rest(siteId, url, lifetime.signal);
+        await onPrices(siteId);
+      } catch (error) { if (!lifetime.signal.aborted) ctx.logger.warn(error); }
+    },
   });
   /** The price table for a site as held now (never waits), or undefined when estimates are off or not read yet. */
   const pricingConfig = () => ({ enabled: current().pricing?.enabled !== false, catalogURL: current().pricing?.catalogURL || undefined });

@@ -395,6 +395,49 @@ test('hidden prices keep their own age: kept a day through failed reads, then "n
   const old = await pricing.get('modelgo', url, { force: true });
   assert.equal(old.prices['deepseek-v4.1-flash'], undefined, 'past a day without a good read, not priced');
   assert.deepEqual(old.hidden, []);
+  assert.deepEqual(old.expired, ['deepseek-v4.1-flash'], 'told apart from a model the website does not have');
+  hiddenUp = true;
+  const back = await pricing.get('modelgo', url, { force: true });
+  assert.deepEqual([back.hidden, back.expired], [['deepseek-v4.1-flash'], undefined]);
+  pricing.close();
+});
+
+test('hidden prices running out is told once, by the clock and not by one long wait; a later good read starts over', async () => {
+  let clock = Date.parse('2026-12-22T00:00:00Z');
+  const DAY = 24 * 3600_000;
+  const url = 'http://mock/api/v1/catalog/models';
+  const told = [];
+  const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mgo-prices-'));
+  const make = () => new Pricing({ now: () => clock, cacheDir, fetchImpl: async (u) => page(hiddenRead(u) ? [HIDDEN_FLASH] : CATALOG, false, null), wait: async () => {}, retryDelays: [], expiryLookMs: 5, onExpire: (...args) => { told.push(args); } });
+  const looks = () => new Promise((done) => setTimeout(done, 40));
+  const pricing = make();
+  try {
+    await pricing.get('modelgo', url);
+    const read = clock;
+    clock = read + DAY - 1000;
+    await looks();
+    assert.deepEqual(told, [], 'not a second early');
+    // Read again in time: the first day's end is nobody's business any more.
+    await pricing.get('modelgo', url, { force: true });
+    await pricing.settled();
+    clock = read + DAY + 1000;
+    await looks();
+    assert.deepEqual(told, [], 'judged by the later read');
+    clock = read + 2 * DAY;
+    await looks();
+    await looks();
+    assert.deepEqual(told, [['modelgo', url]], 'once');
+  } finally { pricing.close(); }
+  // Prices taken from disk run out just the same; nothing is told once unloaded.
+  clock -= DAY / 2;
+  const [next, closed] = [make(), make()];
+  try {
+    for (const one of [next, closed]) one.held('modelgo', url);
+    closed.close();
+    clock += DAY;
+    await looks();
+    assert.equal(told.length, 2, 'by the one still loaded');
+  } finally { next.close(); fs.rmSync(cacheDir, { recursive: true, force: true }); }
 });
 
 test('a hidden price in another currency than the public list is left out', async () => {

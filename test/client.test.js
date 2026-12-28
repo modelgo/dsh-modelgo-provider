@@ -2134,22 +2134,140 @@ test('a model off the public list that is still in use shows its discount, calle
   }
 });
 
-test('on a models page left open, a hidden model\'s price and discount go once they are too old to use, and no other\'s', async () => {
+/**
+ * hiddenDiscount() on a models page left open. `host.pricing` is what the plugin answers and may be changed on the way;
+ * `badges(id)`, `reason()` and `count()` are what the page shows; `drawn` draws only when the page itself asks for it.
+ */
+const leftOpen = async (lang, change = (pricing) => pricing) => {
   const at = movingClock(CALM);
   const { id, answer } = hiddenDiscount(CALM);
-  const { page, calls } = await openModels({ lang: 'zh', clock: at.now, timers: at.timers, answer });
-  const badges = (one) => within(rowOf(page, one), (n) => /mgo-disc /.test(n.props.className ?? '')).length;
-  const others = Object.keys(WITH_OFFICIAL.prices).filter((one) => badges(one));
-  const reads = calls.filter((c) => c.method === 'modelgo.pricing').length;
-  const drawn = { settle: page.react };
-  at.sleep(CALM + 24 * 3600_000 - 30_000);
-  await at.until(CALM + 24 * 3600_000 - 1000, drawn);
-  assert.equal(badges(id), 1, 'a second before');
-  await at.until(CALM + 24 * 3600_000 + 20_000, drawn);
-  assert.equal(badges(id), 0, '20 seconds after');
-  assert.doesNotMatch(textOf(rowOf(page, id)), /\$0\.0682/);
-  assert.ok(others.length && others.every((one) => badges(one)));
-  assert.equal(calls.filter((c) => c.method === 'modelgo.pricing').length, reads, 'without reading the prices again');
+  const state = { pricing: change((await answer('pricing')).value), calls: [] };
+  const opened = await openModels({ lang, clock: at.now, timers: at.timers, answer: async (name, payload) => {
+    state.calls.push(name);
+    if (name !== 'pricing') return answer(name, payload);
+    return state.fail ? { ok: false, error: { message: 'down' } } : { ok: true, value: typeof state.pricing === 'function' ? await state.pricing() : state.pricing };
+  } });
+  const { page } = opened;
+  const priced = () => within(rowOf(page, id), (n) => n.props.className === 'mgo-now').map(textOf);
+  return {
+    ...opened, at, id, host: state, priced,
+    badges: (one = id) => within(rowOf(page, one), (n) => /mgo-disc /.test(n.props.className ?? '')).length,
+    reasons: () => within(rowOf(page, id), (n) => typeof n.props.title === 'string').map((n) => n.props.title),
+    count: () => page.text().match(/(\d+) (?:\/|of) (\d+) (?:个模型有价格|models priced)/)?.slice(1).map(Number),
+    asked: () => state.calls.filter((name) => name === 'pricing').length,
+    drawn: { settle: page.react },
+  };
+};
+const DAY_MS = 24 * 3600_000;
+const TOO_OLD = { zh: '这份价格太旧了，重新读取后再显示', en: 'This price is too old; it shows again once prices are read again' };
+/** What the plugin answers when it read the hidden price again at `at`, now `input`. */
+const readAgain = (pricing, id, at, input = pricing.prices[id].input) => ({ ...pricing, prices: { ...pricing.prices, [id]: { ...pricing.prices[id], input } }, hidden: { ...pricing.hidden, at, expiresAt: at + DAY_MS } });
+/** What it answers when it could not: neither price nor discount, and why. */
+const without = (pricing, id) => {
+  const { [id]: _price, ...prices } = pricing.prices;
+  const { [id]: _off, ...models } = pricing.official.models;
+  const { hidden: _hidden, ...rest } = pricing;
+  return { ...rest, prices, official: { ...pricing.official, models }, unpriced: [...pricing.unpriced, { id, reason: 'expired' }] };
+};
+
+test('on a models page left open past a day, a hidden model\'s price is asked for again and goes on without a gap; the new price has its own day', async () => {
+  for (const lang of LANGS) {
+    const open = await leftOpen(lang);
+    const { at, id, host: plugin, drawn } = open;
+    const before = open.count();
+    const reads = open.asked();
+    at.sleep(CALM + DAY_MS - 30_000);
+    await at.until(CALM + DAY_MS - 1000, drawn);
+    assert.equal(open.asked(), reads, 'not asked before it is due');
+    // The answer takes a while, by way of a catalog read just started: the price stays on screen meanwhile.
+    const read = CALM + DAY_MS + 5000;
+    const old = plugin.pricing;
+    let ended = false;
+    const rest = plugin.calls.length;
+    plugin.pricing = () => { const was = ended; ended = true; return was ? readAgain(old, id, read, 0.07) : { ...old, marks: { version: 'v', pending: true } }; };
+    const seen = [];
+    await at.until(CALM + DAY_MS + 60_000, { settle: async () => { await open.page.react(); seen.push([open.badges(), open.priced()[0]]); } });
+    assert.ok(seen.every(([badges, price]) => badges === 1 && /^\$0\.0(682|7) /.test(price)), JSON.stringify(seen));
+    assert.match(open.priced()[0], /^\$0\.07 /, 'the new price');
+    assert.ok(plugin.calls.slice(rest).includes('catalogRest'), 'the read under way was waited for');
+    assert.deepEqual(open.count(), before);
+    // Judged by the new expiry from here on, not the old one.
+    plugin.pricing = readAgain(old, id, read, 0.07);
+    const now = open.asked();
+    at.sleep(read + DAY_MS - 30_000);
+    await at.until(read + DAY_MS - 1000, drawn);
+    assert.deepEqual([open.badges(), open.asked()], [1, now], 'a second before the new expiry');
+    await at.until(read + DAY_MS + 20_000, drawn);
+    assert.equal(open.badges(), 0, 'nothing newer this time');
+    assert.ok(open.reasons().includes(TOO_OLD[lang]));
+  }
+});
+
+test('with no newer price a hidden model\'s price and discount go, for a reason of their own, and come back once one is read', async () => {
+  const ways = {
+    'the plugin gives the same price': (pricing) => ({ pricing }),
+    'the plugin has none': (pricing, id) => ({ pricing: without(pricing, id) }),
+    'the plugin cannot be asked': () => ({ fail: true }),
+    'the plugin never answers': () => ({ pricing: () => new Promise(() => {}) }),
+    'the catalog cannot be read': (pricing) => ({ pricing: { ...pricing, prices: {}, problem: { code: 'NETWORK' } } }),
+  };
+  for (const lang of LANGS) for (const [label, way] of Object.entries(ways)) {
+    const open = await leftOpen(lang);
+    const { at, id, host: plugin, drawn } = open;
+    const [priced, all] = open.count();
+    const others = Object.keys(WITH_OFFICIAL.prices).filter((one) => open.badges(one));
+    const good = plugin.pricing;
+    Object.assign(plugin, way(good, id));
+    at.sleep(CALM + DAY_MS - 30_000);
+    await at.until(CALM + DAY_MS - 1000, drawn);
+    assert.equal(open.badges(), 1, `${lang}, ${label}: a second before`);
+    await at.until(CALM + DAY_MS + 60_000, drawn);
+    assert.equal(open.badges(), 0, `${lang}, ${label}: no discount left`);
+    assert.equal(within(rowOf(open.page, id), (n) => n.props.className === 'mgo-rate').length, 0, 'nor the note on it');
+    assert.doesNotMatch(textOf(rowOf(open.page, id)), /\$0\.0682/);
+    assert.ok(open.reasons().includes(TOO_OLD[lang]), `${lang}, ${label}: ${JSON.stringify(open.reasons())}`);
+    assert.deepEqual(open.count(), [priced - 1, all], `${lang}, ${label}: the count above agrees with the list`);
+    assert.ok(others.length && others.every((one) => open.badges(one)), 'no other model\'s');
+    // The plugin reads one later: the page finds out by itself.
+    Object.assign(plugin, { fail: false, pricing: readAgain(good, id, at.now()) });
+    await at.until(at.now() + 90_000, drawn);
+    assert.equal(open.badges(), 1, `${lang}, ${label}: back`);
+    assert.deepEqual(open.count(), [priced, all]);
+  }
+});
+
+test('a hidden model\'s price runs out also when no model in the catalog has peak hours', async () => {
+  const flat = (pricing) => ({ ...pricing, prices: Object.fromEntries(Object.entries(pricing.prices).map(([id, { peaks: _peaks, ...price }]) => [id, price])) });
+  const open = await leftOpen('zh', flat);
+  assert.ok(Object.values(open.host.pricing.prices).every((price) => !price.peaks));
+  open.at.sleep(CALM + DAY_MS - 30_000);
+  await open.at.until(CALM + DAY_MS + 20_000, open.drawn);
+  assert.equal(open.badges(), 0);
+  assert.ok(open.reasons().includes(TOO_OLD.zh));
+});
+
+test('when the last discount goes, the discount filter and sort go back to the whole list', async () => {
+  // The hidden model's is the only discount there is.
+  const only = (pricing) => ({ ...pricing, official: { ...pricing.official, models: { 'deepseek-v4.1-flash': pricing.official.models['deepseek-v4.1-flash'] } } });
+  const open = await leftOpen('zh', only);
+  const { page, at, id } = open;
+  // Among the model tools only: the usage range has an "全部" too.
+  const pill = (label) => within(page.find((n) => /mgo-model-tools/.test(n.props.className ?? ''))[0], (n) => n.type === 'button' && textOf(n) === label)[0];
+  pill('折扣').props.onClick();
+  await page.settle();
+  assert.ok(rowOf(page, id));
+  assert.equal(rowOf(page, 'gpt-5'), undefined, 'the discounted one only');
+  at.sleep(CALM + DAY_MS - 30_000);
+  await at.until(CALM + DAY_MS + 20_000, open.drawn);
+  assert.equal(pill('折扣'), undefined);
+  assert.equal(pill('按折扣排序'), undefined);
+  assert.equal(pill('全部').props['aria-pressed'], true);
+  assert.ok(page.find((n) => /mgo-group\b/.test(n.props.className ?? '')).length, 'every series is there, not an empty list');
+  // A discount again: still the whole list, by series, until chosen again.
+  open.host.pricing = readAgain(open.host.pricing, id, at.now());
+  await at.until(at.now() + 90_000, open.drawn);
+  assert.equal(pill('折扣').props['aria-pressed'], false);
+  assert.equal(pill('按折扣排序').props['aria-pressed'], false);
 });
 
 /** "2026-12-25 17:59" in Beijing, as epoch ms. */

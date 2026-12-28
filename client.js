@@ -769,7 +769,7 @@ window.__ModuleLoader__.load({
       costRefreshFailed: (why) => `重新读取价格失败（${why}），仍按上次读到的价格显示。`,
       costReadFailedCustom: (host) => `读不到价格目录（${host}），请检查网络和 pricing.catalogURL 后重试。`,
       costFailDetail: (code, status, host) => ['详情', code, status ? `HTTP ${status}` : '', host].filter(Boolean).join(' · '),
-      costReason: { per_call: '按次计费', non_text: '图片 / 视频 / 语音等，不按 token 计费', no_price: '官网没有给出价格', bad: '价格数据不完整', unlisted: '官网目录里没有这个模型' },
+      costReason: { per_call: '按次计费', non_text: '图片 / 视频 / 语音等，不按 token 计费', no_price: '官网没有给出价格', bad: '价格数据不完整', unlisted: '官网目录里没有这个模型', expired: '这份价格太旧了，重新读取后再显示' },
       costKeyless: '还没保存密钥，这里列的是官网目录里的全部模型。',
       costListFailed: '暂时读不到你的模型列表，这里列的是官网目录里的全部模型。',
       costEstimate: '本轮估算费用',
@@ -1444,7 +1444,7 @@ window.__ModuleLoader__.load({
       costRefreshFailed: (why) => `Reading the prices again failed (${why}); the prices last read are still shown.`,
       costReadFailedCustom: (host) => `The price catalog at ${host} cannot be read. Check your network and pricing.catalogURL, then try again.`,
       costFailDetail: (code, status, host) => ['Details', code, status ? `HTTP ${status}` : '', host].filter(Boolean).join(' · '),
-      costReason: { per_call: 'Billed per call', non_text: 'Images, video, speech and the like; not billed by tokens', no_price: 'No price published', bad: 'Incomplete price data', unlisted: 'Not in the website catalog' },
+      costReason: { per_call: 'Billed per call', non_text: 'Images, video, speech and the like; not billed by tokens', no_price: 'No price published', bad: 'Incomplete price data', unlisted: 'Not in the website catalog', expired: 'This price is too old; it shows again once prices are read again' },
       costKeyless: 'No key saved yet, so this lists every model in the website catalog.',
       costListFailed: 'Your model list cannot be read right now, so this lists every model in the website catalog.',
       costEstimate: 'Estimated turn cost',
@@ -3486,12 +3486,12 @@ window.__ModuleLoader__.load({
         );
       };
       useEffect(() => { if (call) void load(); return () => { turn.current += 1; stop.current?.abort(); }; }, [version, Boolean(call)]);
-      /** Reads again behind what is on screen; a failed read, or one `keep` objects to, changes nothing. */
-      const refresh = (keep) => {
+      /** Reads again behind what is on screen; a failed read, or one whose answer `keep` objects to, changes nothing. `ask`: how, when one call is not enough. */
+      const refresh = (keep, ask = () => call(name)) => {
         const mine = turn.current;
         const nth = order.asked += 1;
-        return call(name).then((value) => {
-          if (mine !== turn.current || nth < order.answered || keep()) return;
+        return ask().then((value) => {
+          if (mine !== turn.current || nth < order.answered || keep(value)) return;
           order.answered = nth;
           setState({ busy: false, value, of: version, at: reads += 1 });
         }, () => {});
@@ -3579,21 +3579,20 @@ window.__ModuleLoader__.load({
      * Calls `again` once a window of `windows` has opened or closed since its `on` was told, for as
      * long as they differ. The clock is looked at every so often, and when the page comes back into
      * view, rather than waited on until the next edge: a timer that long stands still while the computer sleeps.
-     * `until`, when given: a moment after which what is shown no longer holds; `again` is called once it has passed too.
      */
-    function usePeakEdges(windows, again, until) {
+    function usePeakEdges(windows, again) {
       const told = useRef(undefined);
-      told.current = { windows, again, past: Date.now() >= until };
+      told.current = { windows, again };
       useEffect(() => {
-        if (!windows.length && until === undefined) return undefined;
+        if (!windows.length) return undefined;
         let timer;
-        const look = () => { const now = Date.now(); if (told.current.windows.some((w) => inPeak(now, w) !== w.on) || (now >= until) !== told.current.past) told.current.again(); };
+        const look = () => { const now = Date.now(); if (told.current.windows.some((w) => inPeak(now, w) !== w.on)) told.current.again(); };
         const wait = () => { timer = setTimeout(() => { look(); wait(); }, PEAK_LOOK_MS); };
         const onVisibility = () => { if (document.visibilityState !== 'hidden') look(); };
         wait();
         document.addEventListener('visibilitychange', onVisibility);
         return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', onVisibility); };
-      }, [windows.length > 0, until]);
+      }, [windows.length > 0]);
     }
     const SYMBOLS = { USD: '$' };
     /** An amount, with enough digits that a small call is not shown as nothing. */
@@ -3757,10 +3756,8 @@ window.__ModuleLoader__.load({
     const priceFacts = (prices, id, fallback) => {
       const ok = prices && prices.enabled && !prices.problem;
       // A table that was read is the answer, even when it has no price for this model: the model list's price may be older.
-      // A hidden model's price and discount go together once they are too old to use (`hidden.expiresAt`), as in priceFor.
-      const usable = ok && !(prices.hidden?.ids?.includes(id) && !(Date.now() < prices.hidden.expiresAt));
-      const price = ok ? (usable ? prices.prices?.[id] : undefined) : fallback;
-      const off = usable ? prices.official?.models?.[id] : undefined;
+      const price = ok ? prices.prices?.[id] : fallback;
+      const off = ok ? prices.official?.models?.[id] : undefined;
       return {
         price,
         off,
@@ -4130,10 +4127,9 @@ window.__ModuleLoader__.load({
       // made from another model list than this, leaves it empty until one works: nothing is recommended on prices or a key that could not be checked.
       // A use this page has no name for (a newer list) and a model it does not list are left out.
       const byUse = prices?.byUse;
-      // Every price below says whether it is peak now: all are drawn again when a peak window opens or closes,
-      // and when the hidden models' prices run out.
+      // Every price below says whether it is peak now: all are drawn again when a peak window opens or closes.
       const [, redraw] = useState(0);
-      usePeakEdges(windowsAt(Object.values(prices?.value?.prices ?? {}), Date.now()), () => redraw((n) => n + 1), prices?.value?.hidden?.expiresAt);
+      usePeakEdges(windowsAt(Object.values(prices?.value?.prices ?? {}), Date.now()), () => redraw((n) => n + 1));
       const ids = new Set((given.data?.models ?? []).map((m) => m.id));
       // The tab order follows the labels. Keep the host's ranking within each scene.
       const byScene = new Map((byUse?.scenes ?? []).map((s) => [s.id, s.models]));
@@ -4143,11 +4139,17 @@ window.__ModuleLoader__.load({
       const inUse = new Set(scenes.flatMap((s) => s.rows.map((row) => row.id)));
       const models = given.data ? { ...given, data: { ...given.data, models: given.data.models.map((m) => ({ ...m, recommended: inUse.has(m.id) })) } } : given;
       const { state, data, draft, edit, locked, message } = models;
+      const discountOf = (m) => priceFacts(prices?.value, m.id, m.price).discount;
+      const anyDiscount = Boolean(data?.models.some(discountOf));
       const [query, setQuery] = useState('');
-      const [filter, setFilter] = useState('all');
+      const [picked, setFilter] = useState('all');
       const [noticeMessage, setNoticeMessage] = useState(undefined);
       // Biggest discount first: one list across the series.
-      const [byDiscount, setByDiscount] = useState(false);
+      const [ordered, setByDiscount] = useState(false);
+      // The discount filter and sort go with the last discount: back to the whole list, not an empty one with no way out.
+      const filter = picked === 'discount' && !anyDiscount ? 'all' : picked;
+      const byDiscount = ordered && anyDiscount;
+      useEffect(() => { if (!anyDiscount) { if (picked === 'discount') setFilter('all'); setByDiscount(false); } }, [anyDiscount]);
       const [failed, setFailed] = useState(undefined);
       // Which series are unfolded. While looking for something every match is, except those folded since.
       const [unfolded, setUnfolded] = useState(undefined);
@@ -4180,10 +4182,8 @@ window.__ModuleLoader__.load({
       // Marked while the search still names it.
       const focusId = focus?.id && query === focus.id ? focus.id : undefined;
       const looking = words.length > 0 || filter !== 'all';
-      const discountOf = (m) => priceFacts(prices?.value, m.id, m.price).discount;
       const newIds = freshIds(freshValue);
       const anyNew = data.models.some((m) => newIds.has(m.id)) || freshImages.length > 0;
-      const anyDiscount = data.models.some(discountOf);
       const start = sessionStarter();
       const onStart = (id) => { setFailed(undefined); if (!start(id)) setFailed(id); };
       const passes = {
@@ -4959,6 +4959,72 @@ window.__ModuleLoader__.load({
       return was && !answered.current;
     }
 
+    /** How often the page looks whether prices have run out, and how long it waits before asking the plugin again when it had none newer. */
+    const RENEW_LOOK_MS = 20_000;
+    const RENEW_AGAIN_MS = 60_000;
+    /** The longest a price that has run out stays on screen while a newer one is asked for. */
+    const RENEW_LIMIT_MS = 30_000;
+    /**
+     * The price list for a page left open. The prices of models the public catalog keeps hidden can be used until
+     * `hidden.expiresAt`. Then the plugin is asked for its prices again, behind what is on screen: newer ones take
+     * their place without a gap. When it has none (or does not answer within RENEW_LIMIT_MS) those models have no
+     * price, for the reason `expired`, and the plugin is asked again every so often until it has. The clock is looked
+     * at rather than waited on: a long timer stands still while the computer sleeps.
+     * @returns the price list to show: `state.value`, or that without the prices that have run out.
+     */
+    function useRenewedPrices(state, call) {
+      const value = state.value;
+      const until = value?.hidden?.expiresAt;
+      // The plugin itself had no price young enough.
+      const missing = Boolean(value?.unpriced?.some((u) => u.reason === 'expired'));
+      // The expiry for which nothing newer came.
+      const [gone, setGone] = useState(undefined);
+      const refresh = useRef(undefined);
+      refresh.current = state.refresh;
+      const watched = Boolean(call) && (until !== undefined || missing);
+      useEffect(() => {
+        if (!watched) return undefined;
+        let left = false;
+        let timer;
+        let limit;
+        let asking;
+        let next = missing ? Date.now() + RENEW_AGAIN_MS : until;
+        const end = (mine) => {
+          if (left || asking !== mine) return;
+          clearTimeout(limit);
+          asking = undefined;
+          next = Date.now() + RENEW_AGAIN_MS;
+          if (until !== undefined) setGone(until);
+        };
+        // The plugin answers from what it holds; a catalog read it has just started is waited for, so that the answer is the new one.
+        const ask = async () => {
+          const first = await call('pricing');
+          if (!first?.marks?.pending) return first;
+          await call('catalogRest');
+          return call('pricing');
+        };
+        const look = () => {
+          if (asking || Date.now() < next || document.visibilityState === 'hidden') return;
+          const mine = asking = {};
+          limit = setTimeout(() => end(mine), RENEW_LIMIT_MS);
+          void refresh.current((answer) => Boolean(answer?.problem), ask).then(() => end(mine));
+        };
+        const wait = () => { timer = setTimeout(() => { look(); wait(); }, RENEW_LOOK_MS); };
+        wait();
+        document.addEventListener('visibilitychange', look);
+        return () => { left = true; clearTimeout(timer); clearTimeout(limit); document.removeEventListener('visibilitychange', look); };
+      }, [watched, until, missing]);
+      if (until === undefined || gone !== until) return value;
+      const old = new Set(value.hidden.ids);
+      const without = (table) => Object.fromEntries(Object.entries(table ?? {}).filter(([id]) => !old.has(id)));
+      return {
+        ...value,
+        prices: without(value.prices),
+        unpriced: [...value.unpriced, ...Object.keys(value.prices).filter((id) => old.has(id)).map((id) => ({ id, reason: 'expired' }))],
+        ...(value.official ? { official: { ...value.official, models: without(value.official.models) } } : {}),
+      };
+    }
+
     /** The plugin's own page under Plugins: the key first, so setup finishes where install ended. */
     function ModelGoPage({ modelgo, access, sidebar }) {
       const t = strings();
@@ -5020,7 +5086,7 @@ window.__ModuleLoader__.load({
         call('catalogRest').then(() => { if (!left) setPriceVersion((n) => n + 1); }, () => {});
         return () => { left = true; };
       }, [pricesState.busy, pricesState.at]);
-      const prices = { ...pricesState, byUse: pricesOk && !apart ? pricesState.value.byUse : undefined, reload: () => { freshPrices.current = true; setPriceVersion((n) => n + 1); } };
+      const prices = { ...pricesState, value: useRenewedPrices(pricesState, call), byUse: pricesOk && !apart ? pricesState.value.byUse : undefined, reload: () => { freshPrices.current = true; setPriceVersion((n) => n + 1); } };
       const facts = useKeyFacts(call, version);
       const { account, funds, refused } = facts;
       // Another credential than the one read before, and it was not saved here: set, replaced or removed elsewhere, or
