@@ -309,3 +309,81 @@ test('what still runs by itself: commands and agents of this conversation, begun
   turn();
   await wait(() => call.view.task.more === true);
 });
+
+// ---------------------------------------------------------------- small things at once
+/** Everything DSH says when its window can only be on this Mac, and programs that only write down what they are told. */
+function sameMac({ peers = '/Applications/Safari.app/Contents/MacOS/Safari', host = '127.0.0.1', remote = false } = {}) {
+  const ran = [];
+  const run = async (program, args) => {
+    ran.push([program, ...args]);
+    if (program.endsWith('lsof')) return { code: 0, stdout: 'p1\nn127.0.0.1:5140->127.0.0.1:6001\np20\nn127.0.0.1:6001->127.0.0.1:5140' };
+    if (program.endsWith('ps')) return { code: 0, stdout: `20 ${peers}` };
+    if (args[1] === 'JavaScript') return { code: 0, stdout: JSON.stringify([{ path: '/System/Applications/Notes.app', id: 'com.apple.Notes', names: ['Notes', '备忘录'] }]) };
+    return { code: program.endsWith('xattr') ? 1 : 0, stdout: '' };
+  };
+  const config = { enabled: true, idleSeconds: 90, quick: true };
+  const sessions = [];
+  const voice = new Voice({ config: () => config, platform: 'darwin', env: {}, run, here: () => ({ server: { host, port: 5140 }, remote }), begin: () => () => {}, agent: () => undefined, site: () => ({}), requireKey: async () => { throw Object.assign(new Error('no key here'), { code: 'MISSING_CREDENTIAL' }); }, headers: () => ({}), log: () => {}, file: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mgo-voice-')), 'x.json') });
+  const { connect } = voice;
+  voice.connect = (site, options) => { sessions.push(options.session); return connect.call(voice, site, options); };
+  const from = (headers = {}) => new Request('http://dsh.internal/api/modelgo.voice', { headers: { host: '127.0.0.1:5140', ...headers } });
+  const tools = async (request = from()) => { sessions.length = 0; voice.open({ sessionId: 's1', lang: 'zh' }, undefined, request); await wait(() => sessions.length && !voice.call); return sessions[0].tools.map((tool) => tool.function.name); };
+  return { voice, config, ran, tools, from };
+}
+
+test('small things are offered only when DSH, its window and nothing else are on this Mac, and the user left them on', async () => {
+  const here = sameMac();
+  assert.deepEqual(here.voice.info().quick, { possible: true, enabled: true });
+  assert.ok((await here.tools()).includes('open_app'));
+  assert.equal((await here.tools(here.from({ host: 'dsh.example.com' }))).length, 3, 'asked for by another name');
+  assert.equal((await here.tools(here.from({ 'x-forwarded-for': '1.2.3.4' }))).length, 3);
+  here.config.quick = false;
+  here.ran.length = 0;
+  assert.equal((await here.tools()).length, 3);
+  assert.equal(here.ran.length, 0, 'off: nothing is even looked at');
+  assert.equal((await sameMac({ peers: '/usr/bin/ssh' }).tools()).length, 3);
+  for (const other of [sameMac({ host: '0.0.0.0' }), sameMac({ remote: true }), sameMac({ remote: null }), sameMac({ host: null })]) { assert.equal(other.voice.info().quick.possible, false); assert.equal((await other.tools()).length, 3); assert.equal(other.ran.length, 0); }
+});
+
+test('another computer came in after the call began: the next small thing is left to the main model', async () => {
+  let peers = '/Applications/Safari.app/Contents/MacOS/Safari';
+  const here = sameMac();
+  const { run } = here.voice.actions;
+  here.voice.actions.run = (program, args) => (program.endsWith('ps') ? Promise.resolve({ code: 0, stdout: `20 ${peers}` }) : run(program, args));
+  const quick = await here.voice.quickFor(here.from({ host: 'localhost:5140' }));
+  assert.equal((await quick('open_app', { name: '备忘录' }, ['打开备忘录'])).output.done, true);
+  peers = '/usr/bin/ssh';
+  assert.equal(await quick('open_app', { name: '备忘录' }, ['打开备忘录']), undefined);
+  assert.equal(here.ran.filter(([program]) => program.endsWith('/open')).length, 1);
+});
+
+test('no longer wanted by the time it is known who is connected: nothing is started', async () => {
+  const here = sameMac();
+  const quick = await here.voice.quickFor(here.from());
+  await quick('open_app', { name: '备忘录' }, ['打开备忘录']);
+  here.ran.length = 0;
+  let wanted = true;
+  const going = quick('open_app', { name: '备忘录' }, ['打开备忘录'], () => wanted);
+  wanted = false;
+  assert.equal((await going).gone, true);
+  assert.deepEqual(here.ran.map(([program]) => program.split('/').at(-1)), ['lsof', 'ps']);
+});
+
+test('where it cannot be told, as without DSH\'s web server, nothing changes and nothing fails', async (t) => {
+  const { plugin, server, open } = await begin(t);
+  assert.equal((await plugin.call('voiceInfo')).value.quick.possible, false);
+  const call = await open();
+  await wait(() => call.view?.phase === 'listening');
+  const update = server.last.received.find((event) => event.type === 'session.update');
+  assert.equal(update.session.tools.length, 3);
+});
+
+test('small things have a switch of their own, which ends no call', async (t) => {
+  const { plugin, open } = await begin(t);
+  const call = await open();
+  await wait(() => call.view?.phase === 'listening');
+  assert.equal((await plugin.call('setVoice', { quick: false })).ok, true);
+  assert.deepEqual(plugin.writes.at(-1).ops, [{ op: 'set', path: ['voice', 'quick'], value: false }]);
+  assert.equal(call.ended, false);
+  assert.equal((await plugin.call('setVoice', { quick: 'yes' })).ok, false);
+});

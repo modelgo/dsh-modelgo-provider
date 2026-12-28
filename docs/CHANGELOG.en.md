@@ -7,6 +7,8 @@
 ## Unreleased
 
 - 🆕 **Voice call** (off by default, on the usage page): operate the computer by voice, interrupt any time. The main model does the work; steps that change things need your click. Your voice goes to ModelGo's voice model, billed by use: [Network and privacy](privacy.en.md#voice-calls).
+- 🆕 By voice, one click can allow working in an application until the call ends. What looks like sending, deleting or paying is still asked about, though not all of it can be recognised. Chat, payment and browsers are left out.
+- 🆕 On a Mac, opening apps and websites, searching and changing the volume during a call are done at once, without a click. The voice call card has a switch for it.
 
 ## 0.14.2
 
