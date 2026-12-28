@@ -804,6 +804,7 @@ export function apply(ctx, config) {
     lang: () => voice.lang,
     cwd: (agent) => { try { return service('workingDirectory')?.get?.(agent.session) ?? agent.session?.header?.cwd; } catch { return agent.session?.header?.cwd; } },
     suspect: () => voice.used,
+    callId: () => voice.call?.id,
   });
   // The task's state is what DSH writes down about the session, nothing else (lib/voice-task.js).
   ctx.on('session/event', (session, event) => { gate.sessionEvent(session, event); voice.sessionEvent(session, event); });
