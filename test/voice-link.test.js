@@ -110,6 +110,8 @@ test('half an hour over real sockets that are cut after five minutes without a w
     if (s % 60 === 0) { const { length } = it.of('audio'); void server.connections.findLast((one) => one.open).hear(`第${s}秒`); await wait(() => it.of('audio').length > length); await wait(() => !server.last.active); }
     await clock.pass(1_000);
     await io();
+    // Real sockets take real time to open; the clock, a second for each millisecond, waits for them.
+    await it.connected();
   }
   await wait(() => server.connections.filter((one) => one.open).length === 1);
   assert.equal(server.connections.some((one) => one.cut), false);
@@ -123,6 +125,7 @@ test('half an hour over real sockets that are cut after five minutes without a w
 /** The whole Host side against the stand-in server: real sockets, real time. */
 async function talk(server, { linkOptions = {}, ...rest } = {}) {
   const out = [];
+  const links = [];
   const url = realtimeUrl({ baseURL: server.url });
   const headers = { authorization: `Bearer ${KEY}` };
   const task = new VoiceTask({ sessionId: 's' });
@@ -133,11 +136,11 @@ async function talk(server, { linkOptions = {}, ...rest } = {}) {
       const user = { content: [], source: { rpcId: message.requestId } };
       for (const [type, data] of [['agent/inbox/spliced', { inserted: [user] }], ['turn/start', { turn: 1 }], ['user/message', user]]) task.event({ type, data }, call.prefix);
     },
-    connect: (options) => new VoiceLink({ url, headers, secret: KEY, why: () => askWhy(url, headers), ...linkOptions, ...options }),
+    connect: (options) => { const link = new VoiceLink({ url, headers, secret: KEY, why: () => askWhy(url, headers), ...linkOptions, ...options }); links.push(link); return link; },
     ...rest,
   });
   await call.start();
-  return { call, task, out, of: (t) => out.filter((message) => message.t === t) };
+  return { call, task, out, connected: () => Promise.allSettled(links.map(({ ready }) => ready)), of: (t) => out.filter((message) => message.t === t) };
 }
 
 withServer('from start to end over real sockets: talk, interrupt, hand over, hear the real result', {}, async (server, t) => {
