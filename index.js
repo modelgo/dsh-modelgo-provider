@@ -771,7 +771,7 @@ export function apply(ctx, config) {
     begin: () => activity.begin(),
     file: path.join(dataDir, 'voice-spend.json'),
     log: (line) => ctx.logger.warn(`modelgo: ${redact(line)}`),
-    note: (line) => ctx.logger.info(`modelgo: ${redact(line)}`),
+    linesFile: path.join(dataDir, 'voice-connections.log'),
   });
   ctx.effect(() => () => voice.close());
   // Nothing with consequences is done for a voice task before the user clicked (lib/voice-gate.js).

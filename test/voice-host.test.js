@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { startPlugin } from './support/host.js';
-import { VoiceSpend } from '../lib/voice.js';
+import { LINES_KEPT, Voice, VoiceSpend } from '../lib/voice.js';
 import { startRealtime } from '../scripts/mock-realtime.mjs';
 
 const KEY = 'mgk_voicehosttest';
@@ -59,8 +59,10 @@ test('turning it on and off is one setting, and off ends the call that is open',
   await plugin.call('setVoice', { enabled: false });
   await wait(() => call.ended && !server.last.open);
   assert.equal(call.of('end')[0].reason, 'off');
-  await wait(() => plugin.notes.some((line) => /connection over after \d+ s, closed here/.test(line)));
-  assert.equal(plugin.notes.join().includes(KEY), false);
+  const file = path.join(process.env.DSH_HOME, 'plugin-data', 'dsh-modelgo-provider', 'voice-connections.log');
+  await wait(() => fs.existsSync(file) && fs.readFileSync(file, 'utf8').endsWith('\n'));
+  assert.match(fs.readFileSync(file, 'utf8'), /^\d{4}-\S+Z voice: connection over after \d+ s, closed here \(call\), (close code \d+|no close code)\n$/);
+  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
 });
 
 test('a call: sound up, sound down, the state in DSH\'s words, and the day\'s cost', async (t) => {
@@ -166,4 +168,18 @@ test('the day\'s cost adds up over calls and files, and starts at nothing the ne
   assert.deepEqual(new VoiceSpend({ file, now: () => time }).today(), { usd: 0.75, uncounted: 1, calls: 1 });
   time += 2 * 3600_000;
   assert.deepEqual(spend.today(), { usd: 0, uncounted: 0, calls: 0 });
+});
+
+test('the file of ended connections stays small, and a disk that refuses it stops nothing', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mgo-lines-'));
+  const linesFile = path.join(dir, 'x', 'voice-connections.log');
+  const said = [];
+  const voice = new Voice({ file: path.join(dir, 'spend.json'), linesFile, log: (line) => said.push(line) });
+  for (let n = 0; n < LINES_KEPT * 3; n += 1) voice.note(`line ${n}`);
+  const lines = fs.readFileSync(linesFile, 'utf8').trimEnd().split('\n');
+  assert.ok(lines.length <= LINES_KEPT * 2);
+  assert.match(lines.at(-1), new RegExp(`line ${LINES_KEPT * 3 - 1}$`));
+  voice.host.linesFile = dir;
+  voice.note('x');
+  assert.match(said[0], /not noted/);
 });
