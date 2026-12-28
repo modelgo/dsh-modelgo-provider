@@ -31,8 +31,10 @@ export const SOUND = Buffer.alloc(15360).toString('base64');
 /**
  * @param options.openMs - how long a connection takes.
  * @param options.refuse - `(n) => code | undefined`: whether connection `n` (from 1) is refused.
+ * @param options.limitMs - every connection is cut this long after it was opened, without a word.
+ * @param options.behave - `(link, clock)`, for each connection: a server that acts by itself ({@link listener}).
  */
-export function startCall({ openMs = 0, refuse = () => undefined, idleMs = 90_000, lang = 'zh', accept = true, stops = true } = {}) {
+export function startCall({ limitMs = 0, behave, openMs = 0, refuse = () => undefined, idleMs = 90_000, lang = 'zh', accept = true, stops = true } = {}) {
   const clock = new Clock();
   const links = [];
   const out = [];
@@ -46,15 +48,15 @@ export function startCall({ openMs = 0, refuse = () => undefined, idleMs = 90_00
     const n = links.length + 1;
     const code = refuse(n);
     const link = {
-      n, session, sent: [], closed: false,
-      ready: code ? Promise.reject(new SiteError('refused', code)) : openMs ? new Promise((resolve) => { clock.setTimeout(resolve, openMs); }) : Promise.resolve(),
-      send(type, body = {}) { if (link.closed) return false; link.sent.push({ type, ...body }); if (type === 'session.update' && !link.mute) queueMicrotask(() => link.event('session.updated')); return true; },
+      n, session, sent: [], closed: false, openedAt: clock.now(), closedAt: undefined, cut: false,
+      refused: Boolean(code), ready: code ? Promise.reject(new SiteError('refused', code)) : openMs ? new Promise((resolve) => { clock.setTimeout(resolve, openMs); }) : Promise.resolve(),
+      send(type, body = {}) { if (link.closed) return false; link.sent.push({ type, ...body }); link.onSend?.(type, body); if (type === 'session.update' && !link.mute) queueMicrotask(() => link.event('session.updated')); return true; },
       /** The network is gone, and nobody says so. */
       mute: false,
-      close() { link.closed = true; },
+      close(why) { if (!link.closed) { link.closed = true; link.closedAt = clock.now(); link.why = why; } },
       /** The server says. */
       event: (type, body = {}) => onEvent({ type, ...body }),
-      drop() { link.closed = true; onClose(); },
+      drop() { link.closed = true; link.closedAt = clock.now(); link.cut = true; onClose(); },
       of: (type) => link.sent.filter((event) => event.type === type),
       outputs: () => link.of('conversation.item.create').filter(({ item }) => item.type === 'function_call_output').map(({ item }) => JSON.parse(item.output)),
       notices: () => link.of('conversation.item.create').filter(({ item }) => item.type === 'message').map(({ item }) => item.content[0].text),
@@ -72,6 +74,8 @@ export function startCall({ openMs = 0, refuse = () => undefined, idleMs = 90_00
     };
     link.ready.catch(() => {});
     links.push(link);
+    if (limitMs) clock.setTimeout(() => { if (!link.closed) link.drop(); }, limitMs);
+    behave?.(link, clock);
     return link;
   };
   /** DSH's side: what it writes in the session's log. */
@@ -109,3 +113,57 @@ export function startCall({ openMs = 0, refuse = () => undefined, idleMs = 90_00
   };
 }
 export const USAGE = { input_tokens: 1000, output_tokens: 100, input_tokens_details: { text_tokens: 900, audio_tokens: 100 }, output_tokens_details: { text_tokens: 20, audio_tokens: 80 } };
+
+/**
+ * A server for `behave` that listens for itself. Sound is a label here: `U<sentence>-<piece>` is speech, anything else
+ * silence; eight pieces of silence end a sentence. Each sentence it heard is answered with `pieces(sentence)` pieces of
+ * sound, one each 100 ms. `heard` has what each connection heard and answered.
+ */
+export function listener({ pieces = () => 3, thinkMs = 300 } = {}) {
+  const heard = [];
+  const behave = (link, clock) => {
+    let speech;
+    let quiet = 0;
+    let answer;
+    let count = 0;
+    const respond = (what, size) => {
+      count += 1;
+      const mine = { id: `L${link.n}R${count}`, what, sent: 0, size };
+      answer = mine;
+      link.event('response.created', { response: { id: mine.id } });
+      const more = () => {
+        if (link.closed || answer !== mine) return;
+        if (mine.sent < size) { mine.sent += 1; link.sound(mine.id); clock.setTimeout(more, 100); return; }
+        answer = undefined;
+        link.event('response.audio_transcript.done', { response_id: mine.id, transcript: `答${what}` });
+        link.finish(mine.id);
+        if (typeof what === 'number') heard.find((one) => one.link === link.n && one.sentence === what).answered = true;
+      };
+      more();
+    };
+    const cancel = () => { if (!answer) return; const { id } = answer; answer = undefined; link.finish(id, { status: 'cancelled' }); };
+    link.onSend = (type, body) => {
+      if (type === 'response.cancel') cancel();
+      if (type === 'response.create' && !answer) clock.setTimeout(() => { if (!link.closed && !answer) respond('news', 3); }, thinkMs);
+      if (type !== 'input_audio_buffer.append') return;
+      const [, sentence, piece] = /^U(\d+)-(\d+)$/.exec(body.audio) ?? [];
+      if (sentence !== undefined) {
+        quiet = 0;
+        if (!speech) { speech = { link: link.n, sentence: Number(sentence), pieces: [], answered: false }; cancel(); queueMicrotask(() => link.event('input_audio_buffer.speech_started')); }
+        speech.pieces.push(Number(piece));
+      } else if (speech) {
+        quiet += 1;
+        if (quiet < 8) return;
+        const done = speech;
+        speech = undefined;
+        heard.push(done);
+        queueMicrotask(() => {
+          link.event('input_audio_buffer.speech_stopped');
+          link.event('conversation.item.input_audio_transcription.completed', { transcript: `第${done.sentence}句` });
+          clock.setTimeout(() => { if (!link.closed && !speech) respond(done.sentence, pieces(done.sentence)); }, thinkMs);
+        });
+      }
+    };
+  };
+  return { behave, heard };
+}

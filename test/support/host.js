@@ -67,6 +67,7 @@ export function startPlugin({ config = {}, key, services = ['tools', 'connection
   const listeners = new Map();
   const emitted = [];
   const warnings = [];
+  const notes = [];
   const tools = new Map();
   const routes = new Map();
   const writes = [];
@@ -86,7 +87,7 @@ export function startPlugin({ config = {}, key, services = ['tools', 'connection
   const entry = { options: { id: 'modelgo' } };
   const ctx = {
     fiber: { entry },
-    logger: { warn: (line) => warnings.push(String(line)), error: (line) => warnings.push(String(line)) },
+    logger: { info: (line) => notes.push(String(line)), warn: (line) => warnings.push(String(line)), error: (line) => warnings.push(String(line)) },
     llm: {
       registerAdapter: (_routes, value) => { adapter = value; return Object.assign(() => {}, { replace() {} }); },
       registerConfigurableProviders: () => Object.assign(() => {}, { replace() {} }),
@@ -101,7 +102,7 @@ export function startPlugin({ config = {}, key, services = ['tools', 'connection
   };
   apply(ctx, { get: () => stored });
   return {
-    adapter, tools, routes, writes, emitted, warnings, entry,
+    adapter, tools, routes, writes, emitted, warnings, notes, entry,
     /** Settings' "fetch available models". */
     discover: (request = {}) => discover({ provider: 'modelgo', ...request }),
     /** A host event, as DSH sends it. */

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { RENEW_MS, STOP_MS, VOICE_PRICES, costOf } from '../lib/voice-call.js';
+import { DRAIN_MS, RENEW_LATEST_MS, RENEW_MS, STOP_MS, TURNS, TURN_CHARS, VOICE_PRICES, costOf } from '../lib/voice-call.js';
 import { claimsDone, promises } from '../lib/voice-words.js';
-import { SOUND, USAGE, settle, startCall } from './support/voice.js';
+import { SOUND, USAGE, listener, settle, startCall } from './support/voice.js';
 
 const live = async (options) => { const it = startCall(options); await it.call.start(); return it; };
 /** A task given by voice and taken up by the main model. */
@@ -444,43 +444,226 @@ for (const code of ['NO_FUNDS', 'KEY_REFUSED', 'BUSY_LIMIT']) {
 /** Keep the call from falling silent. */
 const chat = async (it, ms) => { for (let left = ms, n = 0; left > 0; left -= 30_000, n += 1) { it.link.say(`t${it.links.length}-${n}`, '嗯'); await it.clock.pass(Math.min(left, 30_000)); } };
 
-test('before the gateway\'s 30 minutes the connection is changed, with the talk so far and the state', async () => {
-  const it = await live();
-  it.link.event('conversation.item.input_audio_transcription.completed', { transcript: '我叫小明' });
-  await chat(it, RENEW_MS - 60_000);
-  assert.equal(it.links.length, 1);
-  it.link.event('conversation.item.input_audio_transcription.completed', { transcript: '明天去上海' });
-  await chat(it, 90_000);
-  assert.equal(it.links.length, 2);
-  assert.equal(it.links[0].closed, true);
-  assert.equal(it.links[1].closed, false);
-  assert.match(it.links[1].session.instructions, /明天去上海/);
-  assert.equal(it.view.phase, 'listening');
-  assert.equal(it.of('view').some(({ view }) => view.phase === 'reconnecting'), false);
+/** The microphone, a piece each 100 ms: `ms` of it, speech with a sentence's number, silence without. */
+const mic = async (it, ms, sentence) => { for (let i = 0; i < ms / 100; i += 1) { it.call.audio(sentence === undefined ? 'S' : `U${sentence}-${i}`); await it.clock.pass(100); } };
+const LIMIT = 300_000;
+const whole = (n) => Array.from({ length: n }, (_, i) => i);
+
+test('the two times, and that the last of the old connection is over before five minutes', () => {
+  assert.ok(RENEW_MS < RENEW_LATEST_MS);
+  assert.ok(RENEW_LATEST_MS + DRAIN_MS < LIMIT);
 });
 
-test('somebody who never pauses is moved over before the time is up, and the sentence is said again to the new connection', async () => {
-  const it = await live();
-  await chat(it, RENEW_MS - 30_000);
-  // From here on somebody always speaks.
-  for (let s = 0; s < 150 && it.links[0].closed === false; s += 1) {
-    if (s % 40 === 0) { it.link.event('input_audio_buffer.speech_stopped'); it.link.event('input_audio_buffer.speech_started'); }
-    it.call.audio(`S${s}`);
-    await it.clock.pass(1_000);
+test('half an hour of talk over a line that is cut after five minutes: never cut, nothing lost, nothing answered twice', async () => {
+  const server = listener({ pieces: (n) => 3 + (n % 9) });
+  const it = await live({ limitMs: LIMIT, openMs: 0, behave: server.behave });
+  const start = it.clock.now();
+  let sentence = 0;
+  let most = 0;
+  while (it.clock.now() - start < 30 * 60_000) {
+    sentence += 1;
+    await mic(it, 1_000 + (sentence % 5) * 700, sentence);
+    await mic(it, 6_000 + (sentence % 4) * 1_500);
+    most = Math.max(most, it.links.filter((link) => !link.closed).length);
   }
-  assert.equal(it.links[0].closed, true);
-  assert.ok(it.clock.now() - it.call.startedAt < 29.6 * 60_000);
-  assert.ok(it.links.at(-1).of('input_audio_buffer.append').length > 1);
+  assert.ok(it.links.length >= 7 && it.links.length <= 9, `${it.links.length} connections`);
+  assert.equal(most, 1, 'the old ones are closed');
+  for (const link of it.links.slice(0, -1)) {
+    assert.equal(link.cut, false);
+    assert.equal(link.why, 'renewed');
+    assert.ok(link.closedAt - link.openedAt <= RENEW_LATEST_MS, `${link.closedAt - link.openedAt}`);
+  }
+  for (let n = 1; n < sentence; n += 1) {
+    const all = server.heard.filter((one) => one.sentence === n);
+    assert.equal(all.length, 1, `sentence ${n} heard once`);
+    assert.deepEqual(all[0].pieces, whole(10 + (n % 5) * 7), `sentence ${n} whole`);
+    assert.equal(all[0].answered, true, `sentence ${n} answered`);
+  }
+  assert.equal(it.of('view').some(({ view }) => view.phase === 'reconnecting'), false);
+  // What goes along does not grow with the call.
+  const sizes = it.links.map((link) => link.session.instructions.length);
+  assert.ok(Math.max(...sizes.slice(1)) - Math.min(...sizes.slice(1)) < 60, String(sizes));
+  assert.match(it.link.session.instructions, new RegExp(`第${Number(/第(\d+)句(?![\s\S]*第\d+句)/.exec(it.link.session.instructions)[1])}句`));
+  it.call.end('user');
+  assert.equal(it.links.every((link) => link.closed), true);
 });
 
-test('a renewal that is refused leaves the old connection at work and is tried again', async () => {
-  const it = await live({ refuse: (n) => (n === 2 ? 'BUSY_LIMIT' : undefined) });
-  await chat(it, RENEW_MS + 10_000);
+test('what goes along with a change has a limit: the last ten things said, 300 characters of each', async () => {
+  const it = await live();
+  for (let n = 0; n < 40; n += 1) it.link.event('conversation.item.input_audio_transcription.completed', { transcript: `${n}号${'长'.repeat(2_000)}` });
+  await chat(it, 1_000);
+  await it.clock.pass(1_000);
+  it.link.drop();
+  await it.clock.pass(600);
+  const { instructions } = it.links[1].session;
+  assert.doesNotMatch(instructions, /\b30号/);
+  assert.match(instructions, /39号/);
+  assert.ok((instructions.match(/长/g) ?? []).length <= TURNS * TURN_CHARS);
+});
+
+/** A call at the age of `ms`, kept from falling silent. */
+const aged = async (ms, options) => { const server = listener(options); const it = await live({ limitMs: LIMIT, ...options, behave: server.behave, idleMs: 300_000 }); await mic(it, ms); return { it, server }; };
+/** The same with a sentence said from before the first time on until `ms`, so that there was no pause to change in. */
+const talked = async (ms, options) => { const all = await aged(230_000, options); await mic(all.it, ms - 230_000, 1); return all; };
+
+test('in the middle of a sentence at the last moment: changed all the same, and the new connection hears all of it', async () => {
+  const { it, server } = await aged(230_000);
+  await mic(it, 56_000, 1);
   assert.equal(it.links.length, 2);
-  assert.equal(it.links[0].closed, false);
-  await chat(it, 60_000);
-  assert.equal(it.links.length, 3);
+  assert.ok(it.links[0].closedAt - it.links[0].openedAt <= RENEW_LATEST_MS + 300);
+  assert.equal(it.view.phase, 'hearing', 'the page shows no gap');
+  await mic(it, 3_000);
+  assert.equal(server.heard.length, 1);
+  assert.equal(server.heard[0].link, 2);
+  assert.deepEqual(server.heard[0].pieces, whole(560));
+  assert.equal(server.heard[0].answered, true);
+});
+
+test('news waits for the end of a sentence that is said again to the new connection', async () => {
+  const server = listener();
+  const it = await live({ limitMs: LIMIT, behave: server.behave, idleMs: 300_000 });
+  it.link.call('r1', 'delegate_task', { task: '查票' });
+  await mic(it, 230_000);
+  for (let i = 0; i < 520; i += 1) { it.call.audio(`U1-${i}`); await it.clock.pass(100); }
+  assert.equal(it.links.length, 2);
+  it.dsh.says('查到了'); it.dsh.end();
+  assert.equal(it.link.notices().length, 0);
+  await mic(it, 2_000);
+  await mic(it, 6_000);
+  assert.equal(it.link.notices().filter((text) => /查到了/.test(text)).length, 1);
+});
+
+test('in the middle of an answer at the last moment: the old connection finishes it, once, and is closed', async () => {
+  const { it, server } = await talked(277_000, { pieces: () => 60 });
+  await mic(it, 9_000);
+  assert.equal(it.links.length, 2);
+  assert.equal(server.heard.length, 1);
+  assert.equal(server.heard[0].answered, true);
+  assert.equal(it.of('audio').length, 60, 'every piece, none twice');
+  assert.ok(it.links[0].closedAt - it.links[0].openedAt > RENEW_LATEST_MS, 'it was still at it when the time came');
   assert.equal(it.links[0].closed, true);
+  assert.equal(it.links[0].cut, false);
+  assert.ok(it.links[0].closedAt - it.links[0].openedAt <= RENEW_LATEST_MS + DRAIN_MS);
+  assert.match(it.link.words, /答1/, 'the new connection knows what was said on the old');
+  await mic(it, 20_000);
+  await mic(it, 1_000, 2);
+  await mic(it, 9_000);
+  assert.deepEqual(server.heard.map((one) => [one.link, one.sentence, one.answered]), [[1, 1, true], [2, 2, true]]);
+});
+
+test('a sentence that ended just before the last moment is answered by the connection that heard it', async () => {
+  const { it, server } = await talked(278_500, { thinkMs: 2_000 });
+  await mic(it, 6_000);
+  assert.equal(it.links.length, 2);
+  assert.deepEqual(server.heard.map((one) => [one.link, one.sentence, one.answered]), [[1, 1, true]]);
+  assert.equal(it.links[0].closed, true);
+});
+
+test('the old connection does not come to its answer: it is closed in time, and the new one hears the sentence', async () => {
+  const { it, server } = await talked(278_500, { thinkMs: 60_000 });
+  await mic(it, 15_000);
+  assert.ok(it.links[0].closedAt - it.links[0].openedAt <= RENEW_LATEST_MS + DRAIN_MS + 300);
+  assert.equal(it.links[0].cut, false);
+  assert.deepEqual(server.heard.map((one) => [one.link, one.sentence]), [[1, 1], [2, 1]]);
+});
+
+test('talked over while the old connection finishes: silence at once, and the new one hears the user', async () => {
+  const { it, server } = await talked(277_000, { pieces: () => 90 });
+  await mic(it, 4_000);
+  assert.equal(it.links[0].closed, false, 'still finishing');
+  const before = it.of('audio').length;
+  await mic(it, 1_000, 2);
+  assert.ok(it.of('audio').length - before <= 1);
+  assert.equal(it.links[0].closed, true);
+  await mic(it, 2_000);
+  assert.deepEqual(server.heard.at(-1).pieces, whole(10));
+  assert.equal(server.heard.at(-1).link, 2);
+  assert.equal(it.view.cost.uncounted, 1, 'the answer cut off is counted as one without usage');
+});
+
+test('changed while the main model works: state, stop and result are right on the new connection, and nothing is handed over again', async () => {
+  const it = await working({ limitMs: LIMIT, idleMs: 300_000 });
+  it.link.say('r2', '好');
+  it.dsh.tool(3, 'bash');
+  await it.clock.pass(RENEW_MS + 2_000);
+  assert.equal(it.links.length, 2);
+  assert.equal(it.links[0].closed, true);
+  assert.match(it.link.words, /正在做，现在是第 3 步/);
+  assert.deepEqual(it.link.session.tools.map((tool) => tool.function.name), ['delegate_task', 'check_progress', 'stop_task']);
+  assert.equal(it.of('do').length, 1);
+  assert.equal(it.stopped, 0);
+  assert.equal(it.link.notices().length, 0, 'the change itself is no news');
+  it.link.call('p1', 'check_progress');
+  assert.equal(it.link.outputs()[0].status, 'running');
+  await it.clock.pass(100);
+  it.link.say('p2', '还在做');
+  it.dsh.says('做好了'); it.dsh.end();
+  await it.clock.pass(3_000);
+  assert.equal(it.link.notices().filter((text) => /做好了/.test(text)).length, 1);
+  const other = await working({ limitMs: LIMIT, idleMs: 300_000 });
+  other.link.say('r2', '好');
+  await other.clock.pass(RENEW_MS + 2_000);
+  other.link.call('s1', 'stop_task');
+  assert.equal(other.stopped, 1);
+  assert.equal(other.view.task.state, 'stopped');
+});
+
+test('changed while a click is awaited: still awaited, not told twice, and "好的" still hands nothing over', async () => {
+  const it = await working({ limitMs: LIMIT, idleMs: 300_000 });
+  it.link.say('r2', '好');
+  it.task.ask('q1', true);
+  await it.clock.pass(2_000);
+  assert.equal(it.link.notices().length, 1);
+  it.link.say('n1', '请去窗口里点一下');
+  await it.clock.pass(RENEW_MS + 2_000);
+  assert.equal(it.links.length, 2);
+  assert.equal(it.view.task.state, 'waiting');
+  assert.match(it.link.words, /等用户在 DSH 窗口里点击确认/);
+  assert.equal(it.link.notices().length, 0);
+  it.link.call('d1', 'delegate_task', { task: '好的' });
+  await it.clock.pass(100);
+  assert.equal(it.link.outputs()[0].status, 'needs_click');
+  assert.equal(it.of('do').length, 1);
+  it.task.ask('q1', false);
+  assert.equal(it.view.task.state, 'running');
+});
+
+test('no new connection to be had until the old one is cut: tried again and again, then reconnected as after any cut, the sentence whole', async () => {
+  const server = listener();
+  const it = startCall({ limitMs: LIMIT, idleMs: 300_000, behave: server.behave, refuse: (n) => (n > 1 && it.clock.now() - it.call.startedAt < LIMIT + 300 ? 'UNREACHABLE' : undefined) });
+  await it.call.start();
+  await mic(it, 270_000);
+  assert.ok(it.links.length >= 3);
+  assert.equal(it.links[0].closed, false, 'the old one goes on');
+  await mic(it, 25_000);
+  await mic(it, 8_000, 1);
+  await mic(it, 3_000);
+  assert.equal(it.links[0].cut, true);
+  assert.equal(it.view.phase === 'reconnecting', false);
+  assert.deepEqual(server.heard.map((one) => one.pieces), [whole(80)]);
+  assert.equal(server.heard[0].answered, true);
+  assert.equal(it.links.filter((link) => !link.closed && !link.refused).length, 1);
+});
+
+test('a sentence that ended just before the line was cut is not lost', async () => {
+  const { it, server } = await aged(1_000, { thinkMs: 1_000 });
+  await mic(it, 1_000, 1);
+  await mic(it, 1_000);
+  it.link.drop();
+  await mic(it, 4_000);
+  assert.deepEqual(server.heard.map((one) => [one.link, one.sentence, one.answered]), [[1, 1, false], [2, 1, true]]);
+});
+
+test('news that nobody had heard yet when the line was cut is told on the next one', async () => {
+  const it = await working();
+  it.link.say('r2', '好');
+  await it.clock.pass(2_000);
+  it.dsh.says('做好了'); it.dsh.end();
+  await it.clock.pass(1_000);
+  assert.equal(it.links[0].notices().length, 1);
+  it.link.drop();
+  await it.clock.pass(2_000);
+  assert.match(it.links[1].notices()[0], /做好了/);
 });
 
 test('a task handed over just as the connection changes: its result is told on the new one', async () => {

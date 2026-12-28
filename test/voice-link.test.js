@@ -5,7 +5,7 @@ import { VoiceLink, askWhy, realtimeUrl, refusalCode } from '../lib/voice-link.j
 import { VoiceCall } from '../lib/voice-call.js';
 import { VoiceTask } from '../lib/voice-task.js';
 import { startRealtime } from '../scripts/mock-realtime.mjs';
-import { startCall } from './support/voice.js';
+import { Clock, startCall } from './support/voice.js';
 
 const KEY = 'test-key';
 const wait = async (check, ms = 3000) => { const until = Date.now() + ms; while (!check()) { if (Date.now() > until) throw new Error(`waited in vain: ${check}`); await new Promise((r) => { setTimeout(r, 5); }); } };
@@ -51,8 +51,46 @@ withServer('a connection that ends by itself says so once', {}, async (server) =
   await wait(() => ends === 1);
 });
 
+withServer('the log has how long a connection lasted, who ended it and the close code, and nothing that was said', { limitMs: 60 }, async (server) => {
+  const lines = [];
+  const first = await linkTo(server, { log: (line) => lines.push(line) }).ready;
+  first.send('conversation.item.create', { item: { type: 'message', content: [{ type: 'input_text', text: 'a secret' }] } });
+  await wait(() => lines.length === 1);
+  assert.match(lines[0], /^voice: connection over after \d+ s, ended by the other side or the network, no close code$/);
+  assert.equal(server.last.cut, true);
+  server.limitMs = 0;
+  let now = 0;
+  const second = await linkTo(server, { log: (line) => lines.push(line), now: () => now }).ready;
+  now = 241_000;
+  second.close('renewed');
+  await wait(() => lines.length === 2);
+  assert.match(lines[1], /^voice: connection over after 241 s, closed here \(renewed\), (close code \d+|no close code)$/);
+  assert.equal(lines.join().includes(KEY) || lines.join().includes('secret'), false);
+});
+
+test('half an hour over real sockets that are cut after five minutes without a word: changed in time, each time, and the old ones are closed', async (t) => {
+  const clock = new Clock();
+  const server = await startRealtime({ key: KEY, limitMs: 300_000, timers: clock, pace: 0, thinkMs: 0 });
+  t.after(() => server.close());
+  const lines = [];
+  const it = await talk(server, { now: clock.now, timers: clock, idleMs: 300_000, linkOptions: { log: (line) => lines.push(line), now: clock.now, timers: clock } });
+  const io = () => new Promise((resolve) => { setTimeout(resolve, 1); });
+  for (let s = 0; s < 1_800; s += 1) {
+    if (s % 60 === 0) { const { length } = it.of('audio'); void server.connections.findLast((one) => one.open).hear(`第${s}秒`); await wait(() => it.of('audio').length > length); await wait(() => !server.last.active); }
+    await clock.pass(1_000);
+    await io();
+  }
+  await wait(() => server.connections.filter((one) => one.open).length === 1);
+  assert.equal(server.connections.some((one) => one.cut), false);
+  assert.ok(server.connections.length >= 7 && server.connections.length <= 9, String(server.connections.length));
+  assert.equal(lines.length, server.connections.length - 1);
+  assert.ok(lines.every((line) => /after 2[4-8]\d s, closed here \(renewed\)/.test(line)), lines.join('\n'));
+  it.call.end('user');
+  await wait(() => !server.connections.some((one) => one.open));
+});
+
 /** The whole Host side against the stand-in server: real sockets, real time. */
-async function talk(server) {
+async function talk(server, { linkOptions = {}, ...rest } = {}) {
   const out = [];
   const url = realtimeUrl({ baseURL: server.url });
   const headers = { authorization: `Bearer ${KEY}` };
@@ -64,7 +102,8 @@ async function talk(server) {
       const user = { content: [], source: { rpcId: message.requestId } };
       for (const [type, data] of [['agent/inbox/spliced', { inserted: [user] }], ['turn/start', { turn: 1 }], ['user/message', user]]) task.event({ type, data }, call.prefix);
     },
-    connect: (options) => new VoiceLink({ url, headers, secret: KEY, why: () => askWhy(url, headers), ...options }),
+    connect: (options) => new VoiceLink({ url, headers, secret: KEY, why: () => askWhy(url, headers), ...linkOptions, ...options }),
+    ...rest,
   });
   await call.start();
   return { call, task, out, of: (t) => out.filter((message) => message.t === t) };

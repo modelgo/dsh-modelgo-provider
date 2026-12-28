@@ -59,6 +59,8 @@ test('turning it on and off is one setting, and off ends the call that is open',
   await plugin.call('setVoice', { enabled: false });
   await wait(() => call.ended && !server.last.open);
   assert.equal(call.of('end')[0].reason, 'off');
+  await wait(() => plugin.notes.some((line) => /connection over after \d+ s, closed here/.test(line)));
+  assert.equal(plugin.notes.join().includes(KEY), false);
 });
 
 test('a call: sound up, sound down, the state in DSH\'s words, and the day\'s cost', async (t) => {

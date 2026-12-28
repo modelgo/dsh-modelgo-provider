@@ -51,6 +51,7 @@ const loud = (base64) => {
 class Connection {
   constructor(server, socket) {
     Object.assign(this, { server, socket, received: [], session: undefined, active: undefined, speaking: false, items: [], open: true });
+    if (server.limitMs) this.limit = server.timers.setTimeout(() => { if (this.open) { this.cut = true; this.drop(); } }, server.limitMs);
     this.push('session.created', { session: { id: id('sess'), object: 'realtime.session', model: 'qwen3.8-omni-flash-realtime', voice: 'Tina', turn_detection: { type: 'server_vad' } } });
   }
 
@@ -176,6 +177,7 @@ class Connection {
     if (reason === 'turn_detected' && response.audio <= 15 && this.item) this.push('conversation.item.deleted', { item_id: this.item });
   }
 
+  /** Cut off: no close message, no code. */
   drop() { this.open = false; this.socket.destroy(); }
 }
 
@@ -183,11 +185,13 @@ const TONE = (() => { const data = Buffer.alloc(15360); for (let i = 0; i < 7680
 
 /**
  * @param options.key - the only key it takes; any, when not given.
+ * @param options.limitMs - every connection is cut after this long without a close message, whatever goes on in it (`cut` is then true).
+ * @param options.timers - the clock for that.
  * @param options.handle - `(req, res) => boolean`: other HTTP requests, for a server that is a whole gateway.
  */
-export async function startRealtime({ key, port = 0, pace = 5, thinkMs = 5, cancelMs = 5, listen = false, words = [], handle } = {}) {
+export async function startRealtime({ key, port = 0, pace = 5, thinkMs = 5, cancelMs = 5, listen = false, words = [], limitMs = 0, timers = globalThis, handle } = {}) {
   const self = {
-    connections: [], refuse: undefined, pace, thinkMs, cancelMs, listen, words,
+    connections: [], refuse: undefined, pace, thinkMs, cancelMs, listen, words, limitMs, timers,
     script: () => ({ say: '好的。' }),
     get last() { return self.connections.at(-1); },
     hear: (said) => self.last.hear(said),
@@ -229,7 +233,7 @@ export async function startRealtime({ key, port = 0, pace = 5, thinkMs = 5, canc
         connection.message(JSON.parse(whole));
       }
     });
-    socket.on('close', () => { connection.open = false; });
+    socket.on('close', () => { connection.open = false; timers.clearTimeout(connection.limit); });
     socket.on('error', () => {});
   });
   await new Promise((resolve) => { server.listen(port, '127.0.0.1', resolve); });
