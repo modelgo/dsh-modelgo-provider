@@ -6,7 +6,8 @@
  * A dist-tag on `0.0.0-*` is left out. That is a placeholder, not a release:
  * `stage` = 0.0.0-stage.1 holds nothing but a package.json, published to set up
  * trusted publishing, so there is no `dsh` in it to test. Each one left out gets
- * a line in the job summary.
+ * a line in the job summary. `latest` and `next` are what people install, so a
+ * placeholder there is not left out quietly: the script says so and exits 1.
  *
  *   PINNED='0.3.0-rc.2 …' node scripts/compat-matrix.mjs
  *
@@ -38,6 +39,12 @@ export function compatMatrix(distTags, pinned) {
 export const skippedLine = ({ tag, version }) =>
   `- Skipped dist-tag \`${tag}\` (DSH \`${version}\`): \`0.0.0-*\` is a placeholder, not a release, so there is nothing to test.`;
 
+/** The skipped tags that must never be placeholders. */
+export const misplaced = (skipped) => skipped.filter(({ tag }) => tag === 'latest' || tag === 'next');
+
+export const misplacedLine = ({ tag, version }) =>
+  `- Failed: dist-tag \`${tag}\` points at DSH \`${version}\`. \`0.0.0-*\` is a placeholder, not a release, and \`${tag}\` is a tag people install from.`;
+
 function main() {
   const tags = JSON.parse(execFileSync('npm', ['view', '@deepseek-ai/dsh', 'dist-tags', '--json'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }));
   console.log('dist-tags:', JSON.stringify(tags));
@@ -45,9 +52,12 @@ function main() {
   const matrix = JSON.stringify({ include });
   console.log(`matrix=${matrix}`);
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `matrix=${matrix}\n`);
-  const lines = skipped.map((item) => `${skippedLine(item)}\n`).join('');
+  const wrong = misplaced(skipped);
+  const lines = skipped.map((item) => `${wrong.includes(item) ? misplacedLine(item) : skippedLine(item)}\n`).join('');
   if (lines) console.log(lines.trimEnd());
   if (lines && process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines);
+  for (const { tag, version } of wrong) console.log(`::error::dist-tag ${tag} points at the placeholder DSH ${version}`);
+  if (wrong.length) process.exitCode = 1;
 }
 
 /** Whether this file is what `node` was started with, also through a symlink. */

@@ -31,7 +31,8 @@ jobs:
         with:
           node-version: '24'
       # One entry per distinct version; `tags` names every dist-tag that points at it.
-      # Placeholders (0.0.0-*) are left out, with a line in the summary.
+      # Placeholders (0.0.0-*) are left out, with a line in the summary; on latest or
+      # next they fail this job.
       - id: list
         run: node scripts/compat-matrix.mjs
 
@@ -71,7 +72,7 @@ jobs:
         run: npm run smoke:e2e
 
       # Decides by branch, event and results, and does nothing off main. It only ever
-      # opens issues for a run that fails anyway, so when GitHub's API does not answer
+      # opens or reopens issues for a run that fails anyway, so when GitHub's API does not answer
       # it must not turn a passing check into a failure.
       - name: Open or close the tracking issue (main only)
         if: always()
