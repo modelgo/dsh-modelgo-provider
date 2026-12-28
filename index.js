@@ -139,6 +139,7 @@ export const Config = z.object({
   }).description('Plugin updates.'),
   voice: z.object({
     enabled: z.boolean().default(false).description('Voice calls in the DSH window: talk, interrupt, and hand tasks to the conversation\'s main model. While a call is open your voice goes to ModelGo\'s realtime voice model, charged by use.'),
+    quick: z.boolean().default(true).description('During a call, open applications and websites, search the web and change the volume at once when you ask for it, without the main model and without a click. Only on a Mac, with DSH and its window on the same computer.'),
     idleSeconds: z.number().step(1).min(IDLE_SECONDS.min).max(IDLE_SECONDS.max).default(IDLE_SECONDS.default).description('Silence after which the microphone and the connection are turned off, in seconds.'),
   }).description('Voice calls.'),
   catalogTtlMs: z.number().min(10_000).default(DEFAULT_TTL_MS).description('How long a fetched model list is reused before the site is asked again.'),
@@ -769,9 +770,9 @@ export function apply(ctx, config) {
   // ------------------------------------------------------------- voice calls
   // Off until the user turns them on; off, nothing here connects anywhere (lib/voice.js).
   const voiceConfig = () => {
-    const { enabled, idleSeconds } = current().voice ?? {};
+    const { enabled, idleSeconds, quick } = current().voice ?? {};
     const seconds = Number.isFinite(idleSeconds) ? idleSeconds : IDLE_SECONDS.default;
-    return { enabled: enabled === true, idleSeconds: Math.min(IDLE_SECONDS.max, Math.max(IDLE_SECONDS.min, seconds)) };
+    return { enabled: enabled === true, quick: quick !== false, idleSeconds: Math.min(IDLE_SECONDS.max, Math.max(IDLE_SECONDS.min, seconds)) };
   };
   const service = (id) => { try { return ctx.get(id); } catch { return undefined; } };
   const voice = new Voice({
@@ -781,6 +782,8 @@ export function apply(ctx, config) {
     headers: (site) => ({ ...attributionHeaders(), ...clientHeadersFor(site) }),
     agent: (sessionId) => { try { return ctx.get('agents')?.get?.(sessionId); } catch { return undefined; } },
     begin: () => activity.begin(),
+    // DSH's own way to tell that its window can only be on this computer.
+    here: () => ({ server: service('webServer'), remote: service('connection')?.allowsRemoteAuthorities }),
     background: (sessionId, since = 0) => {
       const agents = service('agents');
       const all = agents?.list?.() ?? [];

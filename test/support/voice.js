@@ -34,7 +34,7 @@ export const SOUND = Buffer.alloc(15360).toString('base64');
  * @param options.limitMs - every connection is cut this long after it was opened, without a word.
  * @param options.behave - `(link, clock)`, for each connection: a server that acts by itself ({@link listener}).
  */
-export function startCall({ limitMs = 0, behave, openMs = 0, refuse = () => undefined, idleMs = 90_000, lang = 'zh', accept = true, stops = true, background } = {}) {
+export function startCall({ limitMs = 0, behave, openMs = 0, refuse = () => undefined, idleMs = 90_000, lang = 'zh', accept = true, stops = true, background, quick, quickOn } = {}) {
   const clock = new Clock();
   const links = [];
   const out = [];
@@ -97,7 +97,7 @@ export function startCall({ limitMs = 0, behave, openMs = 0, refuse = () => unde
     },
   };
   const call = new VoiceCall({
-    id: 'c1', lang, connect, task, idleMs, now: clock.now, timers: clock, stopTask: () => dsh.cancel(), onCost: (cost) => costs.push(cost),
+    id: 'c1', lang, connect, task, idleMs, now: clock.now, timers: clock, stopTask: () => dsh.cancel(), onCost: (cost) => costs.push(cost), ...(quick ? { quick } : {}), ...(quickOn ? { quickOn } : {}),
     emit: (message) => {
       out.push(message);
       if (message.t === 'do' && accept) { dsh.take(message.requestId, message.text); if (message.mode === 'steer') dsh.join(); else if (task.turn === undefined) dsh.begin(); }
@@ -109,6 +109,14 @@ export function startCall({ limitMs = 0, behave, openMs = 0, refuse = () => unde
     get stopped() { return stopped; },
     get view() { return call.view(); },
     of: (t) => out.filter((message) => message.t === t),
+    /** One sentence as the real server tells of it: with a number, and its words, unless `text` is left out. */
+    async sentence(text, { id = `item_${links.length}_${clock.time}`, link = links.at(-1) } = {}) {
+      link.event('input_audio_buffer.speech_started', { item_id: id });
+      await clock.pass(1000);
+      link.event('input_audio_buffer.speech_stopped', { item_id: id });
+      if (text) link.event('conversation.item.input_audio_transcription.completed', { item_id: id, transcript: text });
+      return id;
+    },
     async talk(ms = 1000) { const { link } = this; link.event('input_audio_buffer.speech_started'); await clock.pass(ms); link.event('input_audio_buffer.speech_stopped'); },
   };
 }

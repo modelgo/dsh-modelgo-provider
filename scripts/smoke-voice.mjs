@@ -16,6 +16,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { VoiceGate } from '../lib/voice-gate.js';
 import { MOCK_KEY, startMockGateway } from './mock-gateway.mjs';
 import { startRealtime } from './mock-realtime.mjs';
 import { pack } from './pack.mjs';
@@ -68,7 +69,7 @@ try {
   const top = () => evaluate('(() => { for (let el = document.querySelector(".mgo-voice-card, .mgo-voice-hint"); el; el = el.parentElement) el.scrollTop = 0; })()');
   const showConversation = () => evaluate('[...document.querySelectorAll(".mgo-voice button")].find((b) => /^(打开会话|去会话里确认)$/.test(b.innerText.trim()))?.click()');
   /** The bar lies on nothing the user has to read or press at that moment, in both widths; a picture of each. */
-  const apart = async (name) => {
+  const apart = async (name, asking = '/^(\\d\\s*)?(要发送吗？|要运行这条命令吗？|确认发送|先不发|只允许这一次|这个任务里的命令都允许|不允许|跳过|提交)/') => {
     for (const [w, h] of [[1175, 860], [1380, 860], [1175, 700]]) {
       await page.resize(w, h);
       await new Promise((r) => { setTimeout(r, 350); });
@@ -76,7 +77,7 @@ try {
         const seen = (el) => el && el.checkVisibility() && el.getBoundingClientRect().width > 0 && !el.closest('.mgo-voice');
         const bar = document.querySelector('.mgo-voice').getBoundingClientRect();
         const onPage = seen(document.querySelector('.mgo-main'));
-        const asks = [...document.querySelectorAll('button,label,[role=radio],[role=option],h1,h2,h3,h4,p,span,div')].filter((el) => seen(el) && /^(\\d\\s*)?(要发送吗？|要运行这条命令吗？|确认发送|先不发|只允许这一次|这个任务里的命令都允许|不允许|跳过|提交)/.test(el.innerText?.trim() ?? '') && el.innerText.length < 60);
+        const asks = [...document.querySelectorAll('button,label,[role=radio],[role=option],h1,h2,h3,h4,p,span,div')].filter((el) => seen(el) && ${asking}.test(el.innerText?.trim() ?? '') && el.innerText.length < 160);
         const els = onPage ? [document.querySelector('.mgo-main .mgo-hero'), document.querySelector('.mgo-main .mgo-tabs'), document.querySelector('.mgo-voice-card')].filter(seen) : [...document.querySelectorAll('textarea,[contenteditable=true]')].filter(seen).concat(asks);
         const hit = (b) => b.right > bar.left && b.left < bar.right && b.bottom > bar.top && b.top < bar.bottom;
         const stop = [...document.querySelectorAll('.mgo-voice button')].every((b) => { const r = b.getBoundingClientRect(); return r.top >= bar.top && r.bottom <= bar.bottom && r.bottom <= innerHeight; });
@@ -200,9 +201,6 @@ try {
   await shot('finished', [[1280, 860], [895, 860]]);
   step('a click lets it go on; what is told at the end is what the main model said');
 
-  // ------------------------------------------------------------ nothing runs without a click, whatever the main model does
-  const made = () => fs.readdirSync(root, { recursive: true }).some((file) => /made-by-voice/.test(String(file)));
-  const run = { call: { name: 'bash', args: { command: `touch made-by-voice.txt${'\n# 很长的命令'.repeat(40)}`, description: 'Make a file' } } };
   const choose = async (label) => {
     await until(`document.body.innerText.includes(${JSON.stringify(label)})`, `the choice "${label}"`);
     const open = asked.length;
@@ -211,6 +209,65 @@ try {
     if (asked.length === open) await evaluate('[...document.querySelectorAll("button")].find((b) => /^(提交|确认|完成|发送|继续)/.test(b.innerText.trim()) && !b.disabled && !b.closest(".mgo-voice"))?.click()');
     await waitFor(() => asked.length > open, `the main model after "${label}"`);
   };
+
+  // ------------------------------------------------------------ small things, where DSH and its window are on one Mac
+  const offered = voice.last.received.find((event) => event.type === 'session.update').session.tools.map((tool) => tool.function.name);
+  assert.equal(offered.includes('open_app'), process.platform === 'darwin', `offered: ${offered}`);
+  if (process.platform === 'darwin') {
+    // An application nobody has: it goes all the way to the list of this Mac's, and nothing is opened.
+    const said = output().length;
+    voice.script = (last) => (last?.heard === '打开没有这个应用' ? { call: 'open_app', args: { name: '没有这个应用' } } : last?.heard ? { call: 'delegate_task', args: { task: last.heard } } : { say: '好。', pieces: 1 });
+    await hear('打开没有这个应用');
+    await barSays(/没有找到应用“没有这个应用”/);
+    assert.equal(output()[said].status, 'no_such_app');
+    await apart('chat-quick');
+    step('small things are offered on this Mac; an application it does not have is said to be missing');
+  } else step('small things are not offered here');
+
+  // ------------------------------------------------------------ the question for an application, as DSH shows it
+  // Built by the plugin's own code and put through DSH's question tool: this check does not touch any real application.
+  for (const lang of ['zh', 'en', 'ja', 'ko']) {
+    let asks;
+    const gate = new VoiceGate({ agent: () => undefined, isRoot: () => true, lang: () => lang, callId: () => 'c1', ask: async ({ questions }) => { [asks] = questions; return { answers: [] }; } });
+    const agent = { session: { id: 's1', header: {} } };
+    const run = (method, params) => ({ name: 'cua', callId: method, agent, arguments: { method, params } });
+    gate.sessionEvent(agent.session, { type: 'user/message', data: { source: { kind: 'user', rpcId: 'modelgo-voice/c1/1' } } });
+    gate.result(run('getApp', {}), { value: { appHandle: 'h', name: lang === 'zh' ? '备忘录' : 'Notes', bundleId: 'com.apple.Notes' } });
+    gate.result(run('getState', { appHandle: 'h' }), { value: { appHandle: 'h', windowId: null, snapshotId: 's', tree: 'AX scope=app\n- [1] AXButton "New Note"' } });
+    await gate.preExecute(run('click', { appHandle: 'h', snapshotId: 's', elementId: '1' }), async () => ({ kind: 'allow' }));
+    assert.equal(asks.options.length, 4);
+    const from = asked.length;
+    answer = () => (asked.length === from + 1 ? { call: { name: question, args: { questions: [{ id: asks.id, question: asks.question, header: asks.header, multiSelect: false, options: asks.options }] } } } : { text: '这一步处理完了。' });
+    await hear('在备忘录里新建一条');
+    await until(`document.body.innerText.includes(${JSON.stringify(asks.options[1].label)})`, `the question in ${lang}`);
+    // The questions answered before are still in the conversation, and nobody has to read them now.
+    await apart(`chat-app-${lang}`, `{ test: (text) => ${JSON.stringify([asks.question, ...asks.options.map(({ label }) => label)])}.some((one) => text.includes(one)) }`);
+    for (const [w, h] of [[1175, 860], [1380, 860]]) {
+      await page.resize(w, h);
+      await new Promise((r) => { setTimeout(r, 250); });
+      const cut = await evaluate(`(() => {
+        const words = ${JSON.stringify(asks.options.flatMap(({ label, description }) => [label, description]))};
+        const all = [...document.querySelectorAll('body *')].filter((el) => el.checkVisibility() && !el.closest('.mgo-voice'));
+        return words.filter((text) => {
+          const el = all.filter((one) => one.textContent.includes(text)).at(-1);
+          if (!el) return true;
+          for (let at = el; at && at !== document.body; at = at.parentElement) if (getComputedStyle(at).overflowX !== 'visible' && at.scrollWidth > at.clientWidth + 1) return true;
+          const range = document.createRange(); range.selectNodeContents(el);
+          const [text_, box] = [range.getBoundingClientRect(), el.getBoundingClientRect()];
+          return text_.right > innerWidth || (getComputedStyle(el).overflowY !== 'visible' && text_.height > box.height + 1);
+        });
+      })()`);
+      assert.deepEqual(cut, [], `cut off in ${lang} at ${w}`);
+    }
+    await page.resize(1280, 860);
+    await choose(asks.options[3].label);
+    await barSays(/主模型已结束/);
+  }
+  step('the question for an application, with its four choices, is whole in both widths and four languages');
+
+  // ------------------------------------------------------------ nothing runs without a click, whatever the main model does
+  const made = () => fs.readdirSync(root, { recursive: true }).some((file) => /made-by-voice/.test(String(file)));
+  const run = { call: { name: 'bash', args: { command: `touch made-by-voice.txt${'\n# 很长的命令'.repeat(40)}`, description: 'Make a file' } } };
   for (const [label, ran] of [['不允许', false], ['只允许这一次', true]]) {
     const from = asked.length;
     answer = () => (asked.length === from + 1 ? run : { text: '这一步处理完了。' });
@@ -257,7 +314,12 @@ try {
   assert.equal(await bar(), '');
   await until('/今天的语音费用约/.test(document.querySelector(".mgo-voice-card").innerText)', 'the day\'s cost');
   await top();
+  assert.equal(await evaluate('document.getElementById("mgo-voice-quick")?.checked ?? null'), process.platform === 'darwin' ? true : null, 'the switch for small things');
   await shot('panel-on', [[1175, 860], [1380, 860]]);
+  if (process.platform === 'darwin') {
+    await evaluate('document.getElementById("mgo-voice-quick").click()');
+    await waitFor(() => /voice:[\s\S]*quick: false/.test(fs.readFileSync(patch, 'utf8')), 'the switch for small things in the configuration');
+  }
   assert.doesNotMatch(out, /did not activate|failed to import|mgk_smoke/, out.slice(-2000));
   assert.deepEqual(page.log.filter((line) => /mgo|modelgo|voice/i.test(line)), [], 'errors of the plugin in the page');
   step('ending closes the connection, and the page has the day\'s cost');

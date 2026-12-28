@@ -452,3 +452,41 @@ test('four languages, each whole: no word of another on the bar', async () => {
     assert.match(text, { zh: /等你确认/, en: /Waiting for your click/, ja: /確認待ち/, ko: /확인 대기 중/ }[lang]);
   }
 });
+
+test('small things have their own switch in the same card, only where they can be done; during a call there is nothing to start', async () => {
+  const quick = (main) => main.find((node) => node.props['aria-labelledby'] === 'mgo-voice-quick-title')[0];
+  for (const info of [{}, { quick: { possible: false, enabled: true } }]) assert.equal(quick((await section(await page({ info }))).main), undefined);
+  assert.equal(quick((await section(await page({ enabled: false, info: { quick: { possible: true, enabled: true } } }))).main), undefined);
+  const it = await page({ info: { quick: { possible: true, enabled: true } } });
+  const { main, card } = await section(it);
+  assert.match(wordsOf(card), /小事直接做.*不经过主模型/);
+  assert.equal(quick(main).props.checked, true);
+  await it.open();
+  await main.settle();
+  assert.equal(main.find((node, text) => node.type === 'button' && text === '开始通话').length, 0);
+  quick(main).props.onChange({ target: { checked: false } });
+  await turns();
+  await main.settle();
+  assert.equal(quick(main).props.checked, false);
+  assert.deepEqual(it.client.calls.filter((call) => call.method === 'modelgo.setVoice').map((call) => call.payload), [{ quick: false }]);
+  assert.notEqual(it.tracks[0].stopped, true, 'the call goes on');
+});
+
+test('what was done at once is on the bar as it came out, in four languages', async () => {
+  const name = 'Zed';
+  const all = [{ kind: 'app', name, ok: true }, { kind: 'site', name, ok: true }, { kind: 'search', name, ok: true }, { kind: 'volume', level: 37, muted: false, ok: true }, { kind: 'volume', level: 37, muted: true, ok: true }, ...['unknown', 'which', 'first', 'address', 'failed'].map((why) => ({ kind: 'app', name, ok: false, why })), { kind: 'volume', ok: false, why: 'device' }, { kind: 'volume', ok: false, why: 'failed' }, { kind: 'app', name, ok: false, why: 'something new' }];
+  const foreign = { zh: /[ぁ-んァ-ヶ가-힣]/, en: /[ぁ-んァ-ヶ가-힣一-龥]/, ja: /[가-힣]/, ko: /[ぁ-んァ-ヶ一-龥]/ };
+  for (const lang of ['zh', 'en', 'ja', 'ko']) {
+    const it = await page({ lang });
+    const seen = new Set();
+    for (const one of all) {
+      if (!seen.size) await it.open({ did: [one] }); else await it.say({ t: 'view', view: base({ did: [one] }) });
+      const [line] = it.bar.find((node) => node.props.className === 'mgo-voice-did').map(wordsOf);
+      assert.ok(line && !/undefined|=>/.test(line) && !foreign[lang].test(line), `${lang}: ${line}`);
+      assert.ok(line.startsWith(one.ok ? '✓' : '!'), line);
+      if (one.kind !== 'volume') assert.match(line, /Zed/);
+      seen.add(line);
+    }
+    assert.equal(seen.size, all.length - 1, 'each says something of its own');
+  }
+});
