@@ -16,7 +16,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { VoiceGate } from '../lib/voice-gate.js';
+import { NOT_PRESSED, VoiceGate } from '../lib/voice-gate.js';
 import { MOCK_KEY, startMockGateway } from './mock-gateway.mjs';
 import { startRealtime } from './mock-realtime.mjs';
 import { pack } from './pack.mjs';
@@ -46,9 +46,22 @@ const voice = await startRealtime({ key: MOCK_KEY, pace: 60, thinkMs: 60, handle
   return true;
 } });
 
+/** What DSH answers when a tool was cancelled before it ran: the value, read in its own package. The plugin takes it for "nothing was pressed". */
+function cancelCode() {
+  const file = bin.includes('/') ? bin : process.env.PATH.split(path.delimiter).map((dir) => path.join(dir, bin)).find((one) => fs.existsSync(one));
+  let dir = fs.realpathSync(file);
+  while (path.basename(dir) !== '@deepseek-ai') { if (dir === path.dirname(dir)) throw new Error(`the packages of DSH were not found from ${file}`); dir = path.dirname(dir); }
+  const lib = [path.join(dir, 'dsh-tools', 'lib'), path.join(dir, 'dsh', 'node_modules', '@deepseek-ai', 'dsh-tools', 'lib')].find((one) => fs.existsSync(one));
+  const values = fs.readdirSync(lib).filter((name) => name.endsWith('.js')).flatMap((name) => [...fs.readFileSync(path.join(lib, name), 'utf8').matchAll(/\bTOOL_ABORTED_BEFORE_DISPATCH\s*=\s*["'`](\w+)["'`]/g)].map(([, value]) => value));
+  assert.ok(values.length, 'the code is in the package');
+  for (const value of values) assert.ok(NOT_PRESSED.has(value), `DSH says ${value}`);
+  step(`a press cancelled before it was made is told apart (${values[0]})`);
+}
+
 let child;
 let page;
 try {
+  cancelCode();
   const { tarball } = await pack(root);
   await promisify(execFile)(bin, ['plugin', '--profile', 'web', 'add', '--workspace-root', tarball], { env, cwd: home, timeout: 120_000 });
   // The first conversation works in a folder under "Documents", which DSH asks the system for: HOME alone does not move it.
@@ -267,6 +280,15 @@ try {
         });
       })()`);
       assert.deepEqual(cut, [], `cut off in ${lang} at ${w}`);
+      // "Do not allow" is the last of the four: it is there to be seen without scrolling. (4 px: the space under a line's letters.)
+      const seen = await evaluate(`(() => {
+        const el = [...document.querySelectorAll('body *')].filter((one) => one.checkVisibility() && !one.closest('.mgo-voice') && one.textContent.trim() === ${JSON.stringify(asks.options[3].label)}).at(-1);
+        if (!el) return 'no such choice';
+        const { top, bottom } = el.getBoundingClientRect();
+        for (let at = el.parentElement; at; at = at.parentElement) if (getComputedStyle(at).overflowY !== 'visible') { const box = at.getBoundingClientRect(); if (top < box.top - 1 || bottom > box.bottom + 4) return Math.round(bottom - box.bottom) + ' px below what is shown'; }
+        return top >= 0 && bottom <= innerHeight ? '' : 'outside the window';
+      })()`);
+      assert.equal(seen, '', `the refusal is out of sight in ${lang} at ${w}`);
     }
     await page.resize(1280, 860);
     await choose(asks.options[3].label);

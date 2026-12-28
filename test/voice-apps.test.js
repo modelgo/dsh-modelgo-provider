@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { harmlessElement, mayAllow, nameOf, plainStep, planRisky } from '../lib/voice-apps.js';
+import { harmlessElement, mayAllow, nameOf, plainStep, planNotes, planRisky } from '../lib/voice-apps.js';
 import { allow, dsh } from './support/gate.js';
 
 const NOTES = { appHandle: 'h1', name: '备忘录', bundleId: 'com.apple.Notes' };
@@ -121,6 +121,54 @@ test('what a program says it does still counts: buying, paying and sending, also
     '牛乳を購入する', 'メモを書いて、購入する', 'カートに追加して購入', '予約フォームに入力', 'メモを送信', '우유를 구매', '메모를 쓰고 결제', '장바구니에 추가하고 구매', '메모 추가 후 전송',
   ]) assert.equal(planRisky(plan), true, plan);
   for (const plan of [undefined, '', '打开备忘录', 'Open the draft']) assert.equal(planRisky(plan), false, String(plan));
+});
+
+/** Buttons that say nothing of what they do, or "go ahead", also with signs around them. */
+const UNCLEAR = ['OK', 'OK!', '继续', '继续 >', '好', '好的，继续', '下一步', '完成', '决定', '重试', '立即体验', 'Continue', 'Continue →', '→ Continue', 'Proceed', 'Next', 'Done', 'Yes', 'Yes, continue', 'Book', 'Got it', 'Continue to the next step', '決定', '次へ', '続行', '完了', 'はい', '확인', '계속', '다음 →', '완료', '결정', '진행'];
+/** An application, allowed by one of the two choices, and a program there that says what it is for. */
+async function inProgram(choice, description, app) {
+  const it = desk({ answers: [choice, ...Array(200).fill(-1)], app });
+  assert.equal(await it.press(1), 'allow');
+  const program = it.exec('cua_run_code', { code: 'x', description });
+  await it.gate.preExecute(program, allow);
+  const run = { root: program.callId };
+  return { press: (name) => it.press(2, { tree: `- [2] AXButton "${name}"`, run }), cua: (method, params) => it.cua(method, params, run) };
+}
+const SAFARI = { appHandle: 'h1', name: 'Safari', bundleId: 'com.apple.Safari' };
+/** The choices of the question: a browser is never offered for the call, so "for this task" comes earlier there. */
+const WAYS = [['for the task, in Safari', 1, SAFARI], ['for the call, in Notes', 1, NOTES], ['for the task, in Notes', 2, NOTES]];
+
+test('"add", "new" and "追加" are not writing: a booking is still a booking, whichever choice was made', async () => {
+  const plans = ['添加乘客购买机票', '新建预订', '新增预约', '添加信用卡购买会员', '新建行程订酒店', '添加机票预订', 'Add a passenger to book a flight', 'Add a reservation', 'Title the trip, book it', 'チケットを追加購入する', '予約を追加', '좌석 추가 구매', '예약 추가', '写上乘客姓名预订机票', '在备忘录里购买会员', '在备忘录里点“购买”', '写完后点“预订”', 'Write my name to book a flight', 'メモから購入する', '메모 앱에서 프리미엄 구매'];
+  for (const plan of plans) { assert.equal(planRisky(plan), true, plan); assert.equal(planNotes(plan), false, plan); }
+  for (const [way, choice, app] of WAYS) for (const plan of plans.slice(0, 12)) {
+    const it = await inProgram(choice, plan, app);
+    for (const name of [...UNCLEAR, '新建']) assert.equal(await it.press(name), 'deny', `${way}: ${plan}: ${name}`);
+  }
+});
+
+test('written down, and still a button that may be more than writing is asked about, whichever choice was made', async () => {
+  const plans = ['写上买牛奶', '在备忘录里新建一条，写上买牛奶', '新建提醒：订机票', '在搜索框输入“机票预订”', 'Add a note: buy milk', 'Add "buy milk" to my to-do list', 'メモに「牛乳を買う」と書く', '메모에 우유 구매 추가'];
+  for (const plan of plans) { assert.equal(planRisky(plan), false, plan); assert.equal(planNotes(plan), true, plan); }
+  for (const [way, choice, app] of WAYS) for (const plan of plans) {
+    const it = await inProgram(choice, plan, app);
+    for (const name of ['新建备忘录', 'Folder', '取消', 'フォルダ', '취소']) assert.equal(await it.press(name), 'allow', `${way}: ${plan}: ${name}`);
+    for (const name of [...UNCLEAR, '购买', '付款', '']) assert.equal(await it.press(name), 'deny', `${way}: ${plan}: ${name}`);
+    assert.equal(await it.cua('pressKey', { key: 'Return' }), 'deny');
+    assert.equal(await it.cua('pressKey', { key: 'y' }), 'deny');
+    assert.equal(await it.cua('click', { windowId: 'w', x: 1, y: 2 }), 'deny');
+  }
+  for (const plan of [undefined, '', '打开备忘录', '购买牛奶']) assert.equal(planNotes(plan), false, String(plan));
+});
+
+test('allowed for the call: signs around "continue" do not make it say more', async () => {
+  const it = await inProgram(1, '打开列表', NOTES);
+  for (const name of ['继续 >', 'Continue →', '→ Continue', '決定', '决定', '다음 →', 'Yes, continue']) assert.equal(await it.press(name), 'deny', name);
+});
+
+test('more names of taking back, sending and paying; "cancel" alone only goes back', () => {
+  for (const name of ['撤消', '撤除', '撤单', 'Rescind', 'Retract', 'Retracted', 'Unsend', '取消し', '取消する', '取り消す', '取りけし', '撤回', '발송', '발송하기', '송신', '발신', '지불', '지불하기', '납입', '缴纳']) assert.equal(harmlessElement(`AXButton "${name}"`), false, name);
+  for (const name of ['取消', '취소', 'Cancel', 'キャンセル', '新建', '返回', 'Folder', '戻る', '뒤로']) assert.equal(harmlessElement(`AXButton "${name}"`), true, name);
 });
 
 test('a program that says it will confirm or update something is not a deed by that alone', async () => {
@@ -256,7 +304,7 @@ async function presses(it, params, { code, method = 'sendKeyEvent', answer = tru
 const released = (it, id = 'm1', who = 's1', kind = 'cua-inputs-released') => it.log('agent/inbox/spliced', { target: 'nextStep', start: 0, inserted: [{ id, role: 'user', source: { kind, form: 'notice' }, content: [] }] }, who);
 
 test('a press DSH refused before it was made holds nothing; one that may have been made does', async () => {
-  for (const code of ['INVALID_ARGUMENT', 'FOREGROUND_REQUIRED', 'PERMISSION_DENIED', 'INPUT_BUSY', 'UNSUPPORTED', 'TOOL_ABORTED_BEFORE_DISPATCH']) {
+  for (const code of ['INVALID_ARGUMENT', 'FOREGROUND_REQUIRED', 'PERMISSION_DENIED', 'INPUT_BUSY', 'UNSUPPORTED', 'ABORTED_BEFORE_DISPATCH']) {
     const it = await allowed({ answers: [0] });
     await presses(it, { key: 'command' }, { code });
     assert.equal(await it.press(1), 'allow', code);
@@ -265,7 +313,7 @@ test('a press DSH refused before it was made holds nothing; one that may have be
   const mouse = await allowed({ answers: [0] });
   await presses(mouse, { windowId: 'w1', mouseButton: 'left' }, { method: 'toggleMouse', code: 'FOREGROUND_REQUIRED' });
   assert.equal(await mouse.press(1), 'allow');
-  for (const code of ['NATIVE_TIMEOUT', 'NATIVE_CANCELLED', 'NATIVE_CLOSED', 'WINDOW_CHANGED', 'TOOL_ABORTED', 'INPUT_CLEANUP_UNCONFIRMED', 'SOMETHING_NEW', undefined]) {
+  for (const code of ['NATIVE_TIMEOUT', 'NATIVE_CANCELLED', 'NATIVE_CLOSED', 'WINDOW_CHANGED', 'TOOL_ABORTED', 'TOOL_ABORTED_BEFORE_DISPATCH', 'INPUT_CLEANUP_UNCONFIRMED', 'SOMETHING_NEW', undefined]) {
     const it = await allowed({ answers: [0, -1, -1] });
     if (code) await presses(it, { key: 'command' }, { code }); else { await it.cua('sendKeyEvent', COMMAND); done(it, 'sendKeyEvent', COMMAND, { failed: true }); }
     assert.equal(await it.press(1), 'deny', String(code));
@@ -523,6 +571,9 @@ test('four languages: the choice and what is said about it', async () => {
     assert.ok(it.asked[1].detail.split('\n\n').length >= 2);
     assert.equal(new Set(it.asked[0].labels).size, 4);
     // No list of words is ever complete, and the question says so.
-    assert.match(it.asked[0].options[1].description, { zh: /看得出是.*仍然每次都问.*不保证都认得出/, en: /looks like .*still asked.*not all of it can be recognised/, ja: /と分かる.*その都度確認.*とは限りません/, ko: /보이는.*매번 묻지만.*모두 알아볼 수 있는 것은 아닙니다/ }[lang]);
+    assert.match(it.asked[0].options[1].description, { zh: /看得出是.*仍然每次都问.*不保证都认得出/, en: /Still asks .*not all of it can be recognised/, ja: /毎回確認.*すべては見分けられません/, ko: /매번 확인.*모두 알아보지는 못합니다/ }[lang]);
+    // On one line with its label, or "do not allow" is pushed out of sight.
+    assert.match(it.asked[0].options[2].description, { zh: /仍会问.*不保证/, en: /Still asks .*if recognised/, ja: /分かる範囲で/, ko: /알아볼 수 있으면/ }[lang]);
+    assert.ok(it.asked[0].options[2].description.length <= 60, lang);
   }
 });

@@ -8,8 +8,8 @@
 
 `2026-12-29`
 
-- 🆕 **Voice call** (off by default, on the usage page): operate the computer by voice, interrupt any time. The main model does the work; steps that change things need your click. Your voice goes to ModelGo's voice model, billed by use: [Network and privacy](privacy.en.md#voice-calls).
-- 🆕 By voice, one click can allow working in an application until the call ends. What looks like sending, deleting or paying is still asked about, though not all of it can be recognised. Chat, payment and browsers are left out.
+- 🆕 **Voice call** (off by default; Usage page): operate the computer by voice; interrupt any time, Esc stops. Commands, file changes and clicks wait for your OK, not reading or one-line typing. Your voice goes to ModelGo's voice model, billed by use: [Privacy](privacy.en.md#voice-calls).
+- 🆕 On a Mac, one click can allow voice work in an app with a known identifier until the call ends. Sending, deleting, paying and nameless buttons are still asked about; not all can be recognised. Chat, payment and browsers are left out.
 - 🆕 On a Mac, opening apps and websites, searching and changing the volume during a call are done at once, without a click. The voice call card has a switch for it.
 - ⚡ The picks by use follow the scores and prices of 2026-12-28: under **Everyday questions**, Top score is now gpt-6.3-astra and Balanced is gemini-4-carbon.
 
