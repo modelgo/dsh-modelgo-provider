@@ -13,7 +13,7 @@
           - id: some-new-model
             contextWindow: 256000
             input: [text, image]
-            reasoningLevels: [off, low, high]
+            reasoningLevels: [low, high]        # 不写 off：见下文
 ```
 
 | 字段 | 默认值 | 含义 |
@@ -38,6 +38,24 @@
 | `retryPolicy` | DSH 默认 | 模型请求的重试策略 |
 
 模型条目必填 `id`，可选 `name`、`contextWindow`、`maxTokens`、`input`、`reasoningLevels` 和 `api`（`openai-completions`、`anthropic-messages` 或 `openai-responses`）。
+
+## 推理等级（`reasoningLevels`）
+
+列出要在选择器里提供的档位：`off`、`minimal`、`low`、`medium`、`high`、`xhigh`、`max`，只写该模型支持的。不写时用插件内置的档位；写了就完全以你列的为准。
+
+列出某一档，只决定这一档提供不提供：内置就有的档位（`off` 见下文），发出的内容和不写时选它完全一样；内置没有的，按档位名发送。有些模型不区分档位，多列的档位没有额外效果。
+
+下面关于 `off` 的规则只针对你自己写的列表，不写 `reasoningLevels` 时的行为没有变。
+
+`off`（不思考，菜单里显示 Off）只在插件内置数据里有该模型的关闭方式时才有效，例如 deepseek-flash。下面几种情况写了 `off` 也不提供 Off，其他档位照常可用：
+
+- 内置数据写明该模型不能关闭思考，例如 gpt-6.3-astra。
+- 插件不知道怎样关闭它的思考，例如刚上架、还没登记的模型，或者用 `api` 改了协议、关闭方式在新协议上不适用的模型。内置数据里用 `none` 关闭的模型（例如 gpt-6-sol）改到 Responses 后仍然提供 Off。
+- 只写了 `off` 一档：至少还要再写一个思考档位。
+
+没有提供 Off 时，**模型管理**里该模型下面会写明原因。
+
+提供了 Off，也不保证一定不思考：少数模型（例如 claude-opus-5.5、glm-5.3）选了 Off 也可能照样思考，见[工作方式与支持的协议](protocols.zh.md)。
 
 ## 最大输出（`maxTokens`）
 

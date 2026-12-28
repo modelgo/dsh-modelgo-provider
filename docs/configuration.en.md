@@ -13,7 +13,7 @@ Everything is optional. Override the plugin row in your profile's `cordis.patch.
           - id: some-new-model
             contextWindow: 256000
             input: [text, image]
-            reasoningLevels: [off, low, high]
+            reasoningLevels: [low, high]        # no off here: see below
 ```
 
 | Field | Default | Meaning |
@@ -38,6 +38,24 @@ Everything is optional. Override the plugin row in your profile's `cordis.patch.
 | `retryPolicy` | DSH default | Retry policy for model requests |
 
 A model entry takes `id`, and optionally `name`, `contextWindow`, `maxTokens`, `input`, `reasoningLevels` and `api` (`openai-completions`, `anthropic-messages` or `openai-responses`).
+
+## Reasoning levels (`reasoningLevels`)
+
+The levels the picker offers: `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`. List only those the model supports. Without the field, the levels shipped with the plugin apply; with it, exactly your list does.
+
+Listing a level only decides whether it is offered. A level the plugin already ships for the model (for `off`, see below) sends exactly what it sends without the list; any other is sent by its own name. Some models do not tell levels apart, and listing more of them has no extra effect.
+
+The rules for `off` below are only about a list you write yourself; without `reasoningLevels` nothing has changed.
+
+`off` (no thinking, shown as Off in the menu) works only where the plugin's own data says how to turn that model's thinking off, as for deepseek-flash. In these cases Off is not offered even if you list `off`; the other levels still work:
+
+- The plugin's data says the model cannot turn thinking off, such as gpt-6.3-astra.
+- The plugin does not know how to turn its thinking off: a model too new to be listed in the plugin, say, or one you moved with `api` to a protocol where its way of turning thinking off does not apply. Models the plugin's data turns off with `none`, such as gpt-6-sol, still offer Off on Responses.
+- `off` is the only level listed: at least one more is needed.
+
+When Off is not offered, the **Models** tab says why under that model.
+
+Off being offered is no guarantee that the model does not think: a few, such as claude-opus-5.5 and glm-5.3, may still think with Off chosen. See [How it works and supported protocols](protocols.en.md).
 
 ## Maximum output (`maxTokens`)
 

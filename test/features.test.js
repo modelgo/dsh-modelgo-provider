@@ -11,6 +11,7 @@ import { explainImageError, parseImageArgs, renderImageResult } from '../lib/ima
 import { IMAGE_FILE, imageProtocol, imageRequest, patientFetch, saveImages, sniffImage } from '../lib/images.js';
 import { editPicker, isDefaultPicker, normalizePicker, presentModels } from '../lib/picker.js';
 import { maskKey } from '../lib/util.js';
+import { LEVELS, resolveModel, shippedProfiles } from '../lib/profiles.js';
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'mgo-features-'));
 process.env.DSH_HOME = home;
@@ -1314,8 +1315,9 @@ const wireApis = {
   })),
   messages: wireApi('/v1/messages', (model, effort, messages) => ({
     messages,
+    // The Messages API has no "minimal": unless the model's map names a value, pi-ai sends "low" for it.
     // Without the switch pi-ai asks for a token budget instead, and the level's own name is lost.
-    ...(effort ? model.compat?.forceAdaptiveThinking ? { thinking: { type: 'adaptive', display: 'summarized' }, output_config: { effort } } : { thinking: { type: 'enabled', budget_tokens: 1024, display: 'summarized' } } : canTurnOff(model) ? { thinking: { type: 'disabled' } } : {}),
+    ...(effort ? model.compat?.forceAdaptiveThinking ? { thinking: { type: 'adaptive', display: 'summarized' }, output_config: { effort: effort === 'minimal' && !model.thinkingLevelMap?.minimal ? 'low' : effort } } : { thinking: { type: 'enabled', budget_tokens: 1024, display: 'summarized' } } : canTurnOff(model) ? { thinking: { type: 'disabled' } } : {}),
   })),
 };
 
@@ -1532,21 +1534,75 @@ for (const [host, expected] of Object.entries(OWN_CALLS_SEND)) {
   }));
 }
 
-test('a model whose levels the user wrote is turned off in its own word: not sent when nothing is chosen, sent for Off', withMock({ models: ['mine', 'mine-responses'], listing: { 'mine-responses': { public_protocols: ['openai_responses'] } } }, async (mock) => {
+/** The user's `reasoningLevels` with Off in it: what each choice puts on the wire, on both ways into the adapter. */
+const LISTED = ['off', 'low', 'high'];
+async function listedSends(mock, models, calls) {
+  const { adapter } = startPlugin({ key: MOCK_KEY, config: at(mock, { models }, NO_PRICES) });
+  const { prepareCall, stream } = await asDsh(adapter, 'names no default');
+  const sent = [];
+  for (const { id } of models) for (const call of calls) for (const way of [prepareCall, stream]) {
+    mock.seen.length = 0;
+    for await (const chunk of await way({ provider: 'modelgo', model: id, messages: [], ...call })) assert.ok(chunk);
+    const [post, ...more] = mock.seen.filter((s) => s.method === 'POST');
+    assert.equal(more.length, 0);
+    sent.push({ id, call, route: post.route, body: post.body, fields: thinkingFields(post.body) });
+  }
+  return sent;
+}
+const TURN = { sessionId: 's1' };
+const COMPACTION = { sessionId: 's1', purpose: 'compaction' };
+
+test('a listed `off` goes out as the model\'s profile has it, on every protocol', withMock({ models: Object.keys(WIRES), listing }, async (mock) => {
   globalThis.mockWireApis = wireApis;
   try {
-    const models = ['mine', 'mine-responses'].map((id) => ({ id, reasoningLevels: ['off', 'low', 'high'] }));
-    const { adapter } = startPlugin({ key: MOCK_KEY, config: at(mock, { models }, NO_PRICES) });
-    const { prepareCall } = await asDsh(adapter, NAMES_OFF);
-    const sent = async (model, more) => {
-      mock.seen.length = 0;
-      for await (const chunk of await prepareCall({ provider: 'modelgo', model, sessionId: 's1', messages: [], ...more })) assert.ok(chunk);
-      return thinkingFields(mock.seen.find((s) => s.method === 'POST').body);
-    };
-    for (const [model, off] of [['mine', { reasoning_effort: 'off' }], ['mine-responses', { reasoning: { effort: 'off' } }]]) {
-      assert.deepEqual(await sent(model), {}, `${model}: nothing chosen`);
-      assert.deepEqual(await sent(model, { reasoningEffort: 'off' }), off, `${model}: Off`);
-      assert.deepEqual(await sent(model, { purpose: 'compaction' }), off, `${model}: compaction`);
+    const sent = await listedSends(mock, Object.keys(WIRES).map((id) => ({ id, reasoningLevels: LISTED, ...(id === 'gpt-5.6-sol' ? { api: 'openai-responses' } : {}) })), [TURN, { ...TURN, reasoningEffort: 'off' }, { ...TURN, reasoningEffort: 'high' }]);
+    for (const { id, call, route, fields } of sent) {
+      const [path, off, high] = WIRES[id];
+      assert.equal(route, path, id);
+      assert.deepEqual(fields, call.reasoningEffort === 'off' ? off : call.reasoningEffort ? high : {}, `${id}, ${call.reasoningEffort ?? 'no level'}`);
     }
   } finally { delete globalThis.mockWireApis; }
 }));
+
+test('listing a level a model offers anyway changes nothing in the request, for every model with a profile', async () => {
+  const offered = (id, level) => {
+    const { model: { reasoning, thinkingLevelMap: map = {} } } = resolveModel({ id: 'modelgo', baseURL: 'http://localhost' }, { id });
+    return reasoning && map[level] !== null && (map[level] !== undefined || !['xhigh', 'max'].includes(level));
+  };
+  const compared = {};
+  globalThis.mockWireApis = wireApis;
+  try {
+    for (const level of LEVELS) {
+      // Off is not offered alone, nor where nothing says how to turn thinking off.
+      const reasoningLevels = level === 'off' ? ['off', 'high'] : [level];
+      const ids = Object.keys(shippedProfiles()).filter((id) => offered(id, level) && !resolveModel({ id: 'modelgo', baseURL: 'http://localhost' }, { id }, { override: { reasoningLevels } }).offLeftOut);
+      const [unlisted, listed] = await Promise.all([{}, { reasoningLevels }].map(async (own) => {
+        let sent;
+        await withMock({ models: ids }, async (mock) => { sent = await listedSends(mock, ids.map((id) => ({ id, ...own })), [{ ...TURN, reasoningEffort: level }]); })();
+        return sent;
+      }));
+      assert.equal(unlisted.length, ids.length * 2);
+      assert.deepEqual(listed, unlisted, level);
+      compared[level] = ids;
+      if (level === 'minimal') assert.deepEqual(listed.find(({ id }) => id === 'claude-opus-5').fields.output_config, { effort: 'low' });
+    }
+  } finally { delete globalThis.mockWireApis; }
+  for (const level of LEVELS) assert.ok(compared[level].length > 10, `${level}: ${compared[level].length} models`);
+});
+
+test('no model on any protocol is ever sent the word "off", whatever levels the user lists', async () => {
+  const ids = [...Object.keys(shippedProfiles()), 'brand-new-model', 'claude-brand-new'];
+  globalThis.mockWireApis = wireApis;
+  try {
+    const codes = { 'openai-completions': 'openai_chat_completions', 'openai-responses': 'openai_responses', 'anthropic-messages': 'anthropic_messages' };
+    const calls = [TURN, COMPACTION, { ...TURN, reasoningEffort: 'off' }, { ...COMPACTION, reasoningEffort: 'off' }];
+    for (const [api, code] of Object.entries(codes)) for (const reasoningLevels of [undefined, ['off'], LISTED, ['low', 'high']]) {
+      // A gateway and a cache of its own each time: a list left from before is read again in the background, and the adapter then built anew.
+      await withMock({ models: ids, listing: Object.fromEntries(ids.map((id) => [id, { public_protocols: [code] }])) }, async (mock) => {
+        const sent = await listedSends(mock, ids.map((id) => ({ id, api, ...(reasoningLevels ? { reasoningLevels } : {}) })), calls);
+        assert.equal(sent.length, ids.length * 8);
+        for (const { id, call, fields } of sent) assert.doesNotMatch(JSON.stringify(fields), /"off"/, `${id} on ${api}, ${reasoningLevels}, ${JSON.stringify(call)}`);
+      })();
+    }
+  } finally { delete globalThis.mockWireApis; }
+});

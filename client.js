@@ -330,6 +330,7 @@ window.__ModuleLoader__.load({
       filterUnlisted: '广场未收录',
       unlistedHint: '当前密钥可用，但模型广场未列出',
       outputCut: ({ asked, sent, why }) => `配置里的 maxTokens 写了 ${asked.toLocaleString('en-US')}，实际按 ${sent.toLocaleString('en-US')} 发送：${{ model: '这是该模型的输出上限', context: '不超过上下文的一半，给输入留出空间', unknown: '不知道该模型的输出上限，这时最多发送 128,000' }[why]}。`,
+      offLeftOut: (why) => `配置里的 reasoningLevels 写了 off，但没有提供 Off 这一档：${{ never: '该模型不能关闭思考', unknown: '不知道怎样关闭该模型的思考', alone: '还需要至少再写一个思考档位' }[why]}。`,
       unlistedTag: '未在模型广场展示',
       unlistedNote: '这些模型未在模型广场展示，默认不列出。需要的话在这里打开，就会出现在选择器里。',
       unlistedFound: (n) => `另有 ${n} 个匹配的模型未在模型广场展示。`,
@@ -1005,6 +1006,7 @@ window.__ModuleLoader__.load({
       filterUnlisted: 'Not in marketplace',
       unlistedHint: 'Available to your key but absent from the marketplace',
       outputCut: ({ asked, sent, why }) => `maxTokens is set to ${asked.toLocaleString('en-US')} in the configuration; ${sent.toLocaleString('en-US')} is sent: ${{ model: 'that is the model\'s output limit', context: 'at most half the context, to leave room for the input', unknown: 'the model\'s output limit is not known, so at most 128,000' }[why]}.`,
+      offLeftOut: (why) => `reasoningLevels lists off in the configuration, but Off is not offered: ${{ never: 'this model cannot turn thinking off', unknown: 'how to turn this model\'s thinking off is not known', alone: 'at least one more level has to be listed' }[why]}.`,
       unlistedTag: 'Not shown in the model marketplace',
       unlistedNote: 'The model marketplace does not show these models, so they are not listed by default. Turn one on here and it appears in the picker.',
       unlistedFound: (n) => `${n} more matching model${n === 1 ? ' is' : 's are'} not shown in the model marketplace.`,
@@ -3916,6 +3918,7 @@ window.__ModuleLoader__.load({
           h('input', { id: switchId, type: 'checkbox', role: 'switch', className: 'mgo-switch', 'aria-label': t.modelSwitch(m.id), checked: shown, disabled: locked, onChange: toggle })),
         m.unlisted ? h('p', { className: 'mgo-item-sub mgo-unlisted' }, h('span', null, t.unlistedTag)) : null,
         m.outputCut ? h('p', { className: 'mgo-item-sub mgo-output-cut' }, h('span', { role: 'note' }, t.outputCut(m.outputCut))) : null,
+        m.offLeftOut ? h('p', { className: 'mgo-item-sub mgo-off-left-out' }, h('span', { role: 'note' }, t.offLeftOut(m.offLeftOut))) : null,
         rule ? h('p', { className: 'mgo-item-sub' },
           h('span', null, rule),
           // During a peak window, what a call costs right now, as the price tab said it.

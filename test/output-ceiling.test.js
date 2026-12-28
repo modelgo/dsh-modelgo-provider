@@ -155,3 +155,9 @@ test('a value of the user\'s that is cut is what DSH is told and what is sent, a
   assert.deepEqual(defaults, { 'deepseek-flash': 300_000, 'brand-new-model': 128_000 }, 'DSH keeps this much of the context free');
   assert.deepEqual(page.map((m) => m.outputCut), [undefined, { asked: M, sent: 128_000, why: 'unknown' }]);
 });
+
+test('the page is told why an `off` the user lists is not offered', async () => {
+  const ids = ['gpt-6.3-astra', 'brand-new-model', 'deepseek-flash'];
+  const { page } = await sent({ listing: Object.fromEntries(ids.map((id) => [id, { public_protocols: ['openai_chat_completions'] }])), models: ids.map((id) => ({ id, reasoningLevels: ['off', 'low', 'high'] })) }, []);
+  assert.deepEqual(Object.fromEntries(page.map((m) => [m.id, m.offLeftOut])), { 'gpt-6.3-astra': 'never', 'brand-new-model': 'unknown', 'deepseek-flash': undefined });
+});

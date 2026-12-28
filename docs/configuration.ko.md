@@ -13,7 +13,7 @@
           - id: some-new-model
             contextWindow: 256000
             input: [text, image]
-            reasoningLevels: [off, low, high]
+            reasoningLevels: [low, high]        # off는 쓰지 않음: 아래 참고
 ```
 
 | 필드 | 기본값 | 의미 |
@@ -38,6 +38,24 @@
 | `retryPolicy` | DSH 기본값 | 모델 요청의 재시도 정책 |
 
 모델 항목에는 `id`가 필수이며 `name`, `contextWindow`, `maxTokens`, `input`, `reasoningLevels`, `api`(`openai-completions`, `anthropic-messages`, `openai-responses` 중 하나)를 선택적으로 지정할 수 있습니다.
+
+## 추론 수준(`reasoningLevels`)
+
+모델 선택기에 표시할 수준을 `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` 중에서 지정합니다. 모델이 지원하는 것만 쓰세요. 지정하지 않으면 플러그인에 포함된 수준을 쓰고, 지정하면 그 목록만 씁니다.
+
+수준을 적는 것은 그 수준을 표시할지만 정합니다. 플러그인에 이미 포함된 수준이면(`off`는 아래 참고) 보내는 내용은 적지 않고 골랐을 때와 완전히 같습니다. 포함되지 않은 수준은 수준 이름 그대로 보냅니다. 수준을 구분하지 않는 모델도 있으며, 이런 모델에서는 수준을 더 적어도 추가 효과가 없습니다.
+
+아래의 `off` 규칙은 직접 쓴 목록에만 적용됩니다. `reasoningLevels`를 쓰지 않을 때의 동작은 바뀌지 않았습니다.
+
+`off`(추론 끄기, 메뉴에는 Off로 표시)는 그 모델의 추론을 끄는 방법이 플러그인에 포함된 데이터에 있을 때만 유효합니다(예: deepseek-flash). 다음 경우에는 `off`를 써도 Off를 표시하지 않으며, 다른 수준은 그대로 쓸 수 있습니다.
+
+- 포함된 데이터에 추론을 끌 수 없다고 적힌 모델(예: gpt-6.3-astra).
+- 추론을 끄는 방법을 플러그인이 모르는 모델(예: 새로 나와 아직 등록되지 않은 모델, `api`로 프로토콜을 바꿔 끄는 방법을 쓸 수 없게 된 모델). 포함된 데이터에서 `none`으로 끄는 모델(예: gpt-6-sol)은 Responses로 바꿔도 Off를 표시합니다.
+- `off`만 쓴 경우. 다른 수준이 적어도 하나 더 필요합니다.
+
+Off를 표시하지 않을 때는 **Models** 탭의 해당 모델 아래에 이유를 표시합니다.
+
+Off가 표시된다고 해서 추론하지 않는다는 보장은 없습니다. 일부 모델(예: claude-opus-5.5, glm-5.3)은 Off를 골라도 추론할 수 있습니다. [작동 방식과 지원 프로토콜](protocols.ko.md)을 참고하세요.
 
 ## 최대 출력(`maxTokens`)
 
