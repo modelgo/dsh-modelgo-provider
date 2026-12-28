@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { SMALL_MS, WORDS_MS } from '../lib/voice-call.js';
-import { QuickActions, askedHere, findApp, frontPage, isPrivate, maybeHere, onlyWindows, sound } from '../lib/voice-quick.js';
+import { QuickActions, askedHere, findApp, frontPage, isPrivate, knownEnding, maybeHere, onlyWindows, sound } from '../lib/voice-quick.js';
 import { settle, startCall } from './support/voice.js';
 
 const APPS = [
@@ -14,8 +14,8 @@ const APPS = [
   { path: '/Applications/Twin 2.app', id: 'com.example.other', names: ['Twin'] },
 ];
 /** A Mac that only writes down what it is told to run. Nothing real is started by these tests. */
-function mac({ level = 50, muted = false, fails = [], fixed = false, apps = APPS, addresses = ['93.184.216.34'], lookup, onRun, lookupMs } = {}) {
-  const it = { ran: [], asked: [], level, muted };
+function mac({ level = 50, muted = false, fails = [], fixed = false, apps = APPS, addresses = ['93.184.216.34'], endings = ['zip', 'agency'], ending, lookup, onRun, lookupMs } = {}) {
+  const it = { ran: [], asked: [], ends: [], level, muted };
   it.run = async (program, args) => {
     const name = program.split('/').at(-1);
     it.ran.push([program, ...args]);
@@ -31,7 +31,7 @@ function mac({ level = 50, muted = false, fails = [], fixed = false, apps = APPS
     }
     return { code: 0, stdout: '' };
   };
-  it.actions = new QuickActions({ run: it.run, lookup: async (host) => { it.asked.push(host); if (lookup) return lookup(host); if (!addresses) throw new Error('ENOTFOUND'); return addresses; }, lookupMs });
+  it.actions = new QuickActions({ run: it.run, lookup: async (host) => { it.asked.push(host); if (lookup) return lookup(host); if (!addresses) throw new Error('ENOTFOUND'); return addresses; }, ending: async (last) => { it.ends.push(last); if (ending) return ending(last); if (!endings.includes(last)) throw new Error('ENOTFOUND'); return true; }, lookupMs });
   it.act = (name, args, ...heard) => it.actions.act(name, args, heard);
   it.opened = () => it.ran.filter(([program]) => program === '/usr/bin/open').map((all) => all.slice(1));
   return it;
@@ -130,8 +130,8 @@ test('only the front page of a public website', () => {
 });
 
 test('a name that leads into the own network is not opened; one that is not found is the browser\'s to say', async () => {
-  for (const address of ['127.0.0.1', '10.1.2.3', '172.20.0.1', '192.168.1.1', '169.254.169.254', '100.64.0.1', '::1', 'fe80::1', 'fd00::1', '::ffff:10.0.0.1', '0.0.0.0', 'nonsense']) assert.equal(isPrivate(address), true, address);
-  for (const address of ['93.184.216.34', '2606:4700::1', '198.18.0.5']) assert.equal(isPrivate(address), false, address);
+  for (const address of ['127.0.0.1', '10.1.2.3', '172.20.0.1', '192.168.1.1', '169.254.169.254', '100.64.0.1', '::1', 'fe80::1', 'fd00::1', '::ffff:10.0.0.1', '0.0.0.0', 'nonsense', '64:ff9b::a00:1', '64:ff9b::10.0.0.1', '64:ff9b::192.168.1.1', '64:ff9b::7f00:1', '64:ff9b::1', '64:ff9b:1::5db8:d822', 'fec0::1', 'feff::1', '2002:a00:1::1', '2002:c0a8:101::1', '2002:5db8:d822::1', 'fe80::1%en0']) assert.equal(isPrivate(address), true, address);
+  for (const address of ['93.184.216.34', '2606:4700::1', '198.18.0.5', '64:ff9b::5db8:d822', '64:ff9b::93.184.216.34', '2001:4860::1']) assert.equal(isPrivate(address), false, address);
   const inside = mac({ addresses: ['93.184.216.34', '10.0.0.8'] });
   assert.equal((await inside.act('open_website', { address: 'intra.example.com' }, '打开 intra example 网站')).output.done, false);
   assert.deepEqual(inside.asked, ['intra.example.com']);
@@ -154,6 +154,31 @@ test('the website is the one that was named, and this is seen to before its name
   ]) assert.equal(await site(address, said), false, `${address}: ${said}`);
   assert.equal(await site('github.com', '打开 GitHub', '谢谢'), false);
   assert.deepEqual([it.opened().length, it.asked.length], [opened, asked], 'not opened, and not looked up either');
+});
+
+test('a website whose name does not end as names do is not opened, and the user is asked back; only the ending was looked up', async () => {
+  for (const [address, said] of [['github.con', '打开 github 点 con'], ['github.cmo', '打开 github 点 cmo'], ['www.example.comm', 'open example dot comm'], ['example.c0m', 'open example c0m'], ['co.uk', 'open co uk'], ['com.cn', '打开 com 点 cn']]) {
+    const it = mac();
+    const { output, did } = await it.act('open_website', { address }, said);
+    assert.equal(output.done, false, address);
+    assert.deepEqual([it.opened(), it.asked], [[], []], address);
+    if (address === 'example.c0m') continue;
+    assert.equal(did.why, 'ending', address);
+    assert.match(output.say, /后缀[\s\S]*问用户/);
+  }
+  for (const [address, said] of [['example.agency', 'open example agency'], ['github.zip', 'open github zip'], ['example.io', 'open example'], ['example.cn', '打开 example']]) assert.equal((await mac().act('open_website', { address }, said)).output.done, true, address);
+  // It cannot be told: no network, or no answer in time.
+  const lost = mac({ ending: async () => { throw new Error('ECONNREFUSED'); } });
+  assert.equal((await lost.act('open_website', { address: 'example.agency' }, 'open example agency')).did.why, 'ending');
+  const slow = mac({ ending: () => new Promise(() => {}), lookupMs: 20 });
+  assert.equal((await slow.act('open_website', { address: 'example.agency' }, 'open example agency')).did.why, 'ending');
+  assert.deepEqual([slow.ends, slow.asked, slow.opened()], [['agency'], [], []]);
+  // Known ones ask nobody; a name the user did not say is not looked up in any part.
+  const it = mac();
+  await it.act('open_website', { address: 'github.com' }, '打开 GitHub');
+  await it.act('open_website', { address: 'secret.agency' }, '打开 GitHub');
+  assert.deepEqual(it.ends, []);
+  assert.deepEqual(['a.com', 'a.co.uk', 'a.jp', 'a.agency', 'co.uk', 'or.jp'].map(knownEnding), [true, true, true, undefined, false, false]);
 });
 
 test('the name takes too long to look up: not opened, also when the answer comes later', async () => {
@@ -197,6 +222,59 @@ test('a search holds the user\'s own words and nothing else', async () => {
   assert.equal(it.opened().length, all);
 });
 
+test('a search that is not in their words: the answer names a way on that works, and none that does not', async () => {
+  const it = mac();
+  const call = startCall({ quick: (...all) => it.actions.act(...all) });
+  await call.call.start();
+  await call.sentence('搜一下明天北京的天气');
+  call.link.call('r1', 'open_website', { search: '明天 北京 天气' });
+  await call.clock.pass(50);
+  const refused = call.link.outputs().at(-1);
+  assert.equal(refused.done, false);
+  assert.doesNotMatch(refused.say, /可以.{0,6}再试|重试/);
+  assert.match(refused.say, /delegate_task/);
+  // Once more within the same sentence never worked, in their own words either.
+  call.link.call('r2', 'open_website', { search: '明天北京的天气' });
+  await call.clock.pass(50);
+  assert.deepEqual(it.opened(), []);
+  // What it is told to do works: the main model gets it.
+  call.link.call('r3', 'delegate_task', { task: '搜一下明天北京的天气' });
+  await call.clock.pass(500);
+  assert.deepEqual(call.of('do').map(({ text }) => text), ['搜一下明天北京的天气']);
+  // And so does the other way: the user says it again.
+  const again = startCall({ quick: (...all) => it.actions.act(...all) });
+  await again.call.start();
+  await again.sentence('搜一下明天北京的天气');
+  again.link.call('r1', 'open_website', { search: '明天 北京 天气' });
+  await again.clock.pass(50);
+  again.link.say('r2', '请再说一遍要搜的词');
+  await again.sentence('搜索北京天气');
+  again.link.call('r3', 'open_website', { search: '北京天气' });
+  await again.clock.pass(50);
+  assert.equal(it.opened().length, 1);
+});
+
+test('"later", "in ten minutes", "after …": nothing is done now, in four languages', async () => {
+  const it = mac();
+  for (const said of ['等会儿再打开微信', '等会打开微信', '待会儿打开微信', '过一会儿打开微信', '等一下再打开微信', '一会儿再打开微信', '稍后打开微信', '晚点打开微信', '回头打开微信', '十分钟后打开微信', '10分钟之后打开微信', '半小时后打开微信', '过五分钟打开微信', '明天早上打开微信', '下午三点再打开微信', '三点半的时候打开微信', '等我吃完饭再打开微信', '等下载完成之后打开微信',
+    'open 微信 later', 'open 微信 in ten minutes', 'open 微信 in 5 minutes', 'open 微信 in a while', 'open 微信 after lunch', 'open 微信 when I get back', 'open 微信 tomorrow', 'open 微信 at 5 pm', 'open 微信 at 17:30',
+    'あとで微信を開いて', '後で微信を開いて', '10分後に微信を開いて', '3時に微信を開いて', '終わったら微信を開いて', '明日微信を開いて', '나중에 微信 열어 줘', '이따가 微信 열어 줘', '10분 뒤에 微信 열어 줘', '잠시 후 微信 열어 줘', '내일 微信 열어 줘', '3시에 微信 열어 줘']) {
+    const { output } = await it.act('open_app', { name: '微信' }, said);
+    assert.equal(output.done, false, said);
+    assert.match(output.say, /晚一点再做/, said);
+  }
+  assert.equal((await it.act('open_app', { name: 'Firefox' }, '等会儿打开浏览器', 'Firefox 那个')).output.done, false, 'which one, for later');
+  for (const [name, args, said] of [['open_website', { address: 'github.com' }, '等会儿再打开 GitHub'], ['open_website', { address: 'github.com' }, 'open GitHub later'], ['open_website', { search: '天气' }, '明天再搜一下天气'], ['open_website', { search: '高铁票' }, '十分钟后搜一下高铁票'], ['set_volume', { action: 'up' }, '等会儿再大声一点'], ['set_volume', { action: 'down' }, '10分钟后声音小一点'], ['set_volume', { action: 'mute' }, '等我开会的时候再静音']]) assert.equal((await it.act(name, args, said)).output.done, false, said);
+  assert.deepEqual([it.opened(), it.level, it.muted], [[], 50, false]);
+});
+
+test('words of time that put nothing off: what they search for, "just now", and a wish politely said', async () => {
+  const it = mac();
+  for (const said of ['现在打开微信', '马上打开微信', '然后打开微信', '再打开微信', '帮我打开一下微信', '快点打开微信', 'ok now open 微信', 'よかったら微信を開いて', 'できたら微信を開いて', '지금 微信 열어 줘']) assert.equal((await it.act('open_app', { name: '微信' }, said)).output.done, true, said);
+  for (const [search, said] of [['明天北京的天气', '搜一下明天北京的天气'], ['晚上吃什么', '帮我搜晚上吃什么'], ['tomorrow weather', 'search for tomorrow weather'], ['明日の天気', '明日の天気を検索して'], ['내일 날씨', '내일 날씨 검색해 줘']]) assert.equal((await it.act('open_website', { search }, said)).output.done, true, said);
+  assert.equal((await it.act('open_app', { name: '微信' }, '等会儿打开微信', '现在打开微信吧')).output.done, true);
+});
+
 // ---------------------------------------------------------------- volume
 test('volume: up, down, a value, mute; the answer is what the system says afterwards', async () => {
   const it = mac();
@@ -216,6 +294,23 @@ test('volume: what is done is what was said, and a "do not" is heard', async () 
   for (const [what, said] of goes) assert.equal((await mac().act('set_volume', typeof what === 'number' ? { action: 'set', level: what } : { action: what }, said)).output.done, true, `${what}: ${said}`);
   const stays = [['mute', '不要静音'], ['up', '小声一点'], ['down', '大声一点'], [100, '声音小一点'], [10, '大声一点'], ['down', '不要调小音量'], ['up', '别调大音量'], ['mute', '取消静音'], ['unmute', '静音'], ['up', "don't turn it up"], ['mute', "don't mute"], ['up', '音量'], [100, '音量调到 30'], [100, '音量有点奇怪'], ['mute', '大声一点'], ['down', '音を小さくしないで'], ['up', '소리 키우지 마']];
   for (const [what, said] of stays) { const it = mac(); assert.equal((await it.act('set_volume', typeof what === 'number' ? { action: 'set', level: what } : { action: what }, said)).output.done, false, `${what}: ${said}`); assert.deepEqual([it.level, it.muted], [50, false], said); }
+});
+
+test('volume: more ways to say it, and by how much', async () => {
+  const goes = [['up', '声音大一些', 60], ['up', '音量再大一些', 60], ['up', '声音开大', 60], ['up', '响一些', 60], ['up', '音量高些', 60], ['down', '声音小一些', 40], ['down', '音量低一些', 40], ['down', '轻一些', 40], ['up', 'make it higher', 60], ['up', 'ボリュームアップ', 60], ['down', '音を小さめに', 40], ['up', '소리 좀 키우자', 60], ['down', '볼륨 낮추자', 40],
+    ['up', '音量加 10', 60], ['up', '音量加20', 70], ['up', '音量加二十', 70], ['up', '声音加十五', 65], ['up', '音量调高30', 80], ['up', '音量提高百分之二十', 70], ['down', '音量减 20', 30], ['down', '音量减三十', 20], ['down', '声音调低5', 45], ['up', 'volume up 20', 70], ['up', 'turn the volume up by 20', 70], ['up', 'turn it up by twenty percent', 70], ['down', 'lower the volume by 15', 35], ['up', '音量を20上げて', 70], ['down', '音量を10%下げて', 40], ['up', '볼륨 20 올려 줘', 70], ['down', '소리 10퍼센트 줄여 줘', 40], ['up', '볼륨 이십 올려 줘', 70]];
+  for (const [action, said, level] of goes) { const it = mac(); const { output } = await it.act('set_volume', { action }, said); assert.deepEqual([output.done, it.level], [true, level], said); }
+  // The voice model may take the number for a value: it is still what they said.
+  for (const [value, said, level] of [[10, '音量加 10', 60], [60, '音量加 10', 60], [20, '音量减 20', 30], [70, 'volume up by 20', 70]]) { const it = mac(); await it.act('set_volume', { action: 'set', level: value }, said); assert.equal(it.level, level, `${value}: ${said}`); }
+  // "To" is a value, and stays one.
+  for (const [value, said] of [[60, '音量调高到 60'], [30, '音量减到 30'], [80, 'turn it up to 80'], [20, '音量を20に下げて'], [70, '볼륨 70으로 올려 줘'], [30, '音量调到三十']]) { const it = mac(); assert.equal((await it.act('set_volume', { action: 'set', level: value }, said)).output.done, true, said); assert.equal(it.level, value, said); }
+  for (const [action, said, ...before] of [['down', '音量加 10'], ['up', '音量减 10'], ['mute', '音量加 10'], ['up', '不要音量加 10'], ['up', '订单加 10'], ['up', '加 10', '打开微信']]) { const it = mac(); await it.act('set_volume', { action }, ...before, said); assert.deepEqual([it.level, it.muted], [50, false], said); }
+  const more = mac();
+  await more.act('set_volume', { action: 'up' }, '音量加 10', '再加 10');
+  assert.equal(more.level, 60);
+  const top = mac({ level: 95 });
+  await top.act('set_volume', { action: 'up' }, '音量加 10');
+  assert.equal(top.level, 100);
 });
 
 test('quieter while muted: it stays muted', async () => {
