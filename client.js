@@ -330,7 +330,7 @@ window.__ModuleLoader__.load({
       filterUnlisted: '广场未收录',
       unlistedHint: '当前密钥可用，但模型广场未列出',
       outputCut: ({ asked, sent, why }) => `配置里的 maxTokens 写了 ${asked.toLocaleString('en-US')}，实际按 ${sent.toLocaleString('en-US')} 发送：${{ model: '这是该模型的输出上限', context: '不超过上下文的一半，给输入留出空间', unknown: '不知道该模型的输出上限，这时最多发送 128,000' }[why]}。`,
-      offLeftOut: (why) => `配置里的 reasoningLevels 写了 off，但没有提供“关闭”这一档：${{ never: '该模型不能关闭思考', unknown: '不知道怎样关闭该模型的思考', alone: '还需要至少再写一个思考档位' }[why]}。`,
+      offLeftOut: (why) => `配置里的 reasoningLevels 写了 off，但没有提供 Off 这一档：${{ never: '该模型不能关闭思考', unknown: '不知道怎样关闭该模型的思考', alone: '还需要至少再写一个思考档位' }[why]}。`,
       unlistedTag: '未在模型广场展示',
       unlistedNote: '这些模型未在模型广场展示，默认不列出。需要的话在这里打开，就会出现在选择器里。',
       unlistedFound: (n) => `另有 ${n} 个匹配的模型未在模型广场展示。`,

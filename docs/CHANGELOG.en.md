@@ -8,11 +8,12 @@
 
 - 🐞 With `off` listed in `reasoningLevels` in the configuration, a value the model does not take is no longer sent, so chats, titles and context compaction no longer fail over it.
 - ⚡ Models that cannot turn thinking off, or that the plugin does not know how to, no longer offer Off even when `off` is listed; the **Models** tab says why under that model. See [Configuration](configuration.en.md#reasoning-levels-reasoninglevels) for when it works.
-- 👉 In a session where Off was chosen on such a model, choose a level again after updating.
+- 🐞 With `minimal` listed in `reasoningLevels`, choosing Minimal on a Claude model no longer sends the word `minimal`, but `low`, as it does without the list.
+- 👉 On models that no longer offer Off: in a session where Off was chosen, choose a level again after updating. If DSH's default level is Off, every new session says the level is not supported, so change the default.
 
 ## 0.14.1
 
-`2026-12-26`
+`2026-12-28`
 
 - 🐞 A request's maximum output no longer comes near the whole context: ModelGo sets aside its cost first, which held up a lot of balance. It is now at most 128,000, or the model's limit if you set `maxTokens`; defaults stay.
 - 🐞 On the Kimi K3 series, DSH's auto-review and other plugins' calls are no longer refused for carrying a `temperature`: sampling parameters the vendor fixes are not sent, nor for K2.6 and K2.7-code.

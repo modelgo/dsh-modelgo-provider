@@ -79,7 +79,7 @@ test('the user entry wins over both the site and the snapshot', () => {
 test('an `off` the user lists is offered as the profile has it, and left out with the reason where the model cannot or nothing says how', () => {
   const listed = (id, override = {}) => {
     const { model, offLeftOut } = resolveModel(site, { id }, { override: { id, reasoningLevels: ['off', 'low', 'high'], ...override } });
-    assert.deepEqual([model.thinkingLevelMap?.low, model.thinkingLevelMap?.high], model.reasoning ? ['low', 'high'] : [undefined, undefined], id);
+    if (model.reasoning) assert.ok(model.thinkingLevelMap.low !== null && model.thinkingLevelMap.high !== null, `${id}: the others are offered`);
     return [offLeftOut, model.reasoning ? model.thinkingLevelMap.off : 'no levels'];
   };
   for (const id of ['deepseek-flash', 'qwen4-max', 'glm-5.2', 'minimax-m3', 'claude-opus-5']) assert.deepEqual(listed(id), [undefined, undefined], `${id}: its own switch`);
@@ -94,7 +94,18 @@ test('an `off` the user lists is offered as the profile has it, and left out wit
   assert.deepEqual(listed('deepseek-flash', { reasoningLevels: ['off'] }), ['alone', 'no levels']);
   assert.deepEqual(listed('gpt-6.3-astra', { reasoningLevels: ['off'] }), ['never', 'no levels']);
   assert.deepEqual(listed('brand-new-model', { reasoningLevels: ['low', 'high'] }), [undefined, null], 'not listed: nothing to tell');
+  assert.deepEqual(listed('deepseek-flash', { reasoningLevels: ['low', 'high'] }), [undefined, null], 'not listed: not offered either, though the model has it');
   assert.equal(resolveModel(site, { id: 'gpt-6.3-astra' }).offLeftOut, undefined, 'nobody listed anything');
+});
+
+test('a level the user lists keeps the profile\'s entry, and goes by its own name only where the model does not offer it', () => {
+  const map = (id, reasoningLevels) => resolveModel(site, { id }, { override: { id, reasoningLevels } }).model.thinkingLevelMap;
+  const none = { off: null, minimal: null, low: null, medium: null, high: null, xhigh: null, max: null };
+  const { minimal, low, ...rest } = none;
+  assert.deepEqual(map('claude-opus-5', ['minimal', 'low', 'max']), { ...rest, max: 'max' }, 'no entry for minimal and low: pi-ai has its own value');
+  assert.deepEqual(map('claude-opus-4.6', ['xhigh']), { ...none, xhigh: 'xhigh' }, 'offered only when named');
+  assert.deepEqual(map('gpt-6.3-astra', ['minimal']), { ...none, minimal: 'minimal' }, 'the profile hides it');
+  for (const id of ['brand-new-model', 'gpt-4o']) assert.deepEqual(map(id, ['minimal', 'low']), { ...none, minimal: 'minimal', low: 'low' }, id);
 });
 
 test('a model the site offers on no chat protocol is dropped', () => {
