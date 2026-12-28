@@ -38,6 +38,37 @@ for (const [status, code, expected] of REFUSED) {
   });
 }
 
+/** A socket that only says what a test tells it to. */
+class Silent extends EventTarget {
+  constructor() { super(); this.readyState = 0; this.closes = 0; Silent.last = this; }
+  close() { this.closes += 1; }
+  say(...types) { for (const type of types) this.dispatchEvent(new Event(type)); }
+}
+for (const [node, events] of [['Node 22: `error` and nothing more', ['error']], ['Node 24 and later: `error`, then `close`', ['error', 'close']]]) {
+  test(`a refusal as told by ${node}: the reason at once, asked for once, and the socket is closed`, async () => {
+    let asked = 0;
+    const link = linkTo({ url: 'http://x' }, { Socket: Silent, why: async () => { asked += 1; return 'NO_FUNDS'; } });
+    const { last } = Silent;
+    last.say(...events);
+    await assert.rejects(link.ready, { code: 'NO_FUNDS' });
+    // What closing it brings on Node 22.
+    last.say('error', 'close');
+    await new Promise((resolve) => { setImmediate(resolve); });
+    assert.equal(asked, 1);
+    assert.equal(last.closes, 1);
+    assert.equal(link.closed, true);
+  });
+}
+
+withServer('refused over a real socket: one attempt, one question for the reason, at once, and nothing stays open', {}, async (server) => {
+  server.refuse = { status: 402, type: 't', code: 'insufficient_funds' };
+  const started = Date.now();
+  await assert.rejects(linkTo(server).ready, { code: 'NO_FUNDS' });
+  assert.ok(Date.now() - started < 5_000);
+  await new Promise((resolve) => { setTimeout(resolve, 100); });
+  assert.deepEqual([server.upgrades, server.asked], [1, 1]);
+});
+
 test('nobody there: unreachable', async () => {
   const server = await startRealtime();
   await server.close();

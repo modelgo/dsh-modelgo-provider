@@ -191,7 +191,7 @@ const TONE = (() => { const data = Buffer.alloc(15360); for (let i = 0; i < 7680
  */
 export async function startRealtime({ key, port = 0, pace = 5, thinkMs = 5, cancelMs = 5, listen = false, words = [], limitMs = 0, timers = globalThis, handle } = {}) {
   const self = {
-    connections: [], refuse: undefined, pace, thinkMs, cancelMs, listen, words, limitMs, timers,
+    connections: [], upgrades: 0, asked: 0, refuse: undefined, pace, thinkMs, cancelMs, listen, words, limitMs, timers,
     script: () => ({ say: '好的。' }),
     get last() { return self.connections.at(-1); },
     hear: (said) => self.last.hear(said),
@@ -204,12 +204,14 @@ export async function startRealtime({ key, port = 0, pace = 5, thinkMs = 5, canc
   const isVoice = (req) => new URL(req.url, 'http://x').pathname === '/api-ws/v1/realtime';
   const server = http.createServer((req, res) => {
     if (!isVoice(req)) { if (!handle?.(req, res)) res.writeHead(404).end(); return; }
+    self.asked += 1;
     const { status, type, code } = refusal(req) ?? { status: 400, type: 'invalid_request_error', code: 'upgrade_required' };
     res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify({ error: { type, code, message: 'refused' } }));
   });
   const sockets = new Set();
   server.on('connection', (socket) => { sockets.add(socket); socket.on('close', () => sockets.delete(socket)); });
   server.on('upgrade', (req, socket) => {
+    self.upgrades += 1;
     const no = !isVoice(req) ? { status: 404, type: 'not_found', code: 'not_found' } : refusal(req);
     if (no) { const body = JSON.stringify({ error: { type: no.type, code: no.code, message: 'refused' } }); socket.end(`HTTP/1.1 ${no.status} Refused\r\ncontent-type: application/json\r\ncontent-length: ${body.length}\r\nconnection: close\r\n\r\n${body}`); return; }
     const accept = createHash('sha1').update(req.headers['sec-websocket-key'] + GUID).digest('base64');
