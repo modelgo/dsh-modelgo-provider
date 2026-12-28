@@ -141,3 +141,13 @@ export MODELGO_API_KEY=mgk_...
 ## 📄 ライセンス
 
 MIT。第三者の素材については [CREDITS](CREDITS.md) をご覧ください。
+
+## 📈 スターの推移
+
+<a href="https://www.star-history.com/?repos=modelgo%2Fdsh-modelgo-provider&amp;type=date&amp;legend=top-left">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=modelgo/dsh-modelgo-provider&amp;type=date&amp;theme=dark&amp;legend=top-left">
+  <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=modelgo/dsh-modelgo-provider&amp;type=date&amp;legend=top-left">
+  <img alt="このリポジトリのスター数の推移グラフ。クリックすると Star History で開きます" src="https://api.star-history.com/chart?repos=modelgo/dsh-modelgo-provider&amp;type=date&amp;legend=top-left">
+</picture>
+</a>

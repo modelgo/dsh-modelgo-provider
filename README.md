@@ -141,3 +141,13 @@ export MODELGO_API_KEY=mgk_...
 ## 📄 许可证
 
 MIT。第三方素材见 [CREDITS](docs/CREDITS.md)。
+
+## 📈 涨星趋势
+
+<a href="https://www.star-history.com/?repos=modelgo%2Fdsh-modelgo-provider&amp;type=date&amp;legend=top-left">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=modelgo/dsh-modelgo-provider&amp;type=date&amp;theme=dark&amp;legend=top-left">
+  <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=modelgo/dsh-modelgo-provider&amp;type=date&amp;legend=top-left">
+  <img alt="本仓库的涨星趋势图，点击在 Star History 上查看" src="https://api.star-history.com/chart?repos=modelgo/dsh-modelgo-provider&amp;type=date&amp;legend=top-left">
+</picture>
+</a>
