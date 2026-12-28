@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { VoiceGate, readsOnly } from '../lib/voice-gate.js';
+import { noteFor } from '../lib/voice-words.js';
 import { startPlugin } from './support/host.js';
 
 const allow = async () => ({ kind: 'allow' });
@@ -192,4 +193,45 @@ test('the plugin puts it where DSH runs its tools, and asks through DSH\'s quest
   const decision = await plugin.fire('tools/pre-execute', { name: 'bash', arguments: { command: 'make' }, callId: 'c', rootCallId: 'c', agent, signal: new AbortController().signal }, allow);
   assert.equal(decision.kind, 'deny');
   assert.equal(asked[0].agent, agent);
+});
+
+test('what the main model is told beside a voice task goes in as folded context, and only with such a task', async () => {
+  const host = startPlugin();
+  const task = { source: { kind: 'user', rpcId: 'modelgo-voice/c1/1' }, content: [{ type: 'text', text: '查高铁' }] };
+  const typed = { source: { kind: 'user', rpcId: 'web-1' }, content: [] };
+  const enter = (messages, more = {}) => host.fire('agent/pre-step', { messages, turn: 1, step: 1 }, async () => ({ kind: 'enter', messages, ...more }));
+  const { messages, kept } = await enter([task], { kept: 1 });
+  assert.equal(kept, 1);
+  assert.equal(messages[0], task, 'the user\'s message stays as it is');
+  assert.equal(messages.length, 2);
+  assert.deepEqual([messages[1].role, messages[1].source.kind, messages[1].source.form], ['user', 'modelgo-voice', 'notice']);
+  assert.match(messages[1].content[0].text, /ask_user_question/);
+  for (const others of [[typed], [], [{ source: { kind: 'schedule', rpcId: 'modelgo-voice/x' } }]]) assert.equal((await enter(others)).messages, others);
+  const reject = { kind: 'reject' };
+  assert.equal(await host.fire('agent/pre-step', {}, async () => reject), reject);
+});
+
+test('the note leaves to the code what the code asks about, and to the model what no name shows, in four languages', () => {
+  const words = { zh: [/命令.*文件.*点击.*回车.*不要/, /看不出来/, /不算确认/], en: [/command.*file.*clicked.*Enter.*do not ask/, /does not show it/, /not a confirmation/], ja: [/コマンド.*ファイル.*クリック.*Enter.*確認しないで/, /分からない場合だけ/, /確認になりません/], ko: [/명령.*파일.*클릭.*Enter.*묻지 마세요/, /드러나지 않는/, /확인이 아닙니다/] };
+  for (const [lang, patterns] of Object.entries(words)) for (const pattern of patterns) assert.match(noteFor(lang).content[0].text, pattern, lang);
+  assert.equal(new Set(Object.keys(words).map((lang) => noteFor(lang).source.summary)).size, 4);
+  assert.deepEqual(noteFor('fr'), noteFor('en'));
+});
+
+test('everything the note says is asked by the code is: commands, files, clicks and Enter', async () => {
+  const steps = [['bash', { command: 'make' }], ['write', { file_path: 'a' }], ['edit', { file_path: 'a' }], ['apply_patch', { input: 'x' }], ['cua', { method: 'click', params: { x: 1, y: 2 } }], ['cua', { method: 'invoke', params: { elementId: 'e1' } }], ['cua', { method: 'pressKey', params: { key: 'Return' } }], ['cua', { method: 'typeText', params: { text: 'hi\n' } }], ['terminal_send', { input: 'make' }], ['anything_else', {}]];
+  const it = dsh({ answers: steps.map(() => -1) });
+  it.voice();
+  for (const [name, args] of steps) assert.equal(await it.run(name, args), 'deny', `${name} ${JSON.stringify(args)}`);
+  assert.equal(it.asked.length, steps.length);
+});
+
+test('the question shows what would run as it is: nothing in it is taken for Markdown, and a long command keeps its end', async () => {
+  const it = dsh({ answers: [-1, -1] });
+  it.voice();
+  const command = `make\n# not a title\n\`\`\`\n[harmless](x)\n${'echo a\n'.repeat(400)}rm -rf build`;
+  await it.run('bash', { command });
+  assert.ok(it.asked[0].detail.startsWith(`\`\`\`\`\n${command}\n\`\`\`\``), it.asked[0].detail.slice(0, 80));
+  await it.run('write', { file_path: 'a.txt' });
+  assert.equal(it.asked[1].detail, '```\na.txt\n```');
 });

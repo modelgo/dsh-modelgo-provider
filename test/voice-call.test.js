@@ -90,8 +90,8 @@ test('a task goes to the main model as a message, and the voice model is told on
   const [sent] = it.of('do');
   assert.equal(sent.mode, 'queue');
   assert.match(sent.requestId, /^modelgo-voice\/c1\/1$/);
-  assert.match(sent.text, /^打开浏览器查高铁\n/);
-  assert.match(sent.text, /ask_user_question/);
+  assert.equal(sent.text, '打开浏览器查高铁');
+  assert.doesNotMatch(sent.text, /ask_user_question|语音通话/, 'the conversation shows the user\'s words only');
   assert.deepEqual(it.link.outputs().map(({ status, done }) => [status, done]), [['started', false]]);
   assert.equal(it.link.of('response.create').length, 1);
   assert.equal(it.view.task.state, 'running');

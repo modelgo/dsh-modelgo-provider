@@ -66,7 +66,29 @@ try {
   const shot = async (name, widths = [[1280, 860]]) => { if (SHOTS) for (const [w, h] of widths) { await page.resize(w, h); await new Promise((r) => { setTimeout(r, 250); }); await page.shot(path.join(SHOTS, `${name}-${w}.png`)); } await page.resize(1280, 860); };
   /** The page from its top, brand and all. */
   const top = () => evaluate('(() => { for (let el = document.querySelector(".mgo-voice-card, .mgo-voice-hint"); el; el = el.parentElement) el.scrollTop = 0; })()');
+  const showConversation = () => evaluate('[...document.querySelectorAll(".mgo-voice button")].find((b) => /^(打开会话|去会话里确认)$/.test(b.innerText.trim()))?.click()');
+  /** The bar lies on nothing the user has to read or press at that moment, in both widths; a picture of each. */
+  const apart = async (name) => {
+    for (const [w, h] of [[1175, 860], [1380, 860], [1175, 700]]) {
+      await page.resize(w, h);
+      await new Promise((r) => { setTimeout(r, 350); });
+      const found = await evaluate(`(() => {
+        const seen = (el) => el && el.checkVisibility() && el.getBoundingClientRect().width > 0 && !el.closest('.mgo-voice');
+        const bar = document.querySelector('.mgo-voice').getBoundingClientRect();
+        const onPage = seen(document.querySelector('.mgo-main'));
+        const asks = [...document.querySelectorAll('button,label,[role=radio],[role=option],h1,h2,h3,h4,p,span,div')].filter((el) => seen(el) && /^(\\d\\s*)?(要发送吗？|要运行这条命令吗？|确认发送|先不发|只允许这一次|这个任务里的命令都允许|不允许|跳过|提交)/.test(el.innerText?.trim() ?? '') && el.innerText.length < 60);
+        const els = onPage ? [document.querySelector('.mgo-main .mgo-hero'), document.querySelector('.mgo-main .mgo-tabs'), document.querySelector('.mgo-voice-card')].filter(seen) : [...document.querySelectorAll('textarea,[contenteditable=true]')].filter(seen).concat(asks);
+        const hit = (b) => b.right > bar.left && b.left < bar.right && b.bottom > bar.top && b.top < bar.bottom;
+        const stop = [...document.querySelectorAll('.mgo-voice button')].every((b) => { const r = b.getBoundingClientRect(); return r.top >= bar.top && r.bottom <= bar.bottom && r.bottom <= innerHeight; });
+        return { onPage, count: els.length, stop, bar: [bar.top, bar.bottom].map(Math.round), hits: els.filter((el) => hit(el.getBoundingClientRect())).map((el) => (el.className || el.tagName) + ' ' + (el.innerText ?? '').slice(0, 30)) };
+      })()`);
+      if (SHOTS) await page.shot(path.join(SHOTS, `${name}-${w}${h === 860 ? '' : `x${h}`}.png`));
+      assert.ok(found.count && found.stop && !found.hits.length, `${name} at ${w}x${h}: ${JSON.stringify(found)}`);
+    }
+    await page.resize(1280, 860);
+  };
   const press = (words, scope = 'document', ms = 8000) => until(`(() => { const b = [...${scope}.querySelectorAll('button,[role=button],[role=radio],[role=option],label')].find((b) => !b.disabled && ((b.getAttribute('aria-label') ?? '') === ${JSON.stringify(words)} || b.innerText?.trim() === ${JSON.stringify(words)})); if (!b) return false; b.click(); return true; })()`, `a button "${words}"`, ms);
+  const showPlugin = async () => { await press('ModelGo'); await until('document.querySelector(".mgo-main")?.checkVisibility()', 'the plugin\'s page'); };
   const bar = () => evaluate('document.querySelector(".mgo-voice")?.innerText ?? ""');
   const barSays = (pattern, what = String(pattern), ms) => waitFor(async () => { const text = await bar(); return pattern.test(text) && text; }, `${what} on the bar`, ms).catch(async (error) => { throw new Error(`${error.message}\nit says: ${await bar()}`); });
 
@@ -109,7 +131,9 @@ try {
   let hummed = 0;
   voice.onMessage = (event) => { if (event.type === 'input_audio_buffer.append' && new Int16Array(Uint8Array.from(Buffer.from(event.audio, 'base64')).buffer).some((v) => Math.abs(v) > 1000)) hummed = Date.now(); };
   const hear = async (words) => { await waitFor(() => { const quiet = Date.now() - hummed; return quiet > 400 && quiet < 1500; }, 'the end of a hum'); await voice.hear(words); };
-  await shot('panel-call', [[1175, 860], [1380, 860]]);
+  await top();
+  await apart('plugin-call');
+  await showPlugin();
   step('a call starts from the panel; the microphone\'s sound reaches the voice model');
 
   // ------------------------------------------------------------ talking over an answer
@@ -118,6 +142,9 @@ try {
   await barSays(/讲个故事[\s\S]*从前有座山/);
   await waitFor(() => voice.last.received.some((event) => event.type === 'response.cancel'), 'the interruption', 15_000);
   step('speech over an answer cuts it off from the page');
+  await evaluate('[...document.querySelectorAll("a,button,[role=button],[role=treeitem],[role=option],li,div")].filter((el) => el.innerText?.trim().split("\\n")[0] === "标题" && el.checkVisibility()).at(-1)?.click()');
+  await until('!document.querySelector(".mgo-main") && [...document.querySelectorAll("textarea,[contenteditable=true]")].some((el) => el.checkVisibility())', 'the conversation from the sidebar');
+  await apart('chat-call');
 
   // ------------------------------------------------------------ a task, and its real state
   let release;
@@ -126,9 +153,13 @@ try {
   voice.script = (last) => (last?.heard ? { call: 'delegate_task', args: { task: last.heard } } : last?.type === 'function_call_output' ? { say: '已经交给主模型。', pieces: 1 } : { say: '好。', pieces: 1 });
   await hear('把报告发给老师');
   await waitFor(() => asked.length === 2, 'the task at the main model');
-  assert.match(JSON.stringify(asked[1].messages.at(-1)) + JSON.stringify(asked[1].messages.at(-2)), /把报告发给老师[\s\S]*ask_user_question/, 'the task and its rules are the user\'s message');
+  const told = asked[1].messages.filter((message) => message.role === 'user').map((message) => JSON.stringify(message.content));
+  assert.ok(told.some((text) => /把报告发给老师/.test(text)) && told.some((text) => /语音通话转来[\s\S]*ask_user_question/.test(text)), `the task and the note on it: ${told.slice(-3)}`);
   await barSays(/正在操作电脑|正在回答/);
   await barSays(/主模型正在做/);
+  await showConversation();
+  await until('document.querySelector(".mgo-voice") && document.body.innerText.includes("把报告发给老师")', 'the task in the conversation');
+  assert.equal(await evaluate('/ask_user_question|可能有听错的字/.test(document.body.innerText)'), false, 'the note on the task is in sight');
   const output = () => voice.connections.flatMap((c) => c.received).filter((event) => event.item?.type === 'function_call_output').map((event) => JSON.parse(event.item.output));
   await waitFor(() => output().length, 'the tool\'s result');
   assert.deepEqual([output()[0].status, output()[0].done], ['started', false]);
@@ -144,9 +175,12 @@ try {
   await hear('好的，发送吧');
   await waitFor(() => output().some((result) => result.status === 'needs_click'), 'the refusal of a spoken yes');
   assert.equal(asked.length, before, 'a spoken yes went to the main model');
+  await showPlugin();
+  await top();
+  await apart('plugin-waiting');
   await press('去会话里确认');
   await until('document.body.innerText.includes("要发送吗？")', 'DSH\'s own question');
-  await shot('waiting', [[1280, 860], [895, 860]]);
+  await apart('chat-question');
   step('DSH\'s question makes the task "waiting"; saying yes changes nothing');
 
   answer = hold;
@@ -163,7 +197,7 @@ try {
 
   // ------------------------------------------------------------ nothing runs without a click, whatever the main model does
   const made = () => fs.readdirSync(root, { recursive: true }).some((file) => /made-by-voice/.test(String(file)));
-  const run = { call: { name: 'bash', args: { command: 'touch made-by-voice.txt', description: 'Make a file' } } };
+  const run = { call: { name: 'bash', args: { command: `touch made-by-voice.txt${'\n# 很长的命令'.repeat(40)}`, description: 'Make a file' } } };
   const choose = async (label) => {
     await until(`document.body.innerText.includes(${JSON.stringify(label)})`, `the choice "${label}"`);
     const open = asked.length;
@@ -178,7 +212,7 @@ try {
     await hear('建一个文件');
     await barSays(/等你确认/, 'waiting for the click on a command');
     assert.equal(made(), false, 'the command ran without a click');
-    if (ran) await shot('gate', [[1280, 860], [895, 860]]);
+    if (ran) { await until('/touch made-by-voice\\.txt\\s*\\n\\s*# 很长的命令/.test(document.body.innerText)', 'the command as it is'); await barSays(/运行命令|等你确认/); await apart('chat-waiting'); }
     await choose(label);
     assert.equal(made(), ran, `after "${label}": ${JSON.stringify(asked.at(-1).messages.at(-1)).slice(0, 600)}`);
     if (!ran) assert.match(JSON.stringify(asked.at(-1).messages.at(-1)), /did not allow/);
@@ -195,8 +229,15 @@ try {
   await hear('再检查一遍文件');
   await waitFor(() => asked.length === typed + 3, 'the next task');
   await barSays(/主模型正在做/);
-  await shot('working', [[1280, 860], [895, 860]]);
-  await press('ModelGo');
+  release({ call: { name: 'bash', args: { command: 'ls', description: 'Look' } } });
+  await waitFor(() => asked.length === typed + 4, 'the step after a command that only reads');
+  await barSays(/运行命令/, 'the step in plain words');
+  await apart('chat-working');
+  await showPlugin();
+  await top();
+  await apart('plugin-working');
+  const under = await evaluate('(() => { const main = document.querySelector(".mgo-main"); main.scrollTop = main.scrollHeight; const bar = document.querySelector(".mgo-voice").getBoundingClientRect(); const last = [...main.querySelectorAll("button,a,input")].filter((el) => el.checkVisibility()).slice(-6); return { count: last.length, hits: last.filter((el) => el.getBoundingClientRect().bottom > bar.top && el.getBoundingClientRect().right > bar.left).map((el) => el.innerText) }; })()');
+  assert.ok(under.count && !under.hits.length, `at the end of the page the bar lies on ${JSON.stringify(under)}`);
   await barSays(/主模型正在做/, 'the task on another page of the window');
   await page.key('Escape');
   await barSays(/任务已停止，没有做完/);

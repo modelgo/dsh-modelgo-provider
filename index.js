@@ -19,7 +19,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import z from '@deepseek-ai/schemastery';
 import {
-  LlmError, RetryPolicySchema, attributionHeaders, resolveImageAttachmentAccess, resolveRetryPolicy,
+  LlmError, RetryPolicySchema, attributionHeaders, createUserMessage, resolveImageAttachmentAccess, resolveRetryPolicy,
 } from '@deepseek-ai/dsh-llm';
 import { credentialRef } from '@deepseek-ai/dsh-credentials';
 import { ModelGoAdapter } from './lib/adapter.js';
@@ -49,7 +49,8 @@ import { SESSION_CALLS, UsageLog, callOf, summarize, usageRow } from './lib/usag
 import { Activity, DEFAULT_AUTO, PACKAGE, QUIET_MS, UpdateStore, Updater, commandFor, profileKeyOf, profileOf } from './lib/updates.js';
 import { redact, siteRoot } from './lib/util.js';
 import { IDLE_SECONDS, Voice } from './lib/voice.js';
-import { VoiceGate } from './lib/voice-gate.js';
+import { VoiceGate, isVoiceTask } from './lib/voice-gate.js';
+import { noteFor } from './lib/voice-words.js';
 
 /** The account's home directory, whatever HOME says here: a new terminal starts from this one. */
 const userHome = () => { try { return os.userInfo().homedir; } catch { return undefined; } };
@@ -784,6 +785,12 @@ export function apply(ctx, config) {
   ctx.on('session/event', (session, event) => { gate.sessionEvent(session, event); voice.sessionEvent(session, event); });
   ctx.on('tools/pre-execute', (exec, next) => gate.preExecute(exec, next));
   ctx.on('tools/result', (exec, result) => { gate.result(exec, result); });
+  // What the main model should know about a task given by voice goes in behind it, folded away like DSH's own context.
+  ctx.on('agent/pre-step', async (_step, next) => {
+    const decision = await next();
+    if (decision?.kind === 'reject' || !decision?.messages?.some?.(isVoiceTask)) return decision;
+    return { ...decision, messages: [...decision.messages, createUserMessage(noteFor(voice.lang))] };
+  }, { prepend: true });
   // Questions only a click answers are looked at on their way and passed on as they are.
   ctx.on('user-questions/request', (request, next) => {
     const answered = voice.question(request?.agent?.id ?? request?.agent?.session?.id);

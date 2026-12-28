@@ -1987,7 +1987,15 @@ window.__ModuleLoader__.load({
       .mgo-voice-button:hover{background:var(--mgo-hover);color:var(--mgo-ink)}
       .mgo-voice-button.on{color:var(--mgo-blue-text);cursor:default}
       .mgo-voice-button:focus-visible,.mgo-voice button:focus-visible{outline:2px solid var(--mgo-blue-text);outline-offset:2px}
-      .mgo-voice{position:fixed;z-index:60;top:52px;right:16px;box-sizing:border-box;width:min(360px,calc(100vw - 32px));max-height:calc(100vh - 84px);overflow:auto;display:grid;gap:8px;padding:12px 14px;border:1px solid var(--mgo-line);border-radius:14px;background:var(--dsw-alias-bg-layer-1,var(--mgo-card));box-shadow:0 8px 28px rgba(15,23,42,.14);color:var(--mgo-ink);font-size:13px;line-height:1.5;pointer-events:auto}
+      .mgo-voice{position:fixed;z-index:60;top:52px;right:16px;box-sizing:border-box;width:min(360px,calc(100vw - 32px));max-height:calc(100vh - 84px);display:flex;flex-direction:column;gap:8px;padding:12px 14px;border:1px solid var(--mgo-line);border-radius:14px;background:var(--dsw-alias-bg-layer-1,var(--mgo-card));box-shadow:0 8px 28px rgba(15,23,42,.14);color:var(--mgo-ink);font-size:13px;line-height:1.5;pointer-events:auto}
+      /* On the plugin's page: under its brand, key and tabs, and the page can be scrolled clear of it. */
+      body:has(.mgo-main) .mgo-voice{top:auto;bottom:16px;max-height:calc(100vh - 200px)}
+      body:has(.mgo-voice) .mgo-main{padding-bottom:calc(var(--mgo-voice-room,220px) + 32px)}
+      /* DSH asks its questions at the foot of the conversation: the bar keeps to its state and its buttons then. */
+      body:not(:has(.mgo-main)) .mgo-voice{max-height:min(320px,42vh)}
+      body:not(:has(.mgo-main)) .mgo-voice.ask :is(.mgo-voice-line,.mgo-voice-steps){display:none}
+      .mgo-voice-body{display:grid;gap:8px;min-height:0;overflow:auto}
+      .mgo-voice-head,.mgo-voice-actions{flex:none}
       .mgo-voice p,.mgo-voice ol,.mgo-voice blockquote{margin:0;overflow-wrap:anywhere}
       .mgo-voice-head{display:flex;align-items:center;gap:8px;min-width:0}
       .mgo-voice-head strong{flex:1;min-width:0;font-weight:600}
@@ -2513,12 +2521,12 @@ window.__ModuleLoader__.load({
       .mgo-main>[data-mgo-panel]{max-width:1084px}
       [data-mgo-panel]{gap:17px;font-variant-numeric:tabular-nums;--mgo-gl-shade:none;--mgo-gl-fill:var(--mgo-card);--mgo-gl-line:var(--mgo-line);--mgo-hero:none;--mgo-ambient:none}
       [data-mgo-panel]::before,[data-mgo-panel] .mgo-disc::before{display:none}
-      body :is([data-mgo-panel],.mgo-card,.mgo-session-view) :is(.mgo-glass,.mgo-box,.mgo-group,.mgo-check,.mgo-pick,.mgo-prow,.mgo-btn,.mgo-pill,.mgo-input,.mgo-tabs,.mgo-switch,.mgo-disc,.mgo-news-step,.mgo-hero,.mgo-logo.tile){
+      body :is([data-mgo-panel],.mgo-card,.mgo-session-view,.mgo-voice) :is(.mgo-glass,.mgo-box,.mgo-group,.mgo-check,.mgo-pick,.mgo-prow,.mgo-btn,.mgo-pill,.mgo-input,.mgo-tabs,.mgo-switch,.mgo-disc,.mgo-news-step,.mgo-hero,.mgo-logo.tile){
         background:transparent;border-color:var(--mgo-line);box-shadow:none;backdrop-filter:none;transform:none;transition:background-color .15s,color .15s;animation:none}
-      body :is([data-mgo-panel],.mgo-card,.mgo-session-view) :is(.mgo-btn,.mgo-input){border-radius:8px}
-      body :is([data-mgo-panel],.mgo-card,.mgo-session-view) :is(.mgo-btn,.mgo-pill,.mgo-pick,.mgo-news-step):hover:not(:disabled){background:var(--mgo-hover);transform:none;box-shadow:none}
-      body :is([data-mgo-panel],.mgo-card,.mgo-session-view) .mgo-btn.primary,body :is([data-mgo-panel],.mgo-card,.mgo-session-view) .mgo-switch:checked{background:var(--mgo-blue);border-color:transparent;color:#fff;box-shadow:none}
-      body :is([data-mgo-panel],.mgo-card,.mgo-session-view) .mgo-btn.primary:hover:not(:disabled){background:var(--mgo-blue-hover)}
+      body :is([data-mgo-panel],.mgo-card,.mgo-session-view,.mgo-voice) :is(.mgo-btn,.mgo-input){border-radius:8px}
+      body :is([data-mgo-panel],.mgo-card,.mgo-session-view,.mgo-voice) :is(.mgo-btn,.mgo-pill,.mgo-pick,.mgo-news-step):hover:not(:disabled){background:var(--mgo-hover);transform:none;box-shadow:none}
+      body :is([data-mgo-panel],.mgo-card,.mgo-session-view,.mgo-voice) .mgo-btn.primary,body :is([data-mgo-panel],.mgo-card,.mgo-session-view,.mgo-voice) .mgo-switch:checked{background:var(--mgo-blue);border-color:transparent;color:#fff;box-shadow:none}
+      body :is([data-mgo-panel],.mgo-card,.mgo-session-view,.mgo-voice) .mgo-btn.primary:hover:not(:disabled){background:var(--mgo-blue-hover)}
       .mgo-card:has(.mgo-stored){margin-top:0}
       .mgo-card .mgo-stored{justify-content:space-between;padding-top:12px;border-top:1px solid var(--mgo-hair)}
       .mgo-stored-info{gap:12px}
@@ -9064,6 +9072,61 @@ window.__ModuleLoader__.load({
       if (view.task.open) return ['working', 'work'];
       return view.phase === 'paused' ? ['paused', 'wait'] : ['listening', 'hear'];
     };
+    /** DSH's own titles for its tools, in the words of its conversation (zh, en, ja, ko); where DSH says only "Bash" or "Grep", in plain words. */
+    const TOOL_WORDS = Object.freeze({
+      bash: ['运行命令', 'Run command', 'コマンドを実行', '명령 실행'],
+      pwsh: ['运行命令', 'Run command', 'コマンドを実行', '명령 실행'],
+      bash_persistent: ['运行命令', 'Run command', 'コマンドを実行', '명령 실행'],
+      pwsh_persistent: ['运行命令', 'Run command', 'コマンドを実行', '명령 실행'],
+      read: ['读取文件', 'Read file', 'ファイルを読み取り', '파일 읽기'],
+      read_image: ['读取图片', 'Read image', '画像を読み取り', '이미지 읽기'],
+      write: ['写入文件', 'Write file', 'ファイルに書き込み', '파일 쓰기'],
+      edit: ['编辑文件', 'Edit file', 'ファイルを編集', '파일 편집'],
+      apply_patch: ['编辑文件', 'Edit file', 'ファイルを編集', '파일 편집'],
+      str_replace_editor: ['编辑文件', 'Edit file', 'ファイルを編集', '파일 편집'],
+      grep: ['搜索文件内容', 'Search file contents', 'ファイル内を検索', '파일 내용 검색'],
+      glob: ['查找文件', 'Find files', 'ファイルを検索', '파일 찾기'],
+      web_search: ['网页搜索', 'Search the web', 'ウェブ検索', '웹 검색'],
+      web_fetch: ['网页获取', 'Fetch web page', 'ウェブページを取得', '웹 페이지 가져오기'],
+      cua: ['操作电脑', 'Computer use', 'コンピューターを操作', '컴퓨터 조작'],
+      cua_run_code: ['操作电脑', 'Computer use', 'コンピューターを操作', '컴퓨터 조작'],
+      run_code: ['运行程序', 'Run program', 'プログラムを実行', '프로그램 실행'],
+      ask_user_question: ['提问', 'Ask question', '質問する', '질문하기'],
+      todo_write: ['更新任务清单', 'Update to-do list', 'ToDoリストを更新', '할 일 목록 업데이트'],
+      skill: ['加载技能', 'Load skill', 'スキルを読み込み', '스킬 불러오기'],
+      present: ['交付文件', 'Present file', 'ファイルを提示', '파일 전달'],
+      document_render: ['渲染文档', 'Render document', '文書を描画', '문서 렌더링'],
+      document_convert: ['转换文档', 'Convert document', '文書を変換', '문서 변환'],
+      document_recalculate: ['重算工作簿', 'Recalculate workbook', 'ブックを再計算', '통합 문서 다시 계산'],
+      subagent: ['创建子智能体', 'Create subagent', 'サブエージェントを作成', '하위 에이전트 생성'],
+      subagent_fork: ['派生子智能体', 'Fork subagent', 'サブエージェントを作成（コンテキストを継承）', '하위 에이전트 분기'],
+      list_agents: ['查看智能体', 'List agents', 'エージェントを一覧表示', '에이전트 목록 보기'],
+      send_message: ['发送消息', 'Send message', 'メッセージを送信', '메시지 보내기'],
+      session_send_message: ['发送消息', 'Send message', 'メッセージを送信', '메시지 보내기'],
+      interrupt_agent: ['中断智能体', 'Interrupt agent', 'エージェントを中断', '에이전트 중단'],
+      wait_agent: ['等待消息', 'Wait for messages', 'メッセージを待機', '메시지 대기'],
+      job_list: ['查看后台任务', 'List background jobs', 'バックグラウンドジョブを一覧表示', '백그라운드 작업 보기'],
+      job_output: ['读取任务输出', 'Read job output', 'ジョブ出力を読み取り', '작업 출력 읽기'],
+      job_kill: ['取消后台任务', 'Cancel background job', 'バックグラウンドジョブをキャンセル', '백그라운드 작업 취소'],
+      create_goal: ['创建目标', 'Create goal', '目標を作成', '목표 만들기'],
+      get_goal: ['查看目标', 'View goal', '目標を表示', '목표 보기'],
+      update_goal: ['更新目标', 'Update goal', '目標を更新', '목표 업데이트'],
+      schedule_create: ['创建自动化任务', 'Create automation task', '自動化タスクを作成', '자동화 작업 만들기'],
+      schedule_list: ['查看自动化任务', 'List automation tasks', '自動化タスクを一覧表示', '자동화 작업 목록 보기'],
+      schedule_view: ['查看自动化任务详情', 'View automation task', '自動化タスクを表示', '자동화 작업 보기'],
+      schedule_edit: ['编辑自动化任务', 'Edit automation task', '自動化タスクを編集', '자동화 작업 편집'],
+      schedule_update: ['编辑自动化任务', 'Edit automation task', '自動化タスクを編集', '자동화 작업 편집'],
+      schedule_delete: ['删除自动化任务', 'Delete automation task', '自動化タスクを削除', '자동화 작업 삭제'],
+      session_search: ['搜索会话', 'Search sessions', 'セッションを検索', '세션 검색'],
+      terminal_open: ['创建终端', 'Open terminal', 'ターミナルを開く', '터미널 열기'],
+      terminal_read: ['读取终端', 'Read terminal', 'ターミナルを読み取り', '터미널 읽기'],
+      terminal_send: ['向终端输入', 'Type into terminal', 'ターミナルに入力', '터미널에 입력'],
+      terminal_list: ['查看终端', 'List terminals', 'ターミナルを一覧表示', '터미널 목록 보기'],
+      terminal_signal: ['发送终端信号', 'Signal terminal', 'ターミナルにシグナル送信', '터미널에 신호 보내기'],
+      terminal_close: ['关闭终端', 'Close terminal', 'ターミナルを閉じる', '터미널 닫기'],
+    });
+    /** What DSH calls a tool in a conversation; one it has no words for keeps its name. */
+    const toolWords = (name) => { const words = Object.hasOwn(TOOL_WORDS, name) ? TOOL_WORDS[name] : undefined; return words?.[['zh', 'en', 'ja', 'ko'].indexOf(voiceLang())] ?? name; };
     /** The task as DSH's log has it. */
     function VoiceTaskView({ w, task }) {
       if (!task || task.state === 'idle') return null;
@@ -9073,7 +9136,7 @@ window.__ModuleLoader__.load({
         h('p', { className: 'mgo-voice-state', role: 'status' }, words, task.open && task.step ? h('b', null, w.step(task.step)) : null),
         task.state === 'finished' && task.said ? h('blockquote', { className: 'mgo-voice-said' }, task.said) : null,
         task.state === 'failed' && task.reason && task.reason !== 'not-taken' ? h('blockquote', { className: 'mgo-voice-said' }, task.reason) : null,
-        task.open && task.steps?.length ? h('ol', { className: 'mgo-voice-steps' }, task.steps.slice(-4).map(({ step, tool }, i, all) => h('li', { key: `${step} ${tool} ${i}`, ...(i === all.length - 1 ? { 'aria-current': 'step' } : {}) }, h('span', null, step), tool))) : null,
+        task.open && task.steps?.length ? h('ol', { className: 'mgo-voice-steps' }, task.steps.slice(-4).map(({ step, tool }, i, all) => h('li', { key: `${step} ${tool} ${i}`, ...(i === all.length - 1 ? { 'aria-current': 'step' } : {}) }, h('span', null, step), toolWords(tool)))) : null,
         task.stopping ? h('p', { className: 'mgo-voice-stopping', role: 'alert' }, task.stopping === 'stuck' ? w.stuck : w.stopping) : null);
     }
 
@@ -9090,32 +9153,38 @@ window.__ModuleLoader__.load({
         window.addEventListener('keydown', key, true);
         return () => window.removeEventListener('keydown', key, true);
       }, [open]);
+      // How much room the plugin's page leaves at its foot, so that its last buttons can be scrolled out from under the bar.
+      const box = useRef(null);
+      useEffect(() => {
+        const height = box.current?.offsetHeight;
+        if (height) document.documentElement.style.setProperty('--mgo-voice-room', `${height}px`);
+      });
       const go = hostNav.openSession();
       if (!open) {
         const { ended } = state;
         if (!ended) return null;
-        return h('section', { className: 'mgo-voice', 'aria-label': w.name },
+        return h('section', { ref: box, className: 'mgo-voice', 'aria-label': w.name },
           h('div', { className: 'mgo-voice-head' }, h('i', { className: 'mgo-voice-dot wait', 'aria-hidden': true }), h('strong', null, w.name), h('button', { type: 'button', className: 'mgo-voice-x', 'aria-label': w.close, onClick: () => engine.dismiss() }, '×')),
-          h('p', { className: 'mgo-voice-why', role: 'alert' }, w.why[ended.code] ?? w.ended[ended.reason] ?? w.why.HOST),
-          h(VoiceTaskView, { w, task: ended.view?.task }));
+          h('div', { className: 'mgo-voice-body' }, h('p', { className: 'mgo-voice-why', role: 'alert' }, w.why[ended.code] ?? w.ended[ended.reason] ?? w.why.HOST),
+            h(VoiceTaskView, { w, task: ended.view?.task })));
       }
       const { view } = state;
       const [head, tone] = voiceHead(state);
       const problem = state.problem ?? view?.problem;
       const task = view?.task;
-      return h('section', { className: 'mgo-voice', 'aria-label': w.name },
+      return h('section', { ref: box, className: `mgo-voice${tone === 'ask' ? ' ask' : ''}`, 'aria-label': w.name },
         h('div', { className: 'mgo-voice-head' },
           h('i', { className: `mgo-voice-dot ${tone}`, 'aria-hidden': true }),
           h('strong', { role: 'status' }, w[head]),
           h('span', { className: `mgo-voice-mic${view?.mic ? ' on' : ''}`, role: 'img', title: view?.mic ? w.micOn : w.micOff, 'aria-label': view?.mic ? w.micOn : w.micOff }, micGlyph(14)),
           view?.cost.usd ? h('span', { className: 'mgo-voice-cost' }, w.cost(voiceUsd(view.cost.usd))) : null,
           h('button', { type: 'button', className: 'mgo-voice-end', onClick: () => engine.end() }, w.end)),
-        problem ? h('p', { className: 'mgo-voice-why', role: 'alert' }, w.why[problem] ?? w.why.HOST) : null,
+        h('div', { className: 'mgo-voice-body' }, problem ? h('p', { className: 'mgo-voice-why', role: 'alert' }, w.why[problem] ?? w.why.HOST) : null,
         view?.heard.text ? h('p', { className: 'mgo-voice-line' }, h('b', null, w.you), h('span', null, view.heard.text)) : null,
         view?.said.text ? h('p', { className: 'mgo-voice-line' }, h('b', null, w.ai), h('span', null, view.said.text)) : null,
         view?.said.doubt ? h('p', { className: 'mgo-voice-doubt', role: 'alert' }, w.doubt) : null,
         view && !view.heard.text && !view.said.text && !task?.open ? h('p', { className: 'mgo-voice-tip' }, w.headphones) : null,
-        h(VoiceTaskView, { w, task }),
+        h(VoiceTaskView, { w, task })),
         task?.open || view?.phase === 'paused' ? h('div', { className: 'mgo-voice-actions' },
           view.phase === 'paused' ? h('button', { type: 'button', className: 'mgo-btn', onClick: () => void engine.resume() }, w.resume) : null,
           task.open && go ? h('button', { type: 'button', className: `mgo-btn${task.state === 'waiting' ? ' primary' : ''}`, onClick: () => go(state.sessionId) }, task.state === 'waiting' ? w.goSession : w.open) : null,

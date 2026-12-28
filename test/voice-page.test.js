@@ -330,6 +330,19 @@ test('what was read before the switch was moved does not move it back', async ()
   assert.equal(main.find((node, text) => node.type === 'button' && text === '开始通话').length, 1);
 });
 
+test('the steps are in the words of DSH\'s conversation, in four languages; a tool it has no words for keeps its name', async () => {
+  const steps = ['bash', 'cua_run_code', 'web_search', 'my_own_tool', 'constructor'].map((tool, i) => ({ step: i + 1, tool }));
+  for (const [lang, words] of [['zh', /操作电脑[\s\S]*网页搜索/], ['en', /Computer use[\s\S]*Search the web/], ['ja', /コンピューターを操作[\s\S]*ウェブ検索/], ['ko', /컴퓨터 조작[\s\S]*웹 검색/]]) {
+    const it = await page({ lang });
+    await it.open({ task: task({ steps: steps.slice(0, 4) }) });
+    assert.match(it.bar.text(), words, lang);
+    assert.match(it.bar.text(), /my_own_tool/);
+    assert.doesNotMatch(it.bar.text(), /\bbash\b|cua_run_code|web_search/);
+    await it.say({ t: 'view', view: base({ task: task({ steps: steps.slice(3) }) }) });
+    assert.match(it.bar.text(), /constructor/);
+  }
+});
+
 test('the Models tab has one line that leads to the switch, only while voice calls are off and possible', async () => {
   const it = await page({ enabled: false });
   const { main } = await section(it);
