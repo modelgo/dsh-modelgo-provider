@@ -13,6 +13,7 @@
  *
  *   defaults            → no image tool in any request
  *   a hidden model      → still answers a conversation that uses it
+ *   a broken pickerMarks → the plugin loads all the same
  *   a huge maxTokens    → held to the ceiling on both protocols, one cap in each request
  *   refused for money   → asked once, and recorded under the same code on both protocols
  *   image tool on       → the tool is offered, runs, and saves the picture
@@ -51,11 +52,12 @@ const env = { ...process.env, DSH_HOME: path.join(root, 'dsh-home'), NO_COLOR: '
 const dsh = (args) => exec(dshBin, [...dshArgs, ...args], { env, cwd: work, maxBuffer: 64 * 1024 * 1024, timeout: 120_000 });
 const patchFile = path.join(env.DSH_HOME, 'profiles', 'headless', 'cordis.patch.yml');
 const IMAGE_TOOL = 'modelgo_generate_image';
-const configure = (model, { picker, imageTool, models } = {}) => writeFile(patchFile, [
+const configure = (model, { picker, imageTool, models, pickerMarks } = {}) => writeFile(patchFile, [
   '- id: modelgo',
   '  config:',
   '    sites:',
   `      modelgo: ${JSON.stringify({ baseURL: origin, ...(picker ? { picker } : {}), ...(models ? { models } : {}) })}`,
+  ...(pickerMarks !== undefined ? [`    pickerMarks: ${JSON.stringify(pickerMarks)}`] : []),
   ...(imageTool ? [`    imageTool: ${JSON.stringify(imageTool)}`] : []),
   '- id: agent-default-model',
   `  config: { provider: modelgo, model: ${model} }`,
@@ -125,6 +127,14 @@ try {
   const hidden = await task('hidden model', 'Reply with the single word ping.');
   assert.match(hidden.stdout, /pong-chat/, `a hidden model must keep answering.\n${hidden.output.slice(-2000)}`);
   console.log('ok: a model hidden from the picker still answers');
+
+  // A logo and label setting written wrong counts as the default; DSH would otherwise not load the plugin at all.
+  for (const pickerMarks of [{ enabled: 'nope' }, 'off']) {
+    await configure('gpt-5', { pickerMarks });
+    const broken = await task('broken pickerMarks', 'Reply with the single word ping.');
+    assert.match(broken.stdout, /pong-chat/, `pickerMarks ${JSON.stringify(pickerMarks)} must not stop the plugin.\n${broken.output.slice(-2000)}`);
+  }
+  console.log('ok: a broken pickerMarks setting does not stop the plugin');
 
   // However large a number the user writes, no request asks for more than 128,000. The mock does not list the new model: 128,000 of context
   // is assumed, and pi-ai leaves room for the input in that.

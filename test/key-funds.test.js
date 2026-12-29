@@ -687,7 +687,7 @@ test('DSH says a credential or the settings changed: read again at once, and onc
   emit('settings/document-updated', 'modelgo');
   await page.settle();
   assert.match(page.text(), /Other site key/);
-  assert.equal(listening('settings/document-updated'), 1, 'one listener, however often it was read');
+  assert.equal(listening('settings/document-updated'), 2, 'one listener for the key, however often it was read, and one for the model picker\'s logos (test/picker-marks.test.js)');
 });
 
 test('no key at first, one set elsewhere later: the page finds it by itself, and a key removed elsewhere goes', async (t) => {

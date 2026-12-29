@@ -756,6 +756,8 @@ window.__ModuleLoader__.load({
       peakSwitchFailed: '切换失败，请在模型选择器中重试。',
       peakBasis: '按 ModelGo 当前输入、输出单价对比，实际费用以账单为准。',
       peakMute: '本时段内所有会话不再提示',
+      marksSetting: '模型选择框显示图标和折扣',
+      marksSettingHint: '包括「新」标识。关闭后恢复 DSH 原来的样子。',
       peakSetting: '高峰计费提醒',
       peakSettingHint: '在输入框上方显示高峰计费倍率、结束时间及价格更低的备选模型。',
       peakNeedsPricing: '启用费用估算后可使用高峰计费提醒。',
@@ -1431,6 +1433,8 @@ window.__ModuleLoader__.load({
       peakSwitchFailed: 'Switch failed. Retry in the model picker.',
       peakBasis: 'Based on current ModelGo rates. See your bill for final charges.',
       peakMute: 'Mute all sessions for this peak period',
+      marksSetting: 'Logos and discounts in the model picker',
+      marksSettingHint: 'Includes the “New” label. Turning this off restores DSH’s own look.',
       peakSetting: 'Peak pricing alerts',
       peakSettingHint: 'During peak hours, show the rate multiplier, end time and lower-priced alternatives above the message box.',
       peakNeedsPricing: 'Enable cost estimates to use peak pricing alerts.',
@@ -4355,6 +4359,7 @@ window.__ModuleLoader__.load({
             },
           })) : null,
         noticeMessage ? h('p', { key: 'fresh-failed', className: 'mgo-notice bad', role: 'alert' }, noticeMessage) : null,
+        h(MarksSetting, { key: 'marks-setting', t, call, enabled: data.pickerMarks, locked }),
         h(PeakSetting, { key: 'peak-setting', t, call, enabled: data.peakHint, locked, pricing: prices?.value?.enabled !== false }),
       ];
     }
@@ -7623,6 +7628,42 @@ window.__ModuleLoader__.load({
     })();
     const clock = (t, time) => new Date(time).toLocaleTimeString(t === ZH ? 'zh-CN' : 'en', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
+    /** This switch's words where the page itself has only English (zh and en are in ZH and EN). */
+    const MARKS_WORDS = Object.freeze({
+      ja: { title: 'モデル選択にアイコンと割引を表示', hint: '「New」ラベルも含みます。オフにすると DSH 本来の表示に戻ります。' },
+      ko: { title: '모델 선택기에 아이콘과 할인 표시', hint: '‘New’ 라벨도 포함됩니다. 끄면 DSH 원래 모습으로 돌아갑니다.' },
+    });
+    const marksWords = (t) => MARKS_WORDS[/^(ja|ko)\b/i.exec(document.documentElement.lang || navigator.language || '')?.[1].toLowerCase()] ?? { title: t.marksSetting, hint: t.marksSettingHint };
+
+    /** The switch for the logos and labels in the model picker (`pickerMarks.enabled`), on a Host that has it. */
+    function MarksSetting({ t, call, enabled, locked }) {
+      const [saving, setSaving] = useState(false);
+      const [error, setError] = useState(undefined);
+      const [, redraw] = useState(0);
+      useEffect(() => {
+        const listener = () => redraw((n) => n + 1);
+        marks.listeners.add(listener);
+        return () => marks.listeners.delete(listener);
+      }, []);
+      if (enabled === undefined) return null;
+      const change = async (event) => {
+        const next = event.target.checked;
+        setSaving(true);
+        setError(undefined);
+        try { await saveMarks(call, next); } catch (err) { setError(t.saveFailed(describe(t, err))); } finally { setSaving(false); }
+      };
+      const words = marksWords(t);
+      return h('div', { className: 'mgo-row mgo-fresh-setting' },
+        h('div', { className: 'mgo-grow' },
+          h('h3', { className: 'mgo-title' }, words.title),
+          h('p', { id: 'mgo-marks-hint', className: 'mgo-note' }, words.hint),
+          error ? h('p', { className: 'mgo-msg bad', role: 'alert' }, error) : null),
+        h('input', {
+          type: 'checkbox', role: 'switch', className: 'mgo-switch', 'aria-label': words.title, 'aria-describedby': 'mgo-marks-hint',
+          checked: marks.enabled ?? enabled, disabled: locked || saving || !call, onChange: change,
+        }));
+    }
+
     function PeakSetting({ t, call, enabled, locked, pricing }) {
       const [checked, setChecked] = useState(enabled);
       const [saving, setSaving] = useState(false);
@@ -8122,6 +8163,58 @@ window.__ModuleLoader__.load({
       freshChanged();
       if (!pageConnection) return Promise.resolve();
       return caller(pageConnection)('dismissNew', { ids }).then(() => loadFresh(true), () => { /* hidden for this page's life */ });
+    };
+
+    // ------------------------------------------- logos and labels in the model picker
+    /**
+     * What the plugin adds to DSH's model picker and model button (`pickerMarks.enabled`) is all sent by the Host: the
+     * logos as a stylesheet in the page as it loads, "New" and the discount with the model list, which DSH reads again
+     * when told. Only that stylesheet is left to a page already open: it is taken out, or put in, here. The picker
+     * itself is never looked at. In both states only DSH's word that the settings changed, or that the
+     * connection is new, is heard, so that every open window follows, and an edited configuration file counts too.
+     */
+    const PICKER_RULE = `[data-provider-id="${ROUTE}"][data-model-id]{`;
+    const marks = { enabled: undefined, asked: 0, saving: 0, listeners: new Set() };
+    // Known by its first rule, so the one the page was loaded with is found too, whichever version sent it.
+    const markSheets = () => [...document.querySelectorAll('style')].filter((sheet) => sheet.textContent.startsWith(PICKER_RULE));
+    const showMarks = ({ enabled, style }) => {
+      const sheets = markSheets();
+      if (!enabled) for (const sheet of sheets) sheet.remove();
+      else if (!sheets.length && typeof style === 'string') {
+        const sheet = document.createElement('style');
+        sheet.textContent = style;
+        document.head.appendChild(sheet);
+      }
+      marks.enabled = enabled;
+      for (const listener of marks.listeners) listener();
+    };
+    /** Ask what holds now. Only the last question's answer counts, and none while a choice made here is being stored. */
+    const loadMarks = async () => {
+      if (!pageConnection || marks.saving) return;
+      const mine = marks.asked += 1;
+      let value;
+      try { value = await caller(pageConnection)('pickerMarks', { style: !markSheets().length }); } catch { return; }
+      if (mine === marks.asked && typeof value?.enabled === 'boolean') showMarks(value);
+    };
+    const saveMarks = async (call, enabled) => {
+      marks.saving += 1;
+      marks.asked += 1;
+      try {
+        await call('savePickerMarks', { enabled });
+        if (!enabled) showMarks({ enabled });
+      } finally { marks.saving -= 1; }
+      await loadMarks();
+    };
+    /** @returns how to stop following the setting. */
+    const followMarks = (ctx) => {
+      let timer;
+      // Once more a moment later, as the plugin may take the change in only then.
+      const told = () => { void loadMarks(); clearTimeout(timer); timer = setTimeout(loadMarks, 800); };
+      const offs = [
+        () => ctx.remote.$on('settings/document-updated', told),
+        () => ctx.on('connection/reset', loadMarks),
+      ].map((listen) => { try { return listen(); } catch { return undefined; } });
+      return () => { clearTimeout(timer); marks.asked += 1; for (const off of offs) if (typeof off === 'function') off(); };
     };
 
     /** Beside "ModelGo" in the sidebar while a batch waits: the count, or a dot on the collapsed rail. Never interactive. */
@@ -9522,6 +9615,7 @@ window.__ModuleLoader__.load({
           loadPrices();
           // Read at start, so the sidebar can show the count before the page is opened.
           loadFresh();
+          scope.effect(() => followMarks(ctx));
           syncSessionTab();
           scope.effect(() => () => {
             prices.listeners.delete(syncSessionTab);
