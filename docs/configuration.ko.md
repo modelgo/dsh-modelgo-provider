@@ -32,6 +32,7 @@
 | `insight.enabled` | `true` | **Insight** 탭. 탭을 열면 이 컴퓨터의 세션 로그를 읽어 집계. 꺼져 있으면 읽지 않음([네트워크와 개인정보 보호](privacy.ko.md#insight가-읽고-저장하는-내용) 참고) |
 | `autoUpdate.enabled` | `false` | 유휴 상태일 때 플러그인을 자동으로 업데이트(먼저 알아 둘 두 가지를 포함해 [자동 업데이트](updates.ko.md) 참고). 꺼져 있으면 새 버전을 플러그인 페이지에서 **Update**와 함께 안내합니다 |
 | `newModelNotice.enabled` | `true` | Models 탭을 열 때까지 사이드바의 ModelGo 옆에 새 모델 개수 표시. "New" 태그와 필터는 어느 쪽이든 유지됩니다(`pricing.enabled`가 꺼져 있을 때도 표시하지 않음) |
+| `pickerMarks.enabled` | `true` | 대화의 모델 선택기와 모델 버튼에 공급사 아이콘과 "New"·할인 라벨을 표시. 끄면 DSH 원래 모습으로 돌아가며 Models 탭은 그대로입니다 |
 | `voice.enabled` | `false` | **Voice call**(음성 통화): DSH 창에서 말로 컴퓨터를 조작하고 언제든 끼어들 수 있음. 통화 중 음성은 ModelGo의 실시간 음성 모델로 전송되며 사용량에 따라 과금됩니다([네트워크와 개인정보 보호](privacy.ko.md#음성-통화) 참고) |
 | `voice.quick` | `true` | 통화 중 앱과 사이트 열기, 검색, 음량 조절을 메인 모델이나 클릭 없이 바로 함. DSH와 창이 같은 Mac에 있을 때만 사용 가능([네트워크와 개인정보 보호](privacy.ko.md#음성-통화) 참고) |
 | `voice.bar` | `true` | 통화 중 다른 앱이 앞에 있는 동안 화면 오른쪽 위에 작은 막대를 표시: 현재 단계와 중지 버튼. DSH와 창이 같은 Mac에 있을 때만 사용 가능([네트워크와 개인정보 보호](privacy.ko.md#음성-통화) 참고) |

@@ -80,6 +80,12 @@ An image can take from several seconds to several minutes, depending on the mode
   <img alt="A conversation asking for a drawing of an orange cat on a windowsill, with the generated picture, its file name, size and a Download link under it" src="images/screenshot-image-en-light.png" width="100%">
 </picture>
 
+## Logos and discounts in the model picker
+
+In a conversation’s model picker and on its model button, every ModelGo model has its vendor’s logo beside its name; “New” and discount labels appear only while cost estimates are on and the catalog has the data for them (DSH 0.2.2 or later). “New” and the discount follow the same rules as on the Models tab.
+
+To do without them, turn off **Logos and discounts in the model picker** at the bottom of the Models tab, or set `pickerMarks.enabled` to `false`. Logos and labels go and the picker has DSH’s own look again, without a restart: at once with the switch, and once DSH has read the file if you edit the configuration. The Models tab keeps its logos, “New” tags and discounts, and which models the picker lists and what they are called does not change.
+
 ## Newly launched models
 
 When ModelGo launches models, the plugin puts no notice on the page; the top of the page holds only four short facts in small gray text. New models show quietly instead:

@@ -44,7 +44,7 @@ const conversationHost = (definitions, viewDefs, events, fold) => {
   return service;
 };
 
-export function loadClient({ lang = 'en', services = ['connection', 'uiConversation'], answer = async () => ({ ok: true, value: {} }), discover = async () => ({ ok: true, value: ['a'] }), undeclared = [], titles, session, localStorage, workspace, events, fold, pluginManager, timers, visibility = 'visible', reducedMotion, dom, elementFor, clock, MutationObserver, credentials, globals, mediaDevices, windowMore, hasFocus = () => true } = {}) {
+export function loadClient({ lang = 'en', services = ['connection', 'uiConversation'], answer = async () => ({ ok: true, value: {} }), discover = async () => ({ ok: true, value: ['a'] }), undeclared = [], titles, session, localStorage, workspace, events, fold, pluginManager, timers, visibility = 'visible', reducedMotion, dom, elementFor, clock, MutationObserver, credentials, globals, mediaDevices, windowMore, hasFocus = () => true, styles = [] } = {}) {
   let current;
   const hook = (create) => { const i = current.at; current.at += 1; return (current.hooks[i] ??= create()); };
   const React = {
@@ -54,8 +54,12 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
     useEffect(run, deps) { const cell = hook(() => ({})); if (!same(cell.deps, deps)) { cell.deps = deps; current.effects.push(() => { cell.undo?.(); cell.undo = run(); }); } },
   };
   const docListeners = {};
+  // The page's <style> elements, those it was loaded with (`styles`, their texts) first.
+  const sheets = [];
+  const addSheet = (el) => { sheets.push(el); el.remove = () => { if (sheets.includes(el)) sheets.splice(sheets.indexOf(el), 1); }; };
+  for (const textContent of styles) addSheet({ textContent });
   const document = {
-    documentElement: { lang }, baseURI: 'http://dsh.local/', head: { appendChild() {} }, getElementById: () => null, createElement: () => (dom ? dom.make() : {}),
+    documentElement: { lang }, baseURI: 'http://dsh.local/', head: { appendChild: addSheet }, querySelectorAll: (selector) => (selector === 'style' ? [...sheets] : []), getElementById: () => null, createElement: () => (dom ? dom.make() : {}),
     // A page body, only when a test gives one ({ body, make }).
     ...(dom ? { body: dom.body } : {}),
     visibilityState: visibility, hasFocus,
@@ -90,6 +94,8 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
 
   const slots = new Map();
   const remoteListeners = {};
+  const ownListeners = {};
+  const undos = [];
   const definitions = [];
   const viewDefs = [];
   const calls = [];
@@ -122,7 +128,9 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
     sessions: { list: { getSnapshot: () => ({ ids: Object.keys(titles ?? {}), byId: Object.fromEntries(Object.entries(titles ?? {}).map(([id, row]) => [id, { id, ...(typeof row === 'string' ? { title: row } : row) }])) }), subscribe: () => () => {} } },
     // The host's New Session, when a test gives it (`startSession`).
     ...(workspace ? { uiWorkspace: workspace } : {}),
-    effect: (run) => run(),
+    // DSH's own events in the page (`connection/reset`).
+    on: (name, listener) => { (ownListeners[name] ??= new Set()).add(listener); return () => ownListeners[name].delete(listener); },
+    effect: (run) => { const undo = run(); if (typeof undo === 'function') undos.push(undo); return undo; },
     inject: (names, run) => { if (names.every((name) => services.includes(name) || (name === 'remote.session' && session) || (name === 'remote.pluginManager' && pluginManager) || (name === 'uiWorkspace' && workspace))) run(ctx); },
   };
   client.apply(ctx);
@@ -172,6 +180,8 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
   };
   /** A host event, as `ctx.remote.$on` delivers it. */
   const emit = (name, payload) => { for (const listener of remoteListeners[name] ?? []) listener(payload); };
+  /** An event of DSH's own page, as `ctx.on` delivers it. */
+  const emitOwn = (name) => { for (const listener of ownListeners[name] ?? []) listener(); };
   /** The tab comes back into view (`visibilitychange`). */
   const visible = () => { document.visibilityState = 'visible'; for (const listener of docListeners.visibilitychange ?? []) listener(); };
   /** The tab goes out of view. */
@@ -186,5 +196,7 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
   const pageListeners = () => Object.fromEntries(Object.entries({ ...docListeners, ...winListeners }).filter(([, set]) => set.size).map(([name, set]) => [name, set.size]));
   /** How many of the plugin's listeners a host event has. */
   const listening = (name) => remoteListeners[name]?.size ?? 0;
-  return { slots, definitions, calls, nav, mount, emit, listening, visible, hidden, onDocument, onWindow, resize, pageListeners };
+  /** The plugin is taken out of the page: what its effects set up is undone. */
+  const dispose = () => { for (const undo of undos.splice(0).reverse()) undo(); };
+  return { slots, definitions, calls, nav, mount, dispose, emit, emitOwn, sheets, listening, visible, hidden, onDocument, onWindow, resize, pageListeners };
 }

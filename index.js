@@ -132,6 +132,10 @@ export const Config = z.object({
   newModelNotice: z.object({
     enabled: z.boolean().default(true).description('Beside the plugin\'s sidebar entry, count the models ModelGo has launched since you last opened the Models tab. The "New" tags and filter stay either way. Read from the site\'s public catalog; needs cost estimates on.'),
   }).description('New-model count in the sidebar.'),
+  // `loose`: a value that is not true or false counts as the default, instead of keeping the whole plugin from loading.
+  pickerMarks: z.object({
+    enabled: z.boolean().default(true).loose().description('In the chat model picker and on the model button: a logo before each ModelGo model, and the "New" and discount labels beside it. Off, both look as DSH draws them; the Models tab keeps its own.'),
+  }).default({}).loose().description('Logos and labels in the model picker.'),
   insight: z.object({
     enabled: z.boolean().default(true).description('The Insight tab: read this computer\'s session logs, once you open the tab, to show where tokens and time go across every provider. Read and worked out on this computer only; counts and names are kept, never message text. From then on the public price catalog is read again from time to time, to compare with. Off, nothing is read and what was kept is deleted.'),
   }).description('Insight across all sessions.'),
@@ -496,12 +500,15 @@ export function apply(ctx, config) {
     try { seen = await seenModels.read(); } catch { announce = false; }
     return badgesFor({ ids, table, list: officialPrices(), seen, now: Date.now(), announce });
   };
+  // Logos and labels in the model picker, all of them or none.
+  const marksOn = () => current().pickerMarks?.enabled !== false;
+  const badgesOn = () => marksOn() && badgesSupported(dshVersion());
   const labelsOf = (map) => JSON.stringify(map ? [...map] : null);
   // What the picker was last given, per site: its models, whether prices were in, its labels, and which rows it shows.
   const pickerShown = new Map();
   const badges = async (provider, resolved) => {
     const ids = resolved.items.map(({ model }) => model.id);
-    const map = badgesSupported(dshVersion()) ? await badgeMap(ids, resolved.prices) : undefined;
+    const map = badgesOn() ? await badgeMap(ids, resolved.prices) : undefined;
     pickerShown.set(provider, { ids, priced: Boolean(resolved.prices), labels: labelsOf(map) });
     return map;
   };
@@ -522,7 +529,7 @@ export function apply(ctx, config) {
     const site = sites().find((s) => s.id === siteId);
     if (!last || !site) return;
     const table = pricesFor(site);
-    const labels = badgesSupported(dshVersion()) ? labelsOf(await badgeMap(last.ids, table)) : last.labels;
+    const labels = badgesOn() ? labelsOf(await badgeMap(last.ids, table)) : last.labels;
     const shown = last.rows ? JSON.stringify(presentModels(pickerFor(siteId), last.rows, await standing(site)).map((row) => row.id)) : last.shown;
     // Listed again meanwhile: compared with that listing instead.
     if (pickerShown.get(siteId) !== last) { await onPrices(siteId); return; }
@@ -624,7 +631,7 @@ export function apply(ctx, config) {
       try { ctx.emit('llm/models-updated', site.id); } catch (error) { ctx.logger.warn(error); }
     }
   });
-  const pickers = () => JSON.stringify(sites().map((site) => pickerFor(site.id)));
+  const pickers = () => JSON.stringify([marksOn(), ...sites().map((site) => pickerFor(site.id))]);
   let shownPickers = pickers();
   ctx.on('loader/volatile-update', () => {
     sitesMemo = undefined;
@@ -830,6 +837,13 @@ export function apply(ctx, config) {
     return answer;
   }, { prepend: true });
 
+  // ------------------------------------------------------------ logos in the model picker
+  // A host without a web page never asks; the page asks for its rows each time it loads. A page already open when the
+  // logos are switched on or off is seen to by the page itself (client.js `loadMarks`).
+  let logoText;
+  const logoStyle = () => (logoText ??= SITES.map((site) => pickerLogoStyle(site.id)).join('\n'));
+  ctx.on('webserver/index-inject', (table) => { if (Array.isArray(table) && marksOn()) table.push({ kind: 'style', text: logoStyle() }); });
+
   // ------------------------------------------------------------ settings page
   const panel = createPanel({
     site: () => structuredClone(sites()[0]),
@@ -861,6 +875,7 @@ export function apply(ctx, config) {
         throw Object.assign(error ?? new Error('FAILED'), { catalogUrl: url });
       }
     },
+    pickerMarks: { enabled: marksOn, style: logoStyle },
     peakHint: { enabled: () => pricingConfig().enabled && current().peakHint?.enabled !== false, now: () => Date.now() },
     official: officialPrices,
     recommendations,
@@ -873,7 +888,8 @@ export function apply(ctx, config) {
     newModels: {
       enabled: () => current().newModelNotice?.enabled !== false,
       seen: seenModels,
-      onSeen: () => { try { ctx.emit('llm/models-updated', sites()[0].id); } catch (error) { ctx.logger.warn(error); } },
+      // Only the picker's "New" labels follow that list.
+      onSeen: () => { if (!marksOn()) return; try { ctx.emit('llm/models-updated', sites()[0].id); } catch (error) { ctx.logger.warn(error); } },
       now: () => Date.now(),
     },
     usage: {
@@ -980,11 +996,6 @@ export function apply(ctx, config) {
     if (typeof scope.connection?.fetch?.register !== 'function') return;
     for (const route of panelRoutes(panel, imagesDir, lifetime.signal, voice)) scope.effect(() => scope.connection.fetch.register(route));
   });
-
-  // ------------------------------------------------------------ logos in the model picker
-  // A host without a web page never asks; the page asks for its rows each time it loads.
-  const logoStyle = SITES.map((site) => pickerLogoStyle(site.id)).join('\n');
-  ctx.on('webserver/index-inject', (table) => { if (Array.isArray(table)) table.push({ kind: 'style', text: logoStyle }); });
 
   // ------------------------------------------------------------ model discovery
   // Answers the settings surface's "fetch available models" for either site.
