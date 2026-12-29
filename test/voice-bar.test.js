@@ -1,30 +1,11 @@
 import assert from 'node:assert/strict';
-import { EventEmitter } from 'node:events';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import { test } from 'node:test';
+import vm from 'node:vm';
 import { BAR_SCRIPT } from '../lib/voice-bar-script.js';
 import { GONE_MS, READY_MS, STARTS, VoiceBar, barMessage, barState, barWords } from '../lib/voice-bar.js';
-import { Voice } from '../lib/voice.js';
-import { Clock, startCall } from './support/voice.js';
+import { Clock } from './support/voice.js';
+import { Program, mac, soon } from './support/voice-bar.js';
 
-/** What `osascript` is to the plugin: a program that reads lines and writes lines. */
-class Program extends EventEmitter {
-  constructor({ ready = true, ends = true } = {}) {
-    super();
-    Object.assign(this, { got: [], killed: [], ended: false, over: false, ends });
-    this.stdout = new EventEmitter();
-    this.stdin = Object.assign(new EventEmitter(), { writableLength: 0, write: (line) => { this.got.push(JSON.parse(line)); this.raw = line; return true; }, end: () => { this.ended = true; if (this.ends) this.exit(0); } });
-    if (ready) queueMicrotask(() => this.say({ do: 'ready' }));
-  }
-  say(message) { this.stdout.emit('data', `${typeof message === 'string' ? message : JSON.stringify(message)}\n`); }
-  exit(code, signal = null) { if (this.over) return; this.over = true; this.emit('exit', code, signal); }
-  kill(signal) { if (this.over) return false; this.killed.push(signal); this.exit(null, signal); return true; }
-  get last() { return this.got.at(-1); }
-}
-const soon = async (n = 20) => { for (let i = 0; i < n; i += 1) await new Promise((r) => { setImmediate(r); }); };
-const until = async (check) => { for (const end = Date.now() + 4000; !check();) { if (Date.now() > end) throw new Error(`waited in vain: ${check}`); await new Promise((r) => { setTimeout(r, 5); }); } };
 const task = (more = {}) => ({ state: 'idle', open: false, step: 0, steps: [], title: '', ...more });
 const view = (more = {}) => ({ id: 'c1', phase: 'listening', mic: true, heard: { text: '', final: true }, said: { text: '', doubt: false }, task: task(), cost: { usd: 0, uncounted: 0 }, startedAt: 0, ...more });
 const running = task({ state: 'running', open: true, step: 3 });
@@ -66,7 +47,7 @@ test('each state of a call has its line; what only the user can do comes first',
     [{ task: task({ state: 'finished', said: '好了' }) }, 'finished', 'work'],
     [{ task: task({ state: 'finished', more: true }) }, 'background', 'work'],
     [{ task: task({ state: 'failed' }) }, 'failed', 'ask'],
-    [{ muted: true }, 'deaf', 'wait'],
+    [{ phase: 'paused', mic: false }, 'deaf', 'wait'],
   ]) assert.deepEqual(barState(view(more)), [key, tone], JSON.stringify(more));
   assert.deepEqual(barState(view({ task: task({ state: 'finished' }) }), true), ['listening', 'hear'], 'they have been back');
 });
@@ -83,8 +64,8 @@ test('only the plugin\'s own words and a number go out: nothing said, no title, 
     }
     assert.ok(it.program.got.length > 10);
     for (const line of it.program.got) {
-      assert.deepEqual(Object.keys(line).sort(), ['away', 'canStop', 'hidden', 'home', 'mic', 'micText', 'show', 'stopText', 'text', 'tone']);
-      for (const text of [line.text, line.micText, line.stopText]) assert.ok(words.has(text), `${lang}: ${text}`);
+      assert.deepEqual(Object.keys(line).sort(), ['at', 'away', 'canStop', 'hidden', 'show', 'stopText', 'text', 'tone']);
+      for (const text of [line.text, line.stopText]) assert.ok(words.has(text), `${lang}: ${text}`);
       assert.match(line.tone, /^(hear|wait|work|ask)$/);
     }
     assert.match(it.program.raw, /^[\x20-\x7e]+\n$/, 'ASCII, one line');
@@ -99,27 +80,66 @@ test('the script is one fixed text: nothing is put into it, and it uses nothing 
 });
 
 // ------------------------------------------------------------ when it is there
-test('it is told whether the window with the call is in front; until the page has said so it stays away', async () => {
+test('it is told whether the window with the call is in front, and when that was seen; a word held up on its way is no news', async () => {
   const it = bar();
   await soon();
-  assert.deepEqual([it.program.last.away, it.program.last.home], [false, 0]);
-  it.bar.front({ focused: true, hidden: false });
-  assert.deepEqual([it.program.last.away, it.program.last.home, it.program.last.show], [false, 1, true]);
-  it.bar.front({ focused: false, hidden: false });
-  assert.deepEqual([it.program.last.away, it.program.last.hidden, it.program.last.home], [true, false, 1]);
-  it.bar.front({ focused: false, hidden: true });
-  assert.equal(it.program.last.hidden, true);
-  it.bar.front({ focused: true, hidden: false });
-  assert.deepEqual([it.program.last.away, it.program.last.home], [false, 2]);
+  const last = () => { const { away, hidden, at, show } = it.program.last; return [away, hidden, at, show]; };
+  assert.deepEqual(last(), [false, false, 0, true], 'the page has not said yet');
+  it.bar.front({ focused: true, hidden: false, at: 100 });
+  assert.deepEqual(last(), [false, false, 100, true]);
+  it.bar.front({ focused: false, hidden: true, at: 200 });
+  assert.deepEqual(last(), [true, true, 200, true]);
+  it.bar.front({ focused: true, hidden: false, at: 150 });
+  assert.deepEqual(last(), [true, true, 200, true]);
   const { length } = it.program.got;
   it.bar.tell(); it.bar.tell();
   assert.equal(it.program.got.length, length, 'the same again is not told');
 });
 
+/** The script's own functions, with a Mac made up here. */
+function script(names, more = {}) {
+  const front = { isNil: () => false, processIdentifier: 1 };
+  const context = { Date: { now: () => context.now }, now: 0, front, out: [], panel: { isVisible: false, windowNumber: 7, get orderFrontRegardless() { this.isVisible = true; return undefined; }, orderOut() { this.isVisible = false; } }, place() {}, $: { NSWorkspace: { sharedWorkspace: { frontmostApplication: front } }, NSProcessInfo: { processInfo: { systemUptime: 100 } }, CGEventGetIntegerValueField: (event) => event.pid }, ...more };
+  const from = (start) => { const at = BAR_SCRIPT.indexOf(start); assert.ok(at >= 0, start); return at; };
+  vm.runInNewContext(`${BAR_SCRIPT.slice(from('// The application in front and since when'), from('function tell('))}\n${names.map(([a, b]) => BAR_SCRIPT.slice(from(a), from(b))).join('\n')}`, context);
+  return Object.assign(context, { run: (code) => vm.runInContext(code, context) });
+}
+
+test('which application the window belongs to is learned only from a word that fits; late or lost words never hide the bar in another one', () => {
+  const mac = script([['function look()', 'function take(']]);
+  const at = (now, pid, state) => { mac.now = now; mac.front.processIdentifier = pid; if (state) mac.told = JSON.stringify({ show: true, away: false, hidden: false, at: 0, ...state }); mac.run('if (typeof told === "string") state = JSON.parse(told); look();'); return mac.panel.isVisible; };
+  const here = (time) => ({ away: false, at: time });
+  const left = (time, hidden = false) => ({ away: true, hidden, at: time });
+  assert.equal(at(0, 1, {}), false, 'nothing said yet');
+  assert.equal(at(100, 1, here(90)), false);
+  // They leave, and the page's word on it is lost.
+  assert.equal(at(5000, 2), true);
+  assert.equal(at(6000, 1, here(6010)), false, 'back');
+  assert.equal(at(7000, 1, here(7000)), false, 'in front for a second: now it is known');
+  assert.equal(at(8000, 2), true, 'without a word from the page');
+  assert.equal(at(8100, 2, left(8010)), true);
+  assert.equal(at(9000, 1), false, 'back, without a word either');
+  assert.equal(at(9500, 1, left(9400)), false, 'another window of the same application');
+  assert.equal(at(9600, 1, left(9600, true)), true, 'its tab is behind another');
+  assert.equal(at(9900, 1, here(9900)), false);
+  // They had been back only for a moment: the word on it comes when another one is in front.
+  assert.equal(at(12_000, 3), true);
+  assert.equal(at(12_100, 3, here(11_990)), true);
+  assert.equal(at(13_000, 3, left(12_010)), true);
+  assert.equal(at(14_000, 1), false);
+  // The same where nothing was known before.
+  const fresh = script([['function look()', 'function take(']]);
+  const say = (now, pid, state) => { fresh.now = now; fresh.front.processIdentifier = pid; fresh.told = JSON.stringify({ show: true, hidden: false, ...state }); fresh.run('state = JSON.parse(told); look();'); return fresh.panel.isVisible; };
+  assert.equal(say(0, 1, {}), false);
+  assert.equal(say(2000, 5, here(1000)), true, 'late');
+  assert.equal(say(2500, 1, left(2001)), true);
+  assert.equal(say(2600, 1, here(2550)), false);
+});
+
 test('after a stop it goes, and comes back with a new task or the next time the user leaves DSH', async () => {
   const it = bar();
   await soon();
-  it.bar.front({ focused: false, hidden: false });
+  it.bar.front({ focused: false, hidden: false, at: it.clock.now() });
   it.set({ task: running });
   assert.equal(it.program.last.show, true);
   it.view = view({ task: { ...running, stopping: 'asked' } });
@@ -136,15 +156,28 @@ test('after a stop it goes, and comes back with a new task or the next time the 
   assert.equal(it.program.last.show, true, 'something new to do');
   it.set({ task: task({ state: 'stopped' }) });
   assert.equal(it.program.last.show, false, 'stopped by voice or in DSH: the same');
-  it.bar.front({ focused: true, hidden: false });
-  it.bar.front({ focused: false, hidden: false });
+  it.bar.front({ focused: true, hidden: false, at: it.clock.now() });
+  it.bar.front({ focused: false, hidden: false, at: it.clock.now() });
   assert.equal(it.program.last.show, true);
+});
+
+test('an answer cut off, with no task: the talk goes on and the bar stays', async () => {
+  const it = bar();
+  await soon();
+  it.bar.front({ focused: false, hidden: false, at: it.clock.now() });
+  it.set({ phase: 'speaking' });
+  assert.equal(it.program.last.canStop, true);
+  it.view = view();
+  it.program.say({ do: 'stop' });
+  assert.deepEqual([it.acts, it.program.last.show, it.program.last.text], [['stop'], true, '正在听']);
+  it.set({ phase: 'hearing' });
+  assert.deepEqual([it.program.last.show, it.program.last.text], [true, '正在听你说']);
 });
 
 test('how a task ended is said until the user has been back or speaks again', async () => {
   const it = bar();
   await soon();
-  it.bar.front({ focused: false, hidden: false });
+  it.bar.front({ focused: false, hidden: false, at: it.clock.now() });
   it.set({ task: running });
   it.set({ task: task({ state: 'finished' }) });
   assert.match(it.program.last.text, /已结束/);
@@ -154,7 +187,7 @@ test('how a task ended is said until the user has been back or speaks again', as
   it.set({ task: running });
   it.set({ task: task({ state: 'failed' }) });
   assert.match(it.program.last.text, /没有做完/);
-  it.bar.front({ focused: true, hidden: false });
+  it.bar.front({ focused: true, hidden: false, at: it.clock.now() });
   assert.equal(it.program.last.text, '正在听');
 });
 
@@ -165,19 +198,51 @@ test('stop is out of reach where the stop key would do nothing', () => {
 });
 
 // ------------------------------------------------------------ what it may say
-test('two things can be done from it; anything else is nothing', async () => {
+test('one thing can be done from it; anything else is nothing', async () => {
   const it = bar({ programs: [{ ready: false }] });
   it.program.say({ do: 'stop' });
   assert.deepEqual(it.acts, [], 'not before it is there');
   it.program.say({ do: 'ready' });
-  for (const line of ['', 'stop', '{', '[]', 'null', '"stop"', '{"do":["stop"]}', '{"do":"allow"}', '{"do":"approve","id":1}', '{"do":"mic"}', '{"do":"end"}', '{"do":"constructor"}', '{"stop":true}', '{"do":"STOP"}']) it.program.say(line);
+  for (const line of ['{"do":"stop","extra":1}', '', 'stop', '{', '[]', 'null', '"stop"', '{"do":["stop"]}', '{"do":"allow"}', '{"do":"approve","id":1}', '{"do":"mic"}', '{"do":"mic-on"}', '{"do":"unmute"}', '{"do":"end"}', '{"do":"constructor"}', '{"stop":true}', '{"do":"STOP"}']) it.program.say(line);
   assert.deepEqual(it.acts, []);
-  it.program.stdout.emit('data', '{"do":"mic-');
-  it.program.stdout.emit('data', 'off"}\n{"do":"mic-on"}\n{"do":"stop"}\n');
-  assert.deepEqual(it.acts, ['mic-off', 'mic-on', 'stop']);
+  it.program.stdout.emit('data', '{"do":"st');
+  it.program.stdout.emit('data', 'op"}\n{"do":"stop"}\n');
+  assert.deepEqual(it.acts, ['stop', 'stop']);
   assert.equal(it.made.length, 1);
   it.program.stdout.emit('data', 'x'.repeat(5000));
   assert.deepEqual(it.made[0].killed, ['SIGKILL'], 'no end of a line: this is not the script');
+});
+
+test('a line that is too long is not the script\'s either; what follows the end of a program in the same piece is nobody\'s', async () => {
+  const long = bar();
+  await soon();
+  long.program.say(`{"do":"stop"${' '.repeat(2000)}}`);
+  assert.deepEqual([long.acts, long.made[0].killed, long.made.length], [[], ['SIGKILL'], 2]);
+  const it = bar({ programs: [{}, { ready: false }] });
+  await soon();
+  it.set({ task: running });
+  // What the first line leads to finds the program hanging, and ends it.
+  it.made[0].stdin.writableLength = 100_000;
+  it.view = view({ task: { ...running, stopping: 'asked' } });
+  it.made[0].stdout.emit('data', '{"do":"stop"}\n{"do":"ready"}\n{"do":"stop"}\n');
+  assert.deepEqual([it.acts, it.made.length, it.bar.ready], [['stop'], 2, false]);
+  it.made[0].say({ do: 'stop' });
+  assert.deepEqual(it.acts, ['stop']);
+});
+
+test('only its output is gone, and it still runs: ended and started once more, not for ever', async () => {
+  const it = bar();
+  await soon();
+  it.made[0].stdout.emit('end');
+  assert.deepEqual([it.made[0].killed, it.made.length], [['SIGKILL'], 2]);
+  await soon();
+  it.made[1].stdout.emit('close');
+  assert.deepEqual([it.made[1].killed, it.made.length], [['SIGKILL'], STARTS]);
+  const closed = bar();
+  await soon();
+  closed.bar.close();
+  closed.program.stdout.emit('end');
+  assert.deepEqual([closed.program.killed, closed.made.length], [[], 1]);
 });
 
 test('what goes wrong when something is pressed stays there', async () => {
@@ -193,7 +258,7 @@ test('gone in the middle of a call it is started once more, and not again', asyn
   for (const end of [(p) => p.exit(1), (p) => p.exit(null, 'SIGSEGV'), (p) => p.emit('error', Object.assign(new Error('x'), { code: 'EACCES' })), (p) => p.stdin.emit('error', new Error('EPIPE'))]) {
     const it = bar();
     await soon();
-    it.bar.front({ focused: false, hidden: true });
+    it.bar.front({ focused: false, hidden: true, at: it.clock.now() });
     end(it.made[0]);
     assert.equal(it.made.length, 2);
     await soon();
@@ -201,7 +266,7 @@ test('gone in the middle of a call it is started once more, and not again', asyn
     end(it.made[1]);
     await soon();
     assert.equal(it.made.length, STARTS);
-    it.bar.front({ focused: true, hidden: false }); it.set({ task: running }); it.bar.close();
+    it.bar.front({ focused: true, hidden: false, at: it.clock.now() }); it.set({ task: running }); it.bar.close();
     assert.equal(it.made.length, STARTS);
   }
 });
@@ -242,30 +307,6 @@ test('closed, it is gone: by the end of its input, or by force within a second',
 });
 
 // ------------------------------------------------------------ in a call
-/** The Host's voice calls on a Mac whose programs and floating bar are the test's. */
-function mac({ platform = 'darwin', env = {}, host = '127.0.0.1', remote = false, peers = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', bar: on = true, agent } = {}) {
-  const made = [];
-  const ran = [];
-  const run = async (program) => { ran.push(program); return program.endsWith('lsof') ? { code: 0, stdout: 'p10\nn127.0.0.1:5140->127.0.0.1:60001\np20\nn127.0.0.1:60001->127.0.0.1:5140\n' } : { code: 0, stdout: `20 ${peers}` }; };
-  const config = { enabled: true, idleSeconds: 90, quick: false, bar: on };
-  const voice = new Voice({
-    config: () => config, platform, env, run, here: () => ({ server: { host, port: 5140 }, remote }), begin: () => () => {}, agent: () => agent, log: () => {}, site: () => ({}),
-    file: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mgo-bar-')), 'x.json'), bar: () => { made.push(new Program()); return made.at(-1); },
-  });
-  // A connection that is there and says nothing.
-  voice.connect = () => ({ ready: Promise.resolve(), closed: false, send: () => true, close() { this.closed = true; } });
-  const lines = [];
-  const stop = new AbortController();
-  const start = async (headers = {}) => {
-    const response = voice.open({ sessionId: 's1', lang: 'zh' }, stop.signal, new Request('http://dsh.internal/x', { headers: { host: '127.0.0.1:5140', ...headers } }));
-    void (async () => { const decoder = new TextDecoder(); try { for await (const chunk of response.body) for (const line of decoder.decode(chunk).split('\n')) if (line) lines.push(JSON.parse(line)); } catch { /* it was left */ } })();
-    await soon();
-    await until(() => !voice.call || voice.call.phase === 'listening' || voice.call.phase === 'live');
-  };
-  const front = (focused, hidden = false) => voice.act({ callId: voice.call.id, action: 'front', focused, hidden });
-  return { voice, config, made, ran, lines, start, front, leave: () => stop.abort(), get program() { return made.at(-1); } };
-}
-
 test('in a call it follows the window and the call, and goes with it', async (t) => {
   for (const [how, end] of [['hung up', (it) => it.voice.act({ callId: it.voice.call.id, action: 'end' })], ['the page or DSH is gone', (it) => it.leave()], ['switched off, or the plugin unloaded', (it) => it.voice.close()], ['the connection is lost for good', (it) => it.voice.call.end('lost', 'UNSTABLE')]]) {
     const it = mac();
@@ -283,13 +324,26 @@ test('in a call it follows the window and the call, and goes with it', async (t)
   }
 });
 
-test('where the window came to the front before the bar was there, it is told', async (t) => {
+test('the page is asked to say where its window is once the bar is there, and told when it is gone', async (t) => {
   const it = mac();
   t.after(() => it.voice.close());
-  const going = it.start();
-  it.front(true); it.front(false);
-  await going;
-  assert.deepEqual([it.program.last.away, it.program.last.home], [true, 0]);
+  const words = () => it.lines.filter((line) => line.t === 'bar').map((line) => line.on);
+  await it.start();
+  assert.deepEqual(words(), [true]);
+  it.config.bar = false;
+  await it.voice.showBar(); await it.voice.showBar(); await soon();
+  assert.deepEqual(words(), [true, false]);
+  it.config.bar = true;
+  await it.voice.showBar(); await soon();
+  assert.deepEqual(words(), [true, false, true]);
+  it.voice.act({ callId: it.voice.call.id, action: 'front', focused: true, hidden: false, at: Date.now() + 1e9 });
+  assert.ok(it.program.last.at <= Date.now(), 'nothing is seen in the future: later words would not count');
+  for (const options of [{ bar: false }, { platform: 'linux' }, { peers: '/usr/bin/ssh' }]) {
+    const none = mac(options);
+    t.after(() => none.voice.close());
+    await none.start();
+    assert.equal(none.lines.some((line) => line.t === 'bar'), false);
+  }
 });
 
 test('no bar: another system, a remote login, another computer, another name, a tunnel, or switched off', async (t) => {
@@ -311,10 +365,10 @@ test('its switch works during a call, in both directions', async (t) => {
   const it = mac({ bar: false });
   t.after(() => it.voice.close());
   await it.start();
-  it.front(false);
   it.config.bar = true;
   await it.voice.showBar();
   await soon();
+  it.front(false);
   assert.deepEqual([it.made.length, it.program.last.away], [1, true]);
   await it.voice.showBar();
   assert.equal(it.made.length, 1);
@@ -352,25 +406,15 @@ test('stop on the bar is the stop key: the same call on the Host; where that can
   const other = mac();
   t.after(() => other.voice.close());
   await other.start();
+  const { call } = other.voice;
+  call.task.become('running');
   other.program.say({ do: 'stop' });
   await soon();
-  assert.equal(other.lines.filter((line) => line.t === 'stop').length, 1);
-});
-
-test('the microphone off and on from the bar is the call\'s own state; after a pause the page has to open it', async (t) => {
-  const it = mac();
-  t.after(() => it.voice.close());
-  await it.start();
-  it.program.say({ do: 'mic-off' });
-  assert.deepEqual([it.voice.call.view().muted, it.program.last.mic, it.program.last.text], [true, false, '没有在听']);
-  it.program.say({ do: 'mic-on' });
-  assert.deepEqual([it.voice.call.view().muted, it.program.last.mic], [undefined, true]);
-  it.voice.act({ callId: it.voice.call.id, action: 'mute' });
-  assert.equal(it.program.last.mic, false, 'from the page: the same');
-  it.voice.call.mic = false;
-  it.program.say({ do: 'mic-on' });
+  assert.deepEqual([call.halts, other.lines.filter((line) => line.t === 'cut').length, other.lines.filter((line) => line.t === 'cancel').length], [1, 1, 1], 'once, and only DSH\'s own stop is left to the page');
+  call.task.become('queued');
+  other.program.say({ do: 'stop' });
   await soon();
-  assert.equal(it.lines.at(-1).t, 'resume');
+  assert.equal(other.lines.filter((line) => line.t === 'cancel').length, 1, 'what is under way is not the voice task');
 });
 
 test('whatever happens to the program, the call goes on', async (t) => {
@@ -385,17 +429,4 @@ test('whatever happens to the program, the call goes on', async (t) => {
   assert.equal(it.voice.call.over, false);
   await it.voice.showBar();
   assert.equal(it.made.length, 2, 'a change of the settings does not start it again');
-});
-
-// ------------------------------------------------------------ the microphone's switch, in the call
-test('muted: silence of the same length goes out instead of the sound, and the sentence can end', async () => {
-  const it = startCall();
-  await it.call.start();
-  it.call.audio('AQID'); it.call.mute(true);
-  assert.equal(it.view.muted, true);
-  it.call.audio('AQID'); it.call.audio('AQI='); it.call.audio('AQ==');
-  it.call.mute(false);
-  it.call.audio('BBBB');
-  assert.deepEqual(it.link.of('input_audio_buffer.append').map(({ audio }) => audio), ['AQID', 'AAAA', 'AAA=', 'AA==', 'BBBB']);
-  assert.equal(it.view.muted, undefined);
 });

@@ -38,21 +38,14 @@ take = function (line) {
   const ask = JSON.parse(line);
   const answer = (value) => output.writeData($(JSON.stringify({ answer: value }) + '\n').dataUsingEncoding(4));
   if (ask.press) {
-    const box = (ask.press === 'stop' ? stop : mic).frame;
+    const box = stop.frame;
     const event = (type) => $.NSEvent.mouseEventWithTypeLocationModifierFlagsTimestampWindowNumberContextEventNumberClickCountPressure(type, $.NSMakePoint(box.origin.x + 9, box.origin.y + 9), 0, $.NSProcessInfo.processInfo.systemUptime, panel.windowNumber, $(), 1, 1, 1);
     app.postEventAtStart(event(2), false);
     app.sendEvent(event(1));
-  } else if (ask.hand !== undefined) {
-    // The number of the program that made it: 0 is the hardware.
-    const made = $.CGEventCreateMouseEvent($(), 2, $.CGPointMake(5, 5), 0);
-    if (ask.hand !== 'own') $.CGEventSetIntegerValueField(made, 41, ask.hand);
-    $.CGEventSetTimestamp(made, Math.round(Number($.NSProcessInfo.processInfo.systemUptime) * 1e9));
-    const event = $.NSEvent.eventWithCGEvent(made);
-    answer([byHand(event), byHand(event)]);
   } else if (ask.widths) {
     const wide = (one, text) => { one.stringValue = $(text); return Number(one.cell.cellSize.width); };
     const title = (text) => { stop.title = $(text); return Number(stop.cell.cellSize.width); };
-    answer({ status: ask.widths.map((text) => wide(status, text)), mic: ask.mics.map((text) => wide(micLabel, text)), stop: ask.stops.map(title), room: [Number(status.frame.size.width), Number(edge.frame.origin.x - micLabel.frame.origin.x), Number(edge.frame.size.width)] });
+    answer({ status: ask.widths.map((text) => wide(status, text)), stop: ask.stops.map(title), room: [Number(status.frame.size.width), Number(edge.frame.size.width)] });
   } else if (ask.draw) {
     panel.appearance = $.NSAppearance.appearanceNamed($(ask.dark ? 'NSAppearanceNameDarkAqua' : 'NSAppearanceNameAqua'));
     const picture = view.bitmapImageRepForCachingDisplayInRect(view.bounds);
@@ -77,7 +70,7 @@ async function main() {
   const send = (message) => child.stdin.write(`${JSON.stringify(message)}\n`);
   const ask = async (message) => { send(message); return (await next()).answer; };
   const view = (more = {}) => ({ phase: 'listening', mic: true, task: { state: 'running', open: true, step: 3 }, ...more });
-  const show = (message, more = {}) => send({ ...message, show: true, away: true, hidden: false, home: 0, ...more });
+  const show = (message, more = {}) => send({ ...message, show: true, away: true, hidden: false, at: 0, ...more });
   const seen = new Map();
   let sampling = true;
   try {
@@ -92,15 +85,9 @@ async function main() {
     console.log('ok: a floating window that cannot become active, on every desktop, left out of pictures of the screen');
 
     const times = [];
-    for (let i = 0; i < 12; i += 1) { const what = i % 2 ? 'mic' : 'stop'; const at = performance.now(); send({ press: what }); assert.equal((await next()).do, i % 2 ? 'mic-off' : 'stop'); times.push(performance.now() - at); show(barMessage(view({ task: { state: 'running', open: true, step: i } }), 'zh')); await sleep(40); }
+    for (let i = 0; i < 12; i += 1) { const at = performance.now(); send({ press: true }); assert.equal((await next()).do, 'stop'); times.push(performance.now() - at); show(barMessage(view({ task: { state: 'running', open: true, step: i } }), 'zh')); await sleep(40); }
     assert.ok(Math.max(...times) < 200, `a press took ${Math.max(...times)} ms`);
     console.log(`ok: 12 presses came back, the slowest in ${Math.round(Math.max(...times))} ms`);
-
-    show(barMessage(view({ muted: true }), 'zh'));
-    send({ press: 'mic' });
-    assert.deepEqual([await ask({ hand: 'own' }), await ask({ hand: 4242 }), await ask({ hand: 0 })], [[false, false], [false, false], [true, false]]);
-    assert.equal(came.length, 0, 'a program turned the microphone on');
-    console.log('ok: only a press by hand turns the microphone on, and each press counts once');
 
     show(barMessage(view(), 'zh'), { show: false });
     assert.equal((await ask({ window: true })).visible, false);
@@ -111,13 +98,13 @@ async function main() {
 
     // From here on it is hidden: words are measured, and drawn into files.
     for (const lang of ['zh', 'en', 'ja', 'ko']) {
-      const { micOn, micOff, stop, ...lines } = barWords(lang);
-      const { status, mic, stop: stops, room } = await ask({ widths: Object.values(lines), mics: [micOn, micOff], stops: [stop] });
+      const { stop, ...lines } = barWords(lang);
+      const { status, stop: stops, room } = await ask({ widths: Object.values(lines), stops: [stop] });
       for (const [i, width] of status.entries()) assert.ok(width <= room[0], `${lang}: "${Object.values(lines)[i]}" is ${width} wide, there is room for ${room[0]}`);
-      assert.ok(Math.max(...mic) <= room[1] && Math.max(...stops) <= room[2] - 8, `${lang}: ${JSON.stringify({ mic, stops, room })}`);
+      assert.ok(Math.max(...stops) <= room[1] - 8, `${lang}: ${JSON.stringify({ stops, room })}`);
       if (SHOTS) {
         fs.mkdirSync(SHOTS, { recursive: true });
-        for (const [name, more] of [['work', {}], ['ask', { task: { state: 'waiting', open: true, step: 3 } }], ['muted', { muted: true, task: { state: 'idle', open: false } }], ['lost', { phase: 'reconnecting' }]]) for (const dark of [false, true]) {
+        for (const [name, more] of [['work', {}], ['ask', { task: { state: 'waiting', open: true, step: 3 } }], ['idle', { task: { state: 'idle', open: false } }], ['lost', { phase: 'reconnecting' }]]) for (const dark of [false, true]) {
           show(barMessage(view(more), lang), { show: false });
           await ask({ draw: path.join(SHOTS, `bar-${name}-${lang}-${dark ? 'dark' : 'light'}.png`), dark });
         }

@@ -170,26 +170,13 @@ try {
   await until('!document.querySelector(".mgo-main") && [...document.querySelectorAll("textarea,[contenteditable=true]")].some((el) => el.checkVisibility())', 'the conversation from the sidebar');
   await apart('chat-call');
 
-  // ------------------------------------------------------------ the microphone's switch
+  // ------------------------------------------------------------ another tab in front of the page
   const soundSince = (from) => voice.last.received.slice(from).filter((event) => event.type === 'input_audio_buffer.append').map((event) => new Int16Array(Uint8Array.from(Buffer.from(event.audio, 'base64')).buffer));
   const loudest = (pieces) => pieces.reduce((most, piece) => piece.reduce((a, b) => Math.max(a, Math.abs(b)), most), 0);
   const seconds = (pieces) => pieces.reduce((sum, piece) => sum + piece.length, 0) / 16_000;
-  await press('麦克风已打开');
-  await barSays(/已停止收音/);
-  let from = voice.last.received.length + 5;
-  await new Promise((r) => { setTimeout(r, 5500); });
-  assert.ok(seconds(soundSince(from)) > 3 && loudest(soundSince(from)) === 0, `muted: ${seconds(soundSince(from))} s, the loudest ${loudest(soundSince(from))}`);
-  await apart('chat-muted');
-  await press('麦克风已关闭');
-  await barSays(/正在听/);
-  from = voice.last.received.length;
-  await waitFor(() => loudest(soundSince(from)) > 3000, 'the microphone\'s sound again');
-  step('the microphone\'s switch: silence goes out while it is off, and sound again after it');
-
-  // ------------------------------------------------------------ another tab in front of the page
   const back = await page.hide();
   if (await evaluate('document.visibilityState') === 'hidden') {
-    from = voice.last.received.length;
+    const from = voice.last.received.length;
     const at = Date.now();
     voice.script = (last) => (last?.heard === '你还在吗' ? { say: '我在。', pieces: 3 } : { say: '嗯。', pieces: 1 });
     await hear('你还在吗');
