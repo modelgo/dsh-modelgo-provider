@@ -107,6 +107,11 @@ try {
     await page.resize(1280, 860);
   };
   const press = (words, scope = 'document', ms = 8000) => until(`(() => { const b = [...${scope}.querySelectorAll('button,[role=button],[role=radio],[role=option],label')].find((b) => !b.disabled && ((b.getAttribute('aria-label') ?? '') === ${JSON.stringify(words)} || b.innerText?.trim() === ${JSON.stringify(words)})); if (!b) return false; b.click(); return true; })()`, `a button "${words}"`, ms);
+  /** With the mouse, as the user does it: what turns the microphone on takes no click made by a script in the page. */
+  const pressByHand = async (words) => {
+    const at = JSON.parse(await until(`(() => { const b = [...document.querySelectorAll('button')].find((b) => !b.disabled && ((b.getAttribute('aria-label') ?? '') === ${JSON.stringify(words)} || b.innerText?.trim() === ${JSON.stringify(words)})); if (!b) return false; const { x, y, width, height } = b.getBoundingClientRect(); const at = [x + width / 2, y + height / 2]; return b.contains(document.elementFromPoint(...at)) && JSON.stringify(at); })()`, `a button "${words}" in reach`));
+    await page.click(...at);
+  };
   const showPlugin = async () => { await press('ModelGo'); await until('document.querySelector(".mgo-main")?.checkVisibility()', 'the plugin\'s page'); };
   const bar = () => evaluate('document.querySelector(".mgo-voice")?.innerText ?? ""');
   const barSays = (pattern, what = String(pattern), ms) => waitFor(async () => { const text = await bar(); return pattern.test(text) && text; }, `${what} on the bar`, ms).catch(async (error) => { throw new Error(`${error.message}\nit says: ${await bar()}`); });
@@ -170,13 +175,29 @@ try {
   await until('!document.querySelector(".mgo-main") && [...document.querySelectorAll("textarea,[contenteditable=true]")].some((el) => el.checkVisibility())', 'the conversation from the sidebar');
   await apart('chat-call');
 
-  // ------------------------------------------------------------ another tab in front of the page
+  // ------------------------------------------------------------ the microphone's switch
   const soundSince = (from) => voice.last.received.slice(from).filter((event) => event.type === 'input_audio_buffer.append').map((event) => new Int16Array(Uint8Array.from(Buffer.from(event.audio, 'base64')).buffer));
   const loudest = (pieces) => pieces.reduce((most, piece) => piece.reduce((a, b) => Math.max(a, Math.abs(b)), most), 0);
   const seconds = (pieces) => pieces.reduce((sum, piece) => sum + piece.length, 0) / 16_000;
+  await pressByHand('麦克风已打开');
+  await barSays(/已停止收音/);
+  let from = voice.last.received.length + 5;
+  await new Promise((r) => { setTimeout(r, 5500); });
+  assert.ok(seconds(soundSince(from)) > 3 && loudest(soundSince(from)) === 0, `muted: ${seconds(soundSince(from))} s, the loudest ${loudest(soundSince(from))}`);
+  await apart('chat-muted');
+  await press('麦克风已关闭');
+  await new Promise((r) => { setTimeout(r, 500); });
+  assert.match(await bar(), /已停止收音/, 'a script in the page turned the microphone on');
+  await pressByHand('麦克风已关闭');
+  await barSays(/正在听/);
+  from = voice.last.received.length;
+  await waitFor(() => loudest(soundSince(from)) > 3000, 'the microphone\'s sound again');
+  step('the microphone\'s switch: silence goes out while it is off, and sound again after it');
+
+  // ------------------------------------------------------------ another tab in front of the page
   const back = await page.hide();
   if (await evaluate('document.visibilityState') === 'hidden') {
-    const from = voice.last.received.length;
+    from = voice.last.received.length;
     const at = Date.now();
     voice.script = (last) => (last?.heard === '你还在吗' ? { say: '我在。', pieces: 3 } : { say: '嗯。', pieces: 1 });
     await hear('你还在吗');

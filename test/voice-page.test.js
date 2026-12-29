@@ -147,7 +147,7 @@ test('the four states, each with its own mark, and the task as the log has it', 
 test('nothing in the bar confirms anything: waiting for a click, it only leads to the conversation', async () => {
   const it = await page();
   await it.open({ task: task({ state: 'waiting' }) });
-  assert.deepEqual(it.bar.find((node) => node.type === 'button').map((node) => node.props['aria-label'] ?? node.children.join('')), ['结束通话', '去会话里确认', '停止 Esc']);
+  assert.deepEqual(it.bar.find((node) => node.type === 'button').map((node) => node.props['aria-label'] ?? node.children.join('')), ['麦克风已打开', '结束通话', '去会话里确认', '停止 Esc']);
 });
 
 test('paused: the microphone is let go, and only the user\'s click opens it again', async () => {

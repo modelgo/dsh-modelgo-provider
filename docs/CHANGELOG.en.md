@@ -11,7 +11,7 @@
 - 🆕 **Voice call** (off by default; Usage page): operate the computer by voice; interrupt any time, Esc stops. Commands, file changes and clicks wait for your OK, not reading or one-line typing. Your voice goes to ModelGo's voice model, billed by use: [Privacy](privacy.en.md#voice-calls).
 - 🆕 On a Mac, one click can allow voice work in an app with a known identifier until the call ends. Sending, deleting, paying and nameless buttons are still asked about; not all can be recognised. Chat, payment and browsers are left out.
 - 🆕 On a Mac, opening apps and websites, searching and changing the volume during a call are done at once, without a click; with a time in the sentence you are asked first. The voice call card has a switch for it.
-- 🆕 On a Mac, a small floating bar appears when you leave DSH during a call: see the current step and stop the task. To confirm something you still go back to DSH. The voice call card has a switch for it.
+- 🆕 On a Mac, a small floating bar appears when you leave DSH during a call: see the current step, stop the task, turn the microphone off or on. To confirm something you still go back to DSH. The voice call card has a switch for it.
 - ⚡ The picks by use follow the scores and prices of 2026-12-28: under **Everyday questions**, Top score is now gpt-6.3-astra and Balanced is gemini-4-carbon.
 
 ## 0.14.2

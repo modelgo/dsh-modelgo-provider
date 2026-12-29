@@ -47,7 +47,7 @@ test('each state of a call has its line; what only the user can do comes first',
     [{ task: task({ state: 'finished', said: '好了' }) }, 'finished', 'work'],
     [{ task: task({ state: 'finished', more: true }) }, 'background', 'work'],
     [{ task: task({ state: 'failed' }) }, 'failed', 'ask'],
-    [{ phase: 'paused', mic: false }, 'deaf', 'wait'],
+    [{ muted: true }, 'deaf', 'wait'],
   ]) assert.deepEqual(barState(view(more)), [key, tone], JSON.stringify(more));
   assert.deepEqual(barState(view({ task: task({ state: 'finished' }) }), true), ['listening', 'hear'], 'they have been back');
 });
@@ -64,8 +64,8 @@ test('only the plugin\'s own words and a number go out: nothing said, no title, 
     }
     assert.ok(it.program.got.length > 10);
     for (const line of it.program.got) {
-      assert.deepEqual(Object.keys(line).sort(), ['at', 'away', 'canStop', 'hidden', 'show', 'stopText', 'text', 'tone']);
-      for (const text of [line.text, line.stopText]) assert.ok(words.has(text), `${lang}: ${text}`);
+      assert.deepEqual(Object.keys(line).sort(), ['at', 'away', 'canStop', 'hidden', 'mic', 'micText', 'show', 'stopText', 'text', 'tone']);
+      for (const text of [line.text, line.micText, line.stopText]) assert.ok(words.has(text), `${lang}: ${text}`);
       assert.match(line.tone, /^(hear|wait|work|ask)$/);
     }
     assert.match(it.program.raw, /^[\x20-\x7e]+\n$/, 'ASCII, one line');
@@ -198,16 +198,16 @@ test('stop is out of reach where the stop key would do nothing', () => {
 });
 
 // ------------------------------------------------------------ what it may say
-test('one thing can be done from it; anything else is nothing', async () => {
+test('two things can be done from it; anything else is nothing', async () => {
   const it = bar({ programs: [{ ready: false }] });
   it.program.say({ do: 'stop' });
   assert.deepEqual(it.acts, [], 'not before it is there');
   it.program.say({ do: 'ready' });
-  for (const line of ['{"do":"stop","extra":1}', '', 'stop', '{', '[]', 'null', '"stop"', '{"do":["stop"]}', '{"do":"allow"}', '{"do":"approve","id":1}', '{"do":"mic"}', '{"do":"mic-on"}', '{"do":"unmute"}', '{"do":"end"}', '{"do":"constructor"}', '{"stop":true}', '{"do":"STOP"}']) it.program.say(line);
+  for (const line of ['{"do":"stop","extra":1}', '', 'stop', '{', '[]', 'null', '"stop"', '{"do":["stop"]}', '{"do":"allow"}', '{"do":"approve","id":1}', '{"do":"mic"}', '{"do":"end"}', '{"do":"constructor"}', '{"stop":true}', '{"do":"STOP"}']) it.program.say(line);
   assert.deepEqual(it.acts, []);
-  it.program.stdout.emit('data', '{"do":"st');
-  it.program.stdout.emit('data', 'op"}\n{"do":"stop"}\n');
-  assert.deepEqual(it.acts, ['stop', 'stop']);
+  it.program.stdout.emit('data', '{"do":"mic-');
+  it.program.stdout.emit('data', 'off"}\n{"do":"mic-on"}\n{"do":"stop"}\n');
+  assert.deepEqual(it.acts, ['mic-off', 'mic-on', 'stop']);
   assert.equal(it.made.length, 1);
   it.program.stdout.emit('data', 'x'.repeat(5000));
   assert.deepEqual(it.made[0].killed, ['SIGKILL'], 'no end of a line: this is not the script');
