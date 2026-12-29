@@ -3751,7 +3751,7 @@ window.__ModuleLoader__.load({
      * arrive and the last one wins; a failed write puts back what is stored.
      */
     function useModels(t, call, version) {
-      const state = useLoad(call, 'models', version);
+      const state = useLoad(call && hearMarks(call), 'models', version);
       const [draft, setDraft] = useState(undefined);
       const [message, setMessage] = useState(undefined);
       const data = state.value;
@@ -5181,6 +5181,7 @@ window.__ModuleLoader__.load({
       const batch = freshBatch(freshValue);
       const batchKey = batch.map((m) => m.id).join(',');
       useEffect(() => { if (call && picked === 'models' && batch.length) void closeFresh(batch); }, [picked, batchKey]);
+      useEffect(() => { if (picked === 'models') recheckMarks(); }, [picked]);
       /** Opens the Models tab at one model's row. */
       const showModel = (id) => { setTab('models'); setFocus((was) => ({ id, n: (was?.n ?? 0) + 1 })); };
       // A session offer may open the sidebar before its model list has loaded.
@@ -7628,13 +7629,6 @@ window.__ModuleLoader__.load({
     })();
     const clock = (t, time) => new Date(time).toLocaleTimeString(t === ZH ? 'zh-CN' : 'en', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
-    /** This switch's words where the page itself has only English (zh and en are in ZH and EN). */
-    const MARKS_WORDS = Object.freeze({
-      ja: { title: 'モデル選択にアイコンと割引を表示', hint: '「New」ラベルも含みます。オフにすると DSH 本来の表示に戻ります。' },
-      ko: { title: '모델 선택기에 아이콘과 할인 표시', hint: '‘New’ 라벨도 포함됩니다. 끄면 DSH 원래 모습으로 돌아갑니다.' },
-    });
-    const marksWords = (t) => MARKS_WORDS[/^(ja|ko)\b/i.exec(document.documentElement.lang || navigator.language || '')?.[1].toLowerCase()] ?? { title: t.marksSetting, hint: t.marksSettingHint };
-
     /** The switch for the logos and labels in the model picker (`pickerMarks.enabled`), on a Host that has it. */
     function MarksSetting({ t, call, enabled, locked }) {
       const [saving, setSaving] = useState(false);
@@ -7645,22 +7639,25 @@ window.__ModuleLoader__.load({
         marks.listeners.add(listener);
         return () => marks.listeners.delete(listener);
       }, []);
+      const checked = marks.enabled ?? enabled;
+      // It turns out to be stored after all, now or at a later look: then nothing failed.
+      const failed = error && error.wanted !== checked;
+      useEffect(() => { if (error && !failed) setError(undefined); }, [error, failed]);
       if (enabled === undefined) return null;
       const change = async (event) => {
         const next = event.target.checked;
         setSaving(true);
         setError(undefined);
-        try { await saveMarks(call, next); } catch (err) { setError(t.saveFailed(describe(t, err))); } finally { setSaving(false); }
+        try { await saveMarks(call, next); } catch (err) { setError({ wanted: next, text: t.saveFailed(describe(t, err)) }); } finally { setSaving(false); }
       };
-      const words = marksWords(t);
       return h('div', { className: 'mgo-row mgo-fresh-setting' },
         h('div', { className: 'mgo-grow' },
-          h('h3', { className: 'mgo-title' }, words.title),
-          h('p', { id: 'mgo-marks-hint', className: 'mgo-note' }, words.hint),
-          error ? h('p', { className: 'mgo-msg bad', role: 'alert' }, error) : null),
+          h('h3', { className: 'mgo-title' }, t.marksSetting),
+          h('p', { id: 'mgo-marks-hint', className: 'mgo-note' }, t.marksSettingHint),
+          failed ? h('p', { className: 'mgo-msg bad', role: 'alert' }, error.text) : null),
         h('input', {
-          type: 'checkbox', role: 'switch', className: 'mgo-switch', 'aria-label': words.title, 'aria-describedby': 'mgo-marks-hint',
-          checked: marks.enabled ?? enabled, disabled: locked || saving || !call, onChange: change,
+          type: 'checkbox', role: 'switch', className: 'mgo-switch', 'aria-label': t.marksSetting, 'aria-describedby': 'mgo-marks-hint',
+          checked, disabled: locked || saving || !call, onChange: change,
         }));
     }
 
@@ -8174,7 +8171,9 @@ window.__ModuleLoader__.load({
      * connection is new, is heard, so that every open window follows, and an edited configuration file counts too.
      */
     const PICKER_RULE = `[data-provider-id="${ROUTE}"][data-model-id]{`;
-    const marks = { enabled: undefined, asked: 0, saving: 0, listeners: new Set() };
+    // `unsure`: the last question failed, so what is shown may be out of date.
+    const marks = { enabled: undefined, asked: 0, saving: 0, unsure: false, retry: undefined, listeners: new Set() };
+    const MARKS_RETRY_MS = [1000, 4000, 15_000];
     // Known by its first rule, so the one the page was loaded with is found too, whichever version sent it.
     const markSheets = () => [...document.querySelectorAll('style')].filter((sheet) => sheet.textContent.startsWith(PICKER_RULE));
     const showMarks = ({ enabled, style }) => {
@@ -8186,35 +8185,64 @@ window.__ModuleLoader__.load({
         document.head.appendChild(sheet);
       }
       marks.enabled = enabled;
+      marks.unsure = false;
       for (const listener of marks.listeners) listener();
     };
-    /** Ask what holds now. Only the last question's answer counts, and none while a choice made here is being stored. */
-    const loadMarks = async () => {
+    /**
+     * Ask what holds now. Only the last question's answer counts, and none while a choice made here is being stored.
+     * A question that failed is asked again, a few times, further and further apart.
+     */
+    const loadMarks = async (failures = 0) => {
+      clearTimeout(marks.retry);
       if (!pageConnection || marks.saving) return;
       const mine = marks.asked += 1;
       let value;
-      try { value = await caller(pageConnection)('pickerMarks', { style: !markSheets().length }); } catch { return; }
+      try { value = await caller(pageConnection)('pickerMarks', { style: !markSheets().length }); } catch {
+        if (mine !== marks.asked) return;
+        marks.unsure = true;
+        if (failures < MARKS_RETRY_MS.length) marks.retry = setTimeout(() => void loadMarks(failures + 1), MARKS_RETRY_MS[failures]);
+        return;
+      }
       if (mine === marks.asked && typeof value?.enabled === 'boolean') showMarks(value);
     };
+    /** Back on the Models tab after every question failed: one more. */
+    const recheckMarks = () => { if (marks.unsure) void loadMarks(); };
+    /** The model list's read says how the setting is, too: taken over, unless something newer was asked or chosen meanwhile. */
+    const hearMarks = (call) => async (...args) => {
+      const since = marks.asked;
+      const value = await call(...args);
+      if (typeof value?.pickerMarks === 'boolean' && pageConnection && !marks.saving && since === marks.asked) {
+        marks.asked += 1;
+        clearTimeout(marks.retry);
+        showMarks({ enabled: value.pickerMarks });
+        if (value.pickerMarks && !markSheets().length) void loadMarks();
+      }
+      return value;
+    };
+    /** However it ends, what holds is asked afterwards: a choice can be stored and its answer lost. */
     const saveMarks = async (call, enabled) => {
+      clearTimeout(marks.retry);
       marks.saving += 1;
-      marks.asked += 1;
+      const mine = marks.asked += 1;
       try {
         await call('savePickerMarks', { enabled });
-        if (!enabled) showMarks({ enabled });
-      } finally { marks.saving -= 1; }
-      await loadMarks();
+        // Not once another choice was made or the plugin is gone from the page.
+        if (pageConnection && mine === marks.asked) showMarks({ enabled });
+      } finally {
+        marks.saving -= 1;
+        await loadMarks();
+      }
     };
     /** @returns how to stop following the setting. */
     const followMarks = (ctx) => {
       let timer;
       // Once more a moment later, as the plugin may take the change in only then.
-      const told = () => { void loadMarks(); clearTimeout(timer); timer = setTimeout(loadMarks, 800); };
+      const told = () => { void loadMarks(); clearTimeout(timer); timer = setTimeout(() => void loadMarks(), 800); };
       const offs = [
         () => ctx.remote.$on('settings/document-updated', told),
-        () => ctx.on('connection/reset', loadMarks),
+        () => ctx.on('connection/reset', () => void loadMarks()),
       ].map((listen) => { try { return listen(); } catch { return undefined; } });
-      return () => { clearTimeout(timer); marks.asked += 1; for (const off of offs) if (typeof off === 'function') off(); };
+      return () => { clearTimeout(timer); clearTimeout(marks.retry); marks.asked += 1; for (const off of offs) if (typeof off === 'function') off(); };
     };
 
     /** Beside "ModelGo" in the sidebar while a batch waits: the count, or a dot on the collapsed rail. Never interactive. */

@@ -82,9 +82,9 @@ An image can take from several seconds to several minutes, depending on the mode
 
 ## Logos and discounts in the model picker
 
-In a conversation’s model picker and on its model button, ModelGo models carry three things beside their name: the vendor’s logo, a “New” label and a discount label (the two labels need DSH 0.2.2 or later). “New” and the discount follow the same rules as on the Models tab.
+In a conversation’s model picker and on its model button, every ModelGo model has its vendor’s logo beside its name; “New” and discount labels appear only while cost estimates are on and the catalog has the data for them (DSH 0.2.2 or later). “New” and the discount follow the same rules as on the Models tab.
 
-To do without them, turn off **Logos and discounts in the model picker** at the bottom of the Models tab, or set `pickerMarks.enabled` to `false`. All three go and the picker has DSH’s own look again, at once and without a restart. The Models tab keeps its logos, “New” tags and discounts, and which models the picker lists and what they are called does not change.
+To do without them, turn off **Logos and discounts in the model picker** at the bottom of the Models tab, or set `pickerMarks.enabled` to `false`. Logos and labels go and the picker has DSH’s own look again, without a restart: at once with the switch, and once DSH has read the file if you edit the configuration. The Models tab keeps its logos, “New” tags and discounts, and which models the picker lists and what they are called does not change.
 
 ## Newly launched models
 

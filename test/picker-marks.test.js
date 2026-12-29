@@ -57,7 +57,7 @@ test('off: no stylesheet, no "New", no discount; the same models under the same 
   assert.deepEqual((await plugin.call('pickerMarks', { style: true })).value, { enabled: false }, 'no stylesheet to put in');
 }));
 
-test('switched while DSH runs, either way: the picker is told to read its list again, once, and has the other look at once', withPlugin({}, async ({ plugin, picker, at }) => {
+test('switched while DSH runs, either way: the plugin says once that the list changed, and the picker has the other look at once', withPlugin({}, async ({ plugin, picker, at }) => {
   await picker();
   const told = () => plugin.emitted.splice(0).filter(([name]) => name === 'llm/models-updated').length;
   told();
@@ -93,20 +93,25 @@ test('the switch stores pickerMarks.enabled, true or false only, and not where t
 
 // ------------------------------------------------------------------ the page
 const PAGE = 'main#modelgo-usage';
-const NAMES = { zh: '模型选择框显示图标和折扣', en: 'Logos and discounts in the model picker', ja: 'モデル選択にアイコンと割引を表示', ko: '모델 선택기에 아이콘과 할인 표시' };
-/** A page beside a Host that keeps the setting. `state.enabled` is what is stored; `state.hold`, a promise answers wait for. */
+// As the rest of the tab, which has Chinese and English.
+const ENGLISH = 'Logos and discounts in the model picker';
+const NAMES = { zh: '模型选择框显示图标和折扣', en: ENGLISH, ja: ENGLISH, ko: ENGLISH };
+const RETRIES = [1000, 4000, 15_000];
+/** A page beside a Host that keeps the setting. `state.enabled` is what is stored; `state.hold`, a promise answers wait for;
+ * `state.lost`, a choice is stored and its answer lost; `state.deaf`, what holds cannot be read; `state.storing` and `state.listing`, promises storing and the model list wait for. */
 const openPage = async ({ enabled = true, styles = enabled ? [LOGOS] : [], lang = 'zh', writable = true, refuse, older = false } = {}) => {
   const state = { enabled, saved: [] };
   const timers = [];
   const row = { id: 'gpt-5', defaultName: 'gpt-5', name: '', shown: true, text: true, image: false, contextWindow: 1000 };
   const client = loadClient({
     lang, styles: ['body{color:red}', ...styles],
-    timers: { setTimeout: (run, ms) => { timers.push({ run, ms }); return timers.length; }, clearTimeout: (id) => { if (timers[id - 1]) timers[id - 1].run = () => {}; } },
+    timers: { setTimeout: (run, ms) => { timers.push({ run, ms, waits: true }); return timers.length; }, clearTimeout: (id) => { if (timers[id - 1]) Object.assign(timers[id - 1], { run: () => {}, waits: false }); } },
     answer: async (name, payload) => {
       if (older && /pickerMarks/i.test(name)) return { ok: false, error: { code: 'modelgo/FAILED', message: 'no such call' } };
-      if (name === 'models') return { ok: true, value: { models: [row], showNew: true, untouched: true, pinned: 0, writable, ...(older ? {} : { pickerMarks: state.enabled }) } };
+      if (name === 'models') { const value = { models: [row], showNew: true, untouched: true, pinned: 0, writable, ...(older ? {} : { pickerMarks: state.enabled }) }; await state.listing; return { ok: true, value }; }
+      if (name === 'pickerMarks' && state.deaf) throw new Error('timed out');
       if (name === 'pickerMarks') { const value = { enabled: state.enabled, ...(state.enabled && payload.style ? { style: LOGOS } : {}) }; await state.hold; return { ok: true, value }; }
-      if (name === 'savePickerMarks') { state.saved.push(payload.enabled); if (refuse) return { ok: false, error: { code: 'modelgo/FAILED', message: refuse } }; state.enabled = payload.enabled; return { ok: true, value: {} }; }
+      if (name === 'savePickerMarks') { state.saved.push(payload.enabled); if (refuse) return { ok: false, error: { code: 'modelgo/FAILED', message: refuse } }; state.enabled = payload.enabled; await state.storing; if (state.lost) throw new Error('timed out'); return { ok: true, value: {} }; }
       return { ok: false, error: { code: 'modelgo/MISSING_CREDENTIAL', message: '' } };
     },
   });
@@ -119,10 +124,12 @@ const openPage = async ({ enabled = true, styles = enabled ? [LOGOS] : [], lang 
     toggle: () => page.find((n) => n.props.role === 'switch' && n.props['aria-label'] === NAMES[lang])[0],
     asked: () => client.calls.filter(({ method }) => method === 'modelgo.pickerMarks').length,
     later: async () => { for (const timer of timers.splice(0)) if (timer.ms === 800) timer.run(); await turns(); },
+    /** Lets the next wait after a failed question pass. @returns how long it was, or undefined without one. */
+    retry: async () => { const timer = timers.find((one) => one.waits && RETRIES.includes(one.ms)); if (!timer) return undefined; timer.waits = false; timer.run(); await turns(); return timer.ms; },
   };
 };
 
-test('the switch is on the Models tab, in all four languages, on by default, and locked where nothing can be stored', async () => {
+test('the switch is on the Models tab, in the tab\'s own language, on by default, and locked where nothing can be stored', async () => {
   for (const lang of Object.keys(NAMES)) {
     const { toggle } = await openPage({ lang });
     assert.equal(toggle()?.props.checked, true, lang);
@@ -201,10 +208,135 @@ test('a choice that could not be stored leaves everything as it was and says so'
   assert.match(page.text(), /disk is full/);
 });
 
-test('nothing is asked about the picker until something changed, on or off, and the page watches nothing for it', async () => {
+test('nothing is asked about the picker until DSH says something changed or it is connected anew, on or off, and the page watches nothing for it', async () => {
   for (const enabled of [true, false]) {
     const { asked, client } = await openPage({ enabled });
     assert.equal(asked(), 0);
     assert.equal(client.sheets.filter(({ textContent }) => textContent === LOGOS).length, enabled ? 1 : 0);
   }
+});
+
+test('stored, but the answer was lost: the page looks what holds, follows it, and does not say it was not saved', async () => {
+  for (const enabled of [true, false]) {
+    const { state, toggle, page, logos } = await openPage({ enabled });
+    state.lost = true;
+    await toggle().props.onChange({ target: { checked: !enabled } });
+    await page.settle();
+    assert.deepEqual([logos(), toggle().props.checked, toggle().props.disabled], [enabled ? 0 : 1, !enabled, false]);
+    assert.doesNotMatch(page.text(), /没有保存/);
+  }
+});
+
+test('what holds could not be read after the choice: it is asked again, further and further apart, and the page is right after', async () => {
+  // Stored and confirmed: only the logos' stylesheet is missing until then.
+  const on = await openPage({ enabled: false });
+  on.state.deaf = true;
+  await on.toggle().props.onChange({ target: { checked: true } });
+  await on.page.settle();
+  assert.deepEqual([on.logos(), on.toggle().props.checked], [0, true]);
+  on.state.deaf = false;
+  assert.equal(await on.retry(), 1000);
+  assert.equal(on.logos(), 1);
+  assert.equal(await on.retry(), undefined, 'answered, so not asked again');
+  // The answer lost as well: "not saved" stands until it is known to be stored.
+  const off = await openPage();
+  Object.assign(off.state, { lost: true, deaf: true });
+  await off.toggle().props.onChange({ target: { checked: false } });
+  await off.page.settle();
+  assert.match(off.page.text(), /没有保存/);
+  assert.equal(await off.retry(), 1000);
+  off.state.deaf = false;
+  assert.equal(await off.retry(), 4000);
+  await off.page.settle();
+  assert.deepEqual([off.logos(), off.toggle().props.checked], [0, false]);
+  assert.doesNotMatch(off.page.text(), /没有保存/);
+  // Another window turns it on again: what failed before is not said anew.
+  off.state.enabled = true;
+  off.client.emit('settings/document-updated', 'modelgo');
+  await turns();
+  await off.page.settle();
+  assert.equal(off.toggle().props.checked, true);
+  assert.doesNotMatch(off.page.text(), /没有保存/);
+});
+
+test('questions that keep failing end after three more, or when the plugin leaves the page', async () => {
+  const { client, state, asked, retry } = await openPage();
+  state.deaf = true;
+  client.emitOwn('connection/reset');
+  await turns();
+  for (const ms of RETRIES) assert.equal(await retry(), ms);
+  assert.equal(await retry(), undefined);
+  assert.equal(asked(), 4);
+  client.emitOwn('connection/reset');
+  await turns();
+  client.dispose();
+  assert.equal(await retry(), undefined);
+  assert.equal(asked(), 5);
+});
+
+test('connected anew while a choice is being stored: what holds is asked once that has ended, lost answer or not', async () => {
+  for (const lost of [false, true]) {
+    const { client, state, toggle, page, logos, asked } = await openPage();
+    let stored;
+    Object.assign(state, { lost, storing: new Promise((done) => { stored = done; }) });
+    const saved = toggle().props.onChange({ target: { checked: false } });
+    client.emitOwn('connection/reset');
+    await turns();
+    assert.equal(asked(), 0, 'not while it is under way');
+    stored();
+    await saved;
+    await page.settle();
+    assert.deepEqual([asked(), logos(), toggle().props.checked], [1, 0, false]);
+  }
+});
+
+test('the page opened again takes over what the model list says, logos included; a list asked for before the choice does not undo it', async () => {
+  for (const enabled of [true, false]) {
+    const { client, state, page, logos, toggle } = await openPage({ enabled });
+    await toggle().props.onChange({ target: { checked: enabled } }); // the page now remembers a value of its own
+    page.unmount();
+    state.enabled = !enabled;
+    const again = client.mount(PAGE);
+    await again.settle();
+    assert.equal(again.find((n) => n.props.role === 'switch' && n.props['aria-label'] === NAMES.zh)[0].props.checked, !enabled);
+    assert.equal(logos(), enabled ? 0 : 1);
+  }
+  const { client, state, toggle, page, logos } = await openPage();
+  let answer;
+  state.listing = new Promise((done) => { answer = done; });
+  const again = client.mount(PAGE);
+  await again.settle();
+  await toggle().props.onChange({ target: { checked: false } });
+  answer();
+  await again.settle();
+  await page.settle();
+  assert.deepEqual([logos(), toggle().props.checked], [0, false]);
+});
+
+test('back on the Models tab after every question failed: one more look puts the page right', async () => {
+  const { client, state, page, logos, retry, toggle } = await openPage();
+  Object.assign(state, { enabled: false, deaf: true });
+  client.emitOwn('connection/reset');
+  await turns();
+  while (await retry()) { /* all of them fail */ }
+  state.deaf = false;
+  assert.equal(logos(), 1);
+  const tab = (id) => page.find((n) => n.props.id === `mgo-tab-${id}`)[0];
+  tab('usage').props.onClick();
+  await page.settle();
+  tab('models').props.onClick();
+  await page.settle();
+  assert.deepEqual([logos(), toggle().props.checked], [0, false]);
+});
+
+test('a choice stored after the plugin left the page changes nothing there', async () => {
+  const { client, state, toggle, logos, asked } = await openPage();
+  let stored;
+  state.storing = new Promise((done) => { stored = done; });
+  const saved = toggle().props.onChange({ target: { checked: false } });
+  client.dispose();
+  stored();
+  await saved;
+  await turns();
+  assert.deepEqual([logos(), asked()], [1, 0]);
 });

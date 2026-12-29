@@ -95,6 +95,7 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
   const slots = new Map();
   const remoteListeners = {};
   const ownListeners = {};
+  const undos = [];
   const definitions = [];
   const viewDefs = [];
   const calls = [];
@@ -129,7 +130,7 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
     ...(workspace ? { uiWorkspace: workspace } : {}),
     // DSH's own events in the page (`connection/reset`).
     on: (name, listener) => { (ownListeners[name] ??= new Set()).add(listener); return () => ownListeners[name].delete(listener); },
-    effect: (run) => run(),
+    effect: (run) => { const undo = run(); if (typeof undo === 'function') undos.push(undo); return undo; },
     inject: (names, run) => { if (names.every((name) => services.includes(name) || (name === 'remote.session' && session) || (name === 'remote.pluginManager' && pluginManager) || (name === 'uiWorkspace' && workspace))) run(ctx); },
   };
   client.apply(ctx);
@@ -195,5 +196,7 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
   const pageListeners = () => Object.fromEntries(Object.entries({ ...docListeners, ...winListeners }).filter(([, set]) => set.size).map(([name, set]) => [name, set.size]));
   /** How many of the plugin's listeners a host event has. */
   const listening = (name) => remoteListeners[name]?.size ?? 0;
-  return { slots, definitions, calls, nav, mount, emit, emitOwn, sheets, listening, visible, hidden, onDocument, onWindow, resize, pageListeners };
+  /** The plugin is taken out of the page: what its effects set up is undone. */
+  const dispose = () => { for (const undo of undos.splice(0).reverse()) undo(); };
+  return { slots, definitions, calls, nav, mount, dispose, emit, emitOwn, sheets, listening, visible, hidden, onDocument, onWindow, resize, pageListeners };
 }
