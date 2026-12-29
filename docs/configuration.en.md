@@ -34,7 +34,7 @@ Everything is optional. Override the plugin row in your profile's `cordis.patch.
 | `newModelNotice.enabled` | `true` | Count newly launched models beside ModelGo in the sidebar until the Models tab is opened; the "New" tags and filter stay either way (also off while `pricing.enabled` is off) |
 | `voice.enabled` | `false` | **Voice call**: operate the computer by talking in the DSH window, and interrupt at any time; during a call your voice goes to ModelGo's realtime voice model, charged by use (see [Network and privacy](privacy.en.md#voice-calls)) |
 | `voice.quick` | `true` | During a call, open applications and websites, search and change the volume as soon as you say so, without the main model and without a click; only when DSH and its window are on the same Mac (see [Network and privacy](privacy.en.md#voice-calls)) |
-| `voice.bar` | `true` | During a call, while another app is in front, show a floating bar at the top right of the screen: the current step, a stop button and a microphone switch; only when DSH and its window are on the same Mac (see [Network and privacy](privacy.en.md#voice-calls)) |
+| `voice.bar` | `true` | During a call, while another app is in front, show a floating bar at the top right of the screen: the current step and a stop button; only when DSH and its window are on the same Mac (see [Network and privacy](privacy.en.md#voice-calls)) |
 | `voice.idleSeconds` | `90` | Seconds of silence after which a call turns the microphone off and disconnects, 60–300 |
 | `pricing.catalogURL` | by site | Price catalog address; empty picks the one matching the site address |
 | `catalogTtlMs` | `600000` | How long a fetched model list is reused |
