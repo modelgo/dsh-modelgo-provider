@@ -34,6 +34,7 @@
 | `newModelNotice.enabled` | `true` | Models 탭을 열 때까지 사이드바의 ModelGo 옆에 새 모델 개수 표시. "New" 태그와 필터는 어느 쪽이든 유지됩니다(`pricing.enabled`가 꺼져 있을 때도 표시하지 않음) |
 | `voice.enabled` | `false` | **Voice call**(음성 통화): DSH 창에서 말로 컴퓨터를 조작하고 언제든 끼어들 수 있음. 통화 중 음성은 ModelGo의 실시간 음성 모델로 전송되며 사용량에 따라 과금됩니다([네트워크와 개인정보 보호](privacy.ko.md#음성-통화) 참고) |
 | `voice.quick` | `true` | 통화 중 앱과 사이트 열기, 검색, 음량 조절을 메인 모델이나 클릭 없이 바로 함. DSH와 창이 같은 Mac에 있을 때만 사용 가능([네트워크와 개인정보 보호](privacy.ko.md#음성-통화) 참고) |
+| `voice.bar` | `true` | 통화 중 다른 앱이 앞에 있는 동안 화면 오른쪽 위에 작은 막대를 표시: 현재 단계, 중지 버튼, 마이크 스위치. DSH와 창이 같은 Mac에 있을 때만 사용 가능([네트워크와 개인정보 보호](privacy.ko.md#음성-통화) 참고) |
 | `voice.idleSeconds` | `90` | 통화 중 이 시간(초) 동안 조용하면 마이크를 끄고 연결을 끊음. 60–300 |
 | `pricing.catalogURL` | 사이트별 | 가격 카탈로그 주소. 비어 있으면 사이트 주소에 맞는 것을 고릅니다 |
 | `catalogTtlMs` | `600000` | 가져온 모델 목록을 재사용하는 시간 |

@@ -69,8 +69,9 @@ try {
   const lines = path.join(root, 'detail.txt');
   const helper = path.join(root, 'smoke-detail.mjs');
   fs.writeFileSync(helper, `import fs from 'node:fs';\nexport const name = 'smoke-detail';\nexport const apply = (ctx) => { ctx.on('user-questions/request', (request, next) => { for (const one of request.questions) if (one.id === 'modelgo-voice' && !one.detail) one.detail = fs.readFileSync(${JSON.stringify(lines)}, 'utf8'); return next(); }, { prepend: true }); };\n`);
+  // The floating bar would come up on the screen of whoever runs this: scripts/smoke-bar.mjs is for that.
   const patch = path.join(env.DSH_HOME, 'profiles', 'web', 'cordis.patch.yml');
-  fs.writeFileSync(patch, `- id: modelgo\n  config:\n    sites:\n      modelgo: ${JSON.stringify({ baseURL: voice.url })}\n- id: agent-default-model\n  config: { provider: modelgo, model: gpt-5 }\n- id: workspace-controller\n  config: { documentsDirectory: ${JSON.stringify(home)} }\n- insert:\n    - id: smoke-detail\n      name: ${JSON.stringify(helper)}\n`);
+  fs.writeFileSync(patch, `- id: modelgo\n  config:\n    sites:\n      modelgo: ${JSON.stringify({ baseURL: voice.url })}\n    voice: { bar: false }\n- id: agent-default-model\n  config: { provider: modelgo, model: gpt-5 }\n- id: workspace-controller\n  config: { documentsDirectory: ${JSON.stringify(home)} }\n- insert:\n    - id: smoke-detail\n      name: ${JSON.stringify(helper)}\n`);
   let out = '';
   child = spawn(bin, ['web', '--no-open', '--port', '0'], { env, cwd: home });
   for (const stream of [child.stdout, child.stderr]) stream.on('data', (data) => { out += data; });
@@ -168,6 +169,38 @@ try {
   await evaluate('[...document.querySelectorAll("a,button,[role=button],[role=treeitem],[role=option],li,div")].filter((el) => el.innerText?.trim().split("\\n")[0] === "标题" && el.checkVisibility()).at(-1)?.click()');
   await until('!document.querySelector(".mgo-main") && [...document.querySelectorAll("textarea,[contenteditable=true]")].some((el) => el.checkVisibility())', 'the conversation from the sidebar');
   await apart('chat-call');
+
+  // ------------------------------------------------------------ the microphone's switch
+  const soundSince = (from) => voice.last.received.slice(from).filter((event) => event.type === 'input_audio_buffer.append').map((event) => new Int16Array(Uint8Array.from(Buffer.from(event.audio, 'base64')).buffer));
+  const loudest = (pieces) => pieces.reduce((most, piece) => piece.reduce((a, b) => Math.max(a, Math.abs(b)), most), 0);
+  const seconds = (pieces) => pieces.reduce((sum, piece) => sum + piece.length, 0) / 16_000;
+  await press('麦克风已打开');
+  await barSays(/已停止收音/);
+  let from = voice.last.received.length + 5;
+  await new Promise((r) => { setTimeout(r, 5500); });
+  assert.ok(seconds(soundSince(from)) > 3 && loudest(soundSince(from)) === 0, `muted: ${seconds(soundSince(from))} s, the loudest ${loudest(soundSince(from))}`);
+  await apart('chat-muted');
+  await press('麦克风已关闭');
+  await barSays(/正在听/);
+  from = voice.last.received.length;
+  await waitFor(() => loudest(soundSince(from)) > 3000, 'the microphone\'s sound again');
+  step('the microphone\'s switch: silence goes out while it is off, and sound again after it');
+
+  // ------------------------------------------------------------ another tab in front of the page
+  const back = await page.hide();
+  if (await evaluate('document.visibilityState') === 'hidden') {
+    from = voice.last.received.length;
+    const at = Date.now();
+    voice.script = (last) => (last?.heard === '你还在吗' ? { say: '我在。', pieces: 3 } : { say: '嗯。', pieces: 1 });
+    await hear('你还在吗');
+    await barSays(/你还在吗[\s\S]*我在/, 'the talk going on out of sight');
+    await new Promise((r) => { setTimeout(r, Math.max(0, 6000 - (Date.now() - at))); });
+    const heard = seconds(soundSince(from));
+    const passed = (Date.now() - at) / 1000;
+    assert.ok(heard > passed * 0.9 && loudest(soundSince(from)) > 3000, `out of sight ${heard} s of sound came in ${passed} s`);
+    step(`with the page out of sight the call goes on: ${heard.toFixed(1)} s of sound in ${passed.toFixed(1)} s, and an answer`);
+  } else console.log('not checked: this Chrome does not say that a page behind another tab is hidden');
+  await back();
 
   // ------------------------------------------------------------ a task, and its real state
   let release;
@@ -350,6 +383,12 @@ try {
   if (process.platform === 'darwin') {
     await evaluate('document.getElementById("mgo-voice-quick").click()');
     await waitFor(() => /voice:[\s\S]*quick: false/.test(fs.readFileSync(patch, 'utf8')), 'the switch for small things in the configuration');
+  }
+  assert.equal(await evaluate('document.getElementById("mgo-voice-bar")?.checked ?? null'), process.platform === 'darwin' ? false : null, 'the switch for the floating bar');
+  if (process.platform === 'darwin') {
+    // No call is open: nothing comes up.
+    await evaluate('document.getElementById("mgo-voice-bar").click()');
+    await waitFor(() => /voice:[\s\S]*bar: true/.test(fs.readFileSync(patch, 'utf8')), 'the switch for the floating bar in the configuration');
   }
   assert.doesNotMatch(out, /did not activate|failed to import|mgk_smoke/, out.slice(-2000));
   assert.deepEqual(page.log.filter((line) => /mgo|modelgo|voice/i.test(line)), [], 'errors of the plugin in the page');

@@ -2007,8 +2007,10 @@ window.__ModuleLoader__.load({
       .mgo-voice-dot:not(.wait){animation:mgo-voice-beat 1.4s ease-in-out infinite}
       @keyframes mgo-voice-beat{50%{opacity:.4}}
       @media (prefers-reduced-motion:reduce){.mgo-voice-dot:not(.wait){animation:none}}
-      .mgo-voice-mic{display:grid;color:var(--mgo-ink3);opacity:.6}
-      .mgo-voice-mic.on{color:var(--mgo-bad);opacity:1}
+      .mgo-voice .mgo-voice-mic{display:grid;place-items:center;width:26px;height:26px;padding:0;border:0;border-radius:8px;background:none;color:var(--mgo-ink3);cursor:pointer}
+      .mgo-voice .mgo-voice-mic:disabled{cursor:default;opacity:.6}
+      .mgo-voice .mgo-voice-mic:hover:not(:disabled){background:var(--mgo-hover)}
+      .mgo-voice .mgo-voice-mic.on{color:var(--mgo-bad)}
       .mgo-voice-cost{color:var(--mgo-ink2);font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums}
       .mgo-voice .mgo-voice-end{height:26px;padding:0 9px;border:1px solid var(--mgo-line);border-radius:8px;background:none;color:var(--mgo-ink);font:inherit;font-size:12px;white-space:nowrap;cursor:pointer}
       .mgo-voice .mgo-voice-end:hover,.mgo-voice .mgo-voice-x:hover{background:var(--mgo-hover)}
@@ -8740,13 +8742,14 @@ window.__ModuleLoader__.load({
         name: '语音通话',
         about: '用说话来操作电脑，随时可以打断。通话时，你的声音会发给 ModelGo 的实时语音模型，按用量计费；要办的事会交给当前会话选定的主模型去操作电脑，主模型的用量另计。运行命令、改文件、点按钮这类操作，要你在 DSH 里点了允许才会执行；对一个应用，可以一次允许整个通话，其中看得出是发送、删除、付款这类的仍会每次都问，但不保证都认得出。',
         quick: '小事直接做', quickAbout: '打开应用和网站、搜索、调音量：说完就做，不经过主模型，也不用点允许。',
+        bar: '切到别的应用时显示悬浮条', barAbout: '通话时离开 DSH，屏幕右上角会有一个小条：显示做到第几步，可以停止任务、开关麦克风。',
         hint: '可以用说话来操作电脑，随时打断。', hintGo: '去开启语音通话',
         tips: '建议戴耳机：外放时，它可能把自己的声音当成你在说话。只有点了开始才会打开麦克风，安静一会儿会自动断开。',
         turnOn: '开启语音通话', today: (usd, n) => `今天的语音费用约 ${usd}（${n} 次通话）`, estimate: '按公开价和用量估算，以账单为准。', uncounted: (n) => `另有 ${n} 次回答被打断，服务端没有给出用量，未计入估算。`,
         start: '开始通话', startIn: '开始语音通话', noSession: '先打开一个会话，再开始通话。', where: '通话会用你最近打开的会话。',
         needNew: '需要更新的 DSH 才能使用语音通话。', needSecure: '浏览器只允许在 https 或本机地址上使用麦克风，请换个地址打开 DSH。',
         asking: '等待麦克风权限', connecting: '正在连接', listening: '正在听', hearing: '正在听你说', speaking: '正在回答', working: '正在操作电脑', needsYou: '等你确认', reconnecting: '连接断了，正在重连', announcing: '正在播报结果', paused: '已停止收音',
-        micOn: '麦克风已打开', micOff: '麦克风已关闭', you: '你', ai: '语音', cost: (usd) => `约 ${usd}`,
+        micOn: '麦克风已打开', micOff: '麦克风已关闭', micStop: '关闭麦克风', micStart: '打开麦克风', you: '你', ai: '语音', cost: (usd) => `约 ${usd}`,
         sending: '正在交给主模型', queued: '在排队，主模型还在忙别的事', running: '主模型正在做', step: (n) => `第 ${n} 步`, waiting: '主模型在等你点击确认，口头同意不算。', finished: '主模型已结束，它说：', partly: '这一步做完了，还有后台任务在跑。主模型说：', partlyMute: '这一步做完了，还有后台任务在跑。', minutesLeft: (n) => `通话最长 60 分钟，大约 ${n} 分钟后自动结束。任务会照常继续。`, finishedMute: '主模型已结束，没有留下说明，请到会话里看结果。', failed: '任务失败，没有做完', notTaken: '任务没有交出去', stopped: '任务已停止，没有做完',
         doubt: '语音的说法和实际状态不一致，以这里的任务状态为准。',
         did: { app: (name) => `已打开“${name}”`, site: (name) => `已打开网站 ${name}`, search: (name) => `已搜索“${name}”`, volume: (level) => `音量现在是 ${level}%`, muted: '已静音', unknown: (name) => `没有找到应用“${name}”`, which: (name) => `“${name}”有几个相近的应用，请说是哪一个`, first: (name) => `“${name}”还没有打开过，请先自己打开一次`, address: (name) => `没有打开 ${name}：这里只能直接打开公开网站的首页`, ending: (name) => `没有打开 ${name}：不能确认这个网址的后缀是真的，请再说一遍网址`, slow: (name) => `没有打开 ${name}：查找网站地址太久没有结果`, device: '音量没有变：当前播放设备不支持在电脑上调', failed: (name) => `没有做成${name ? `：${name}` : ''}` },
@@ -8758,13 +8761,14 @@ window.__ModuleLoader__.load({
         name: 'Voice call',
         about: 'Talk to your computer and interrupt at any time. During a call your voice goes to ModelGo\'s realtime voice model, charged by use. Tasks are handed to the main model selected in the conversation, which operates the computer; its use is charged separately. Commands, file changes and button presses run only after you click to allow them in DSH. You can allow one app for the whole call; what looks like sending, deleting or paying there is still asked about each time, but not all of it can be recognised.',
         quick: 'Do small things at once', quickAbout: 'Open apps and websites, search, change the volume: done as soon as you say so, without the main model or a click.',
+        bar: 'Show a floating bar in other apps', barAbout: 'When you leave DSH during a call, a small bar at the top right of the screen shows the current step. You can stop the task and turn the microphone on or off there.',
         hint: 'You can operate your computer by talking, and interrupt at any time.', hintGo: 'Turn on voice calls',
         tips: 'Headphones are recommended: over loudspeakers it may take its own voice for yours. The microphone is on only after you click start, and the call ends by itself after some silence.',
         turnOn: 'Turn on voice calls', today: (usd, n) => `Voice today: about ${usd} (${n} ${n === 1 ? 'call' : 'calls'})`, estimate: 'Estimated from usage at public prices; your bill is what counts.', uncounted: (n) => `${n} interrupted ${n === 1 ? 'answer' : 'answers'} came without usage from the server and ${n === 1 ? 'is' : 'are'} not in the estimate.`,
         start: 'Start call', startIn: 'Start a voice call', noSession: 'Open a conversation first, then start the call.', where: 'The call uses the conversation you opened last.',
         needNew: 'Voice calls need a newer DSH.', needSecure: 'Browsers allow the microphone only over https or on this computer\'s own address. Open DSH there.',
         asking: 'Waiting for microphone access', connecting: 'Connecting', listening: 'Listening', hearing: 'Hearing you', speaking: 'Answering', working: 'Using the computer', needsYou: 'Waiting for your click', reconnecting: 'Connection lost, reconnecting', announcing: 'Telling the result', paused: 'Not listening',
-        micOn: 'Microphone on', micOff: 'Microphone off', you: 'You', ai: 'Voice', cost: (usd) => `about ${usd}`,
+        micOn: 'Microphone on', micOff: 'Microphone off', micStop: 'Turn the microphone off', micStart: 'Turn the microphone on', you: 'You', ai: 'Voice', cost: (usd) => `about ${usd}`,
         sending: 'Handing over to the main model', queued: 'Queued, the main model is still busy', running: 'The main model is working', step: (n) => `Step ${n}`, waiting: 'The main model is waiting for your click. Saying yes does not count.', finished: 'The main model has ended. It says:', partly: 'This step is done; something is still running in the background. The main model says:', partlyMute: 'This step is done; something is still running in the background.', minutesLeft: (n) => `A call lasts 60 minutes at most. This one ends in about ${n} ${n === 1 ? 'minute' : 'minutes'}; the task goes on.`, finishedMute: 'The main model has ended without a word. See the conversation for the result.', failed: 'The task failed and is not done', notTaken: 'The task was not handed over', stopped: 'The task was stopped and is not done',
         doubt: 'What the voice says does not match. The task state here is what counts.',
         did: { app: (name) => `Opened "${name}"`, site: (name) => `Opened the website ${name}`, search: (name) => `Searched for "${name}"`, volume: (level) => `The volume is now ${level}%`, muted: 'Muted', unknown: (name) => `No app called "${name}" was found`, which: (name) => `Several apps are close to "${name}". Say which one`, first: (name) => `"${name}" has never been opened. Open it once yourself first`, address: (name) => `${name} was not opened: only front pages of public websites are opened directly`, ending: (name) => `${name} was not opened: its ending could not be confirmed as a real one. Please say the address again`, slow: (name) => `${name} was not opened: looking up its address took too long`, device: 'The volume did not change: this playback device does not allow it', failed: (name) => `That did not work${name ? `: ${name}` : ''}` },
@@ -8776,7 +8780,7 @@ window.__ModuleLoader__.load({
         name: '音声通話',
         start: '通話を開始', startIn: '音声通話を開始',
         asking: 'マイクの許可を待っています', connecting: '接続中', listening: '聞いています', hearing: 'お話を聞いています', speaking: '回答中', working: 'パソコンを操作中', needsYou: '確認待ち', reconnecting: '接続が切れました。再接続中', announcing: '結果をお知らせ中', paused: 'マイクは停止中',
-        micOn: 'マイクはオン', micOff: 'マイクはオフ', you: 'あなた', ai: '音声', cost: (usd) => `約 ${usd}`,
+        micOn: 'マイクはオン', micOff: 'マイクはオフ', micStop: 'マイクをオフにする', micStart: 'マイクをオンにする', you: 'あなた', ai: '音声', cost: (usd) => `約 ${usd}`,
         sending: 'メインモデルに渡しています', queued: '順番待ちです。メインモデルは別の作業中です', running: 'メインモデルが作業中', step: (n) => `ステップ ${n}`, waiting: 'メインモデルがクリックでの確認を待っています。声での同意は無効です。', finished: 'メインモデルが終了しました。その報告：', partly: 'この手順は終わりましたが、バックグラウンドの処理がまだ動いています。メインモデルの説明：', partlyMute: 'この手順は終わりましたが、バックグラウンドの処理がまだ動いています。', minutesLeft: (n) => `通話は最長 60 分です。あと約 ${n} 分で自動的に終了します。タスクはそのまま続きます。`, finishedMute: 'メインモデルは報告なしで終了しました。会話で結果を確認してください。', failed: '失敗しました。完了していません', notTaken: 'タスクを渡せませんでした', stopped: '停止しました。完了していません',
         doubt: '音声の内容が実際の状態と一致していません。ここのタスク状態が正しい情報です。',
         did: { app: (name) => `「${name}」を開きました`, site: (name) => `サイト ${name} を開きました`, search: (name) => `「${name}」を検索しました`, volume: (level) => `音量は ${level}% になりました`, muted: 'ミュートしました', unknown: (name) => `「${name}」というアプリは見つかりませんでした`, which: (name) => `「${name}」に近いアプリが複数あります。どれか言ってください`, first: (name) => `「${name}」はまだ一度も開かれていません。最初はご自身で開いてください`, address: (name) => `${name} は開いていません。直接開けるのは公開サイトのトップページだけです`, ending: (name) => `${name} は開いていません。アドレスの末尾が実在するか確認できませんでした。もう一度言ってください`, slow: (name) => `${name} は開いていません。サイトのアドレスの確認に時間がかかりすぎました`, device: '音量は変わっていません。この再生機器では変更できません', failed: (name) => `できませんでした${name ? `：${name}` : ''}` },
@@ -8788,7 +8792,7 @@ window.__ModuleLoader__.load({
         name: '음성 통화',
         start: '통화 시작', startIn: '음성 통화 시작',
         asking: '마이크 권한을 기다리는 중', connecting: '연결 중', listening: '듣는 중', hearing: '말씀을 듣는 중', speaking: '답변 중', working: '컴퓨터를 조작하는 중', needsYou: '확인 대기 중', reconnecting: '연결이 끊겨 다시 연결하는 중', announcing: '결과를 알리는 중', paused: '마이크 중지됨',
-        micOn: '마이크 켜짐', micOff: '마이크 꺼짐', you: '나', ai: '음성', cost: (usd) => `약 ${usd}`,
+        micOn: '마이크 켜짐', micOff: '마이크 꺼짐', micStop: '마이크 끄기', micStart: '마이크 켜기', you: '나', ai: '음성', cost: (usd) => `약 ${usd}`,
         sending: '메인 모델에 전달하는 중', queued: '대기 중입니다. 메인 모델이 다른 일을 하고 있습니다', running: '메인 모델이 작업 중', step: (n) => `${n}단계`, waiting: '메인 모델이 클릭 확인을 기다립니다. 말로 한 동의는 인정되지 않습니다.', finished: '메인 모델이 끝냈습니다. 보고 내용:', partly: '이 단계는 끝났지만 백그라운드 작업이 아직 실행 중입니다. 메인 모델의 설명:', partlyMute: '이 단계는 끝났지만 백그라운드 작업이 아직 실행 중입니다.', minutesLeft: (n) => `통화는 최대 60분입니다. 약 ${n}분 뒤 자동으로 끝나며, 작업은 계속됩니다.`, finishedMute: '메인 모델이 설명 없이 끝났습니다. 대화에서 결과를 확인하세요.', failed: '작업이 실패해 완료되지 않았습니다', notTaken: '작업을 전달하지 못했습니다', stopped: '작업이 중지되어 완료되지 않았습니다',
         doubt: '음성 내용이 실제 상태와 다릅니다. 여기 표시된 작업 상태가 맞습니다.',
         did: { app: (name) => `"${name}" 앱을 열었습니다`, site: (name) => `${name} 사이트를 열었습니다`, search: (name) => `"${name}" 검색을 열었습니다`, volume: (level) => `현재 음량은 ${level}%입니다`, muted: '음소거했습니다', unknown: (name) => `"${name}" 앱을 찾지 못했습니다`, which: (name) => `"${name}"와 비슷한 앱이 여러 개입니다. 어느 것인지 말해 주세요`, first: (name) => `"${name}" 앱은 아직 연 적이 없습니다. 처음에는 직접 열어 주세요`, address: (name) => `${name} 사이트를 열지 않았습니다. 공개 사이트의 첫 페이지만 바로 열 수 있습니다`, ending: (name) => `${name} 사이트를 열지 않았습니다. 주소 끝부분이 실제로 있는지 확인하지 못했습니다. 주소를 다시 말해 주세요`, slow: (name) => `${name} 사이트를 열지 않았습니다. 주소를 찾는 데 너무 오래 걸렸습니다`, device: '음량이 바뀌지 않았습니다. 현재 재생 장치에서는 조절할 수 없습니다', failed: (name) => `하지 못했습니다${name ? `: ${name}` : ''}` },
@@ -8880,7 +8884,7 @@ window.__ModuleLoader__.load({
         void context.resume().catch(() => {});
         for (const track of stream.getTracks()) track.onended = () => { if (!stopped) onLost(); };
       } catch (error) { stop(); throw Object.assign(error, { code: 'MIC_NONE' }); }
-      return { stop };
+      return { stop, mute: (on) => { for (const track of stream.getTracks()) track.enabled = !on; } };
     }
     /** The loudspeaker: pieces one after the other, and silence at once. */
     function openSpeaker() {
@@ -8928,7 +8932,7 @@ window.__ModuleLoader__.load({
 
     /**
      * The page's side of a call. What touches the machine is given, so a test has a file for a microphone.
-     * @param io - `mic({ onFrame, onLost })`, `speaker()`, `open(payload, onMessage, signal)` (settles when the call's
+     * @param io - `mic({ onFrame, onLost })` (gives `{ stop, mute }`), `speaker()`, `open(payload, onMessage, signal)` (settles when the call's
      *   answer ends), `call(name, payload)`, `prompt(request)`, `cancel(request)`, `lang()`.
      * @param onChange - after every change of `state`.
      */
@@ -8946,6 +8950,7 @@ window.__ModuleLoader__.load({
         if (live === call) live = undefined;
         return true;
       };
+      const hearNothing = (call, on) => { call.muted = on; call.mic?.mute?.(on); };
       const closeMic = (call) => { call.mic?.stop(); call.mic = undefined; call.fresh = false; call.frames = []; };
       const finish = (call, ended) => { if (teardown(call)) set({ phase: 'idle', view: undefined, ended: ended ? { sessionId: call.sessionId, ...ended } : undefined }); };
 
@@ -8969,6 +8974,8 @@ window.__ModuleLoader__.load({
         return {
           onFrame: (frame) => {
             if (call.over) return;
+            // Turned off, silence goes out instead: the voice model hears that nobody speaks.
+            if (call.muted) frame.fill(0);
             if (gate(frame) && call.speaker.active() && !call.cutting) engine.interrupt();
             if (!call.id) return;
             call.frames.push(frame);
@@ -8981,11 +8988,13 @@ window.__ModuleLoader__.load({
       const message = (call, line) => {
         if (call.over) return;
         switch (line.t) {
-          case 'hello': call.id = line.callId; break;
+          case 'hello': call.id = line.callId; void tellFront(call); break;
           case 'view':
             // The Host turns the microphone off, never on: that takes the user's click.
             // A line from before the user's click still says "off"; that the Host has turned it on is seen when it says so.
             if (line.view.mic) call.fresh = false; else if (!call.fresh) closeMic(call);
+            // While the page's own word on it is on its way, an older line does not count.
+            if (!call.muting) hearNothing(call, line.view.muted === true);
             set({ phase: 'open', view: line.view });
             break;
           case 'audio':
@@ -8997,6 +9006,9 @@ window.__ModuleLoader__.load({
             call.dead = Math.max(call.dead, line.upTo);
             call.speaker.flush();
             break;
+          // Pressed on the floating bar (lib/voice-bar.js), and it takes this page to do it.
+          case 'stop': engine.stop(); break;
+          case 'resume': void engine.resume(); break;
           case 'do': {
             const say = (ok) => io.call('voiceAct', { callId: call.id, action: 'handed', requestId: line.requestId, ok }).catch(() => {});
             Promise.resolve().then(() => io.prompt({ requestId: line.requestId, sessionId: call.sessionId, mode: line.mode, content: [{ type: 'text', text: line.text }] })).then((result) => say(result?.ok !== false), () => say(false));
@@ -9006,6 +9018,27 @@ window.__ModuleLoader__.load({
           case 'end': finish(call, line.reason === 'user' ? undefined : { reason: line.reason, code: line.code, view: line.view }); break;
           default:
         }
+      };
+
+      /** Whether this window is in front, for the floating bar; one word at a time, and always the last one. */
+      const tellFront = async (call) => {
+        if (call.telling || !call.id) return;
+        call.telling = true;
+        while (!call.over && call.front && call.front !== call.told) {
+          call.told = call.front;
+          const [focused, hidden] = call.front.split(' ').map((word) => word === 'true');
+          try { await io.call('voiceAct', { callId: call.id, action: 'front', focused, hidden }); } catch { /* the next one says it */ }
+        }
+        call.telling = false;
+      };
+      engine.front = (focused, hidden) => { if (live) { live.front = `${focused} ${hidden}`; void tellFront(live); } };
+      /** The microphone's switch: off here at once, then on the Host, whose state every display shows. */
+      engine.mute = async (on) => {
+        const call = live;
+        if (!call?.id || !call.mic || call.muting) return;
+        call.muting = true;
+        if (on) hearNothing(call, true);
+        try { await io.call('voiceAct', { callId: call.id, action: on ? 'mute' : 'unmute' }); hearNothing(call, on); set({ view: { ...engine.state.view, muted: on } }); } catch { hearNothing(call, engine.state.view?.muted === true); } finally { call.muting = false; }
       };
 
       /** Silence here first, then the rest: `action` tells the Host. */
@@ -9062,7 +9095,7 @@ window.__ModuleLoader__.load({
           const mic = await io.mic(hearFor(call));
           if (call.over) { mic.stop(); return; }
           // On the call from the first moment, so that whatever ends or pauses it closes the microphone too.
-          Object.assign(call, { mic, fresh: true, frames: [] });
+          Object.assign(call, { mic, fresh: true, frames: [], muted: false });
           const { mic: on } = await io.call('voiceAct', { callId: call.id, action: 'resume' }) ?? {};
           // The Host's own word on how it stands now, also where its lines have not come yet.
           if (on === false) closeMic(call);
@@ -9135,7 +9168,7 @@ window.__ModuleLoader__.load({
       return voice.engine?.state ?? { phase: 'idle' };
     }
 
-    const micGlyph = (size) => glyph(size, 'M8 1.5a2 2 0 0 0-2 2v4a2 2 0 0 0 4 0v-4a2 2 0 0 0-2-2zM3.5 7.5a4.5 4.5 0 0 0 9 0M8 12v2.5M5.5 14.5h5');
+    const micGlyph = (size, off = false) => glyph(size, `M8 1.5a2 2 0 0 0-2 2v4a2 2 0 0 0 4 0v-4a2 2 0 0 0-2-2zM3.5 7.5a4.5 4.5 0 0 0 9 0M8 12v2.5M5.5 14.5h5${off ? 'M2.5 2l11 12' : ''}`);
 
     /** In the header of a conversation, while voice calls are on: a click starts a call that works in it. */
     function VoiceButton({ sessionId }) {
@@ -9157,7 +9190,7 @@ window.__ModuleLoader__.load({
       if (view.phase === 'speaking' || view.phase === 'announcing') return [view.phase, 'say'];
       if (view.phase === 'hearing') return ['hearing', 'hear'];
       if (view.task.open) return ['working', 'work'];
-      return view.phase === 'paused' ? ['paused', 'wait'] : ['listening', 'hear'];
+      return view.phase === 'paused' || view.muted ? ['paused', 'wait'] : ['listening', 'hear'];
     };
     /** DSH's own titles for its tools, in the words of its conversation (zh, en, ja, ko); where DSH says only "Bash" or "Grep", in plain words. */
     const TOOL_WORDS = Object.freeze({
@@ -9242,6 +9275,18 @@ window.__ModuleLoader__.load({
         window.addEventListener('keydown', key, true);
         return () => window.removeEventListener('keydown', key, true);
       }, [open]);
+      const floats = Boolean(voice.info?.bar?.possible);
+      // Whether this window is in front, which decides on the floating bar. Focus that goes on from a frame inside the page tells nobody: so it is also looked at.
+      useEffect(() => {
+        if (!open || !floats) return undefined;
+        const look = () => { const hidden = document.visibilityState === 'hidden'; engine.front(!hidden && document.hasFocus(), hidden); };
+        const soon = () => { look(); setTimeout(look, 0); };
+        look();
+        const timer = setInterval(look, 1000);
+        for (const name of ['focus', 'blur']) window.addEventListener(name, soon);
+        document.addEventListener('visibilitychange', soon);
+        return () => { clearInterval(timer); for (const name of ['focus', 'blur']) window.removeEventListener(name, soon); document.removeEventListener('visibilitychange', soon); };
+      }, [open, floats]);
       // How much room the plugin's page leaves at its foot, so that its last buttons can be scrolled out from under the bar.
       const box = useRef(null);
       useEffect(() => {
@@ -9260,13 +9305,14 @@ window.__ModuleLoader__.load({
       }
       const { view } = state;
       const [head, tone] = voiceHead(state);
+      const hears = Boolean(view?.mic && !view.muted);
       const problem = state.problem ?? view?.problem;
       const task = view?.task;
       return h('section', { ref: box, className: `mgo-voice${tone === 'ask' ? ' ask' : ''}`, 'aria-label': w.name },
         h('div', { className: 'mgo-voice-head' },
           h('i', { className: `mgo-voice-dot ${tone}`, 'aria-hidden': true }),
           h('strong', { role: 'status' }, w[head]),
-          h('span', { className: `mgo-voice-mic${view?.mic ? ' on' : ''}`, role: 'img', title: view?.mic ? w.micOn : w.micOff, 'aria-label': view?.mic ? w.micOn : w.micOff }, micGlyph(14)),
+          h('button', { type: 'button', className: `mgo-voice-mic${hears ? ' on' : ''}`, role: 'switch', 'aria-checked': hears, title: !view?.mic ? w.micOff : hears ? w.micStop : w.micStart, 'aria-label': hears ? w.micOn : w.micOff, disabled: !view?.mic, onClick: () => void engine.mute(hears) }, micGlyph(14, !hears)),
           view?.cost.usd ? h('span', { className: 'mgo-voice-cost' }, w.cost(voiceUsd(view.cost.usd))) : null,
           h('button', { type: 'button', className: 'mgo-voice-end', onClick: () => engine.end() }, w.end)),
         h('div', { className: 'mgo-voice-body' }, problem ? h('p', { className: 'mgo-voice-why', role: 'alert' }, w.why[problem] ?? w.why.HOST) : null,
@@ -9324,8 +9370,8 @@ window.__ModuleLoader__.load({
           })),
         h('p', { id: 'mgo-voice-about', className: 'mgo-note' }, w.about),
         missing ? h('p', { className: 'mgo-note' }, w[missing]) : null,
-        info.enabled && !missing ? h('p', { className: 'mgo-note' }, w.tips) : null,
         // During a call there is nothing to start, and the bar needs the room.
+        info.enabled && !missing && state.phase === 'idle' ? h('p', { className: 'mgo-note' }, w.tips) : null,
         info.enabled && !missing && state.phase === 'idle' ? h('div', { className: 'mgo-row mgo-voice-row' },
           h('button', { type: 'button', className: 'mgo-btn primary', disabled: !voice.session, onClick: () => voice.start(voice.session) }, w.start),
           h('p', { className: 'mgo-note mgo-grow' }, voice.session ? w.where : w.noSession)) : null,
@@ -9335,6 +9381,12 @@ window.__ModuleLoader__.load({
           h('input', {
             id: 'mgo-voice-quick', type: 'checkbox', role: 'switch', className: 'mgo-switch', 'aria-labelledby': 'mgo-voice-quick-title', 'aria-describedby': 'mgo-voice-quick-about', checked: info.quick.enabled === true, disabled: info.writable === false,
             onChange: (event) => { const quick = event.target.checked; change({ quick }, { quick: { ...info.quick, enabled: quick } }); },
+          })) : null,
+        info.enabled && !missing && info.bar?.possible ? h('div', { className: 'mgo-row mgo-voice-quick' },
+          h('div', { className: 'mgo-grow' }, h('p', { id: 'mgo-voice-bar-title', className: 'mgo-title' }, w.bar), h('p', { id: 'mgo-voice-bar-about', className: 'mgo-note' }, w.barAbout)),
+          h('input', {
+            id: 'mgo-voice-bar', type: 'checkbox', role: 'switch', className: 'mgo-switch', 'aria-labelledby': 'mgo-voice-bar-title', 'aria-describedby': 'mgo-voice-bar-about', checked: info.bar.enabled === true, disabled: info.writable === false,
+            onChange: (event) => { const bar = event.target.checked; change({ bar }, { bar: { ...info.bar, enabled: bar } }); },
           })) : null,
         today?.calls || today?.usd ? h('p', { className: 'mgo-note' }, h('strong', null, w.today(voiceUsd(today.usd), today.calls)), ' ', w.estimate, today.uncounted ? ` ${w.uncounted(today.uncounted)}` : '') : null,
         message ? h('p', { className: 'mgo-notice bad', role: 'alert' }, message) : null);

@@ -48,6 +48,7 @@ import { SITES, resolveSites, consoleLink } from './lib/sites.js';
 import { SESSION_CALLS, UsageLog, callOf, summarize, usageRow } from './lib/usage.js';
 import { Activity, DEFAULT_AUTO, PACKAGE, QUIET_MS, UpdateStore, Updater, commandFor, profileKeyOf, profileOf } from './lib/updates.js';
 import { redact, siteRoot } from './lib/util.js';
+import { startBar } from './lib/voice-bar.js';
 import { IDLE_SECONDS, Voice } from './lib/voice.js';
 import { VoiceGate, isVoiceTask } from './lib/voice-gate.js';
 import { noteFor } from './lib/voice-words.js';
@@ -140,6 +141,7 @@ export const Config = z.object({
   voice: z.object({
     enabled: z.boolean().default(false).description('Voice calls in the DSH window: talk, interrupt, and hand tasks to the conversation\'s main model. While a call is open your voice goes to ModelGo\'s realtime voice model, charged by use.'),
     quick: z.boolean().default(true).description('During a call, open applications and websites, search the web and change the volume at once when you ask for it, without the main model and without a click. Only on a Mac, with DSH and its window on the same computer.'),
+    bar: z.boolean().default(true).description('During a call, while another application is in front, show a small floating bar with what the call is doing, a stop button and a microphone switch. Only on a Mac, with DSH and its window on the same computer.'),
     idleSeconds: z.number().step(1).min(IDLE_SECONDS.min).max(IDLE_SECONDS.max).default(IDLE_SECONDS.default).description('Silence after which the microphone and the connection are turned off, in seconds.'),
   }).description('Voice calls.'),
   catalogTtlMs: z.number().min(10_000).default(DEFAULT_TTL_MS).description('How long a fetched model list is reused before the site is asked again.'),
@@ -631,7 +633,7 @@ export function apply(ctx, config) {
     try { ensureRegistration(); } catch (error) { ctx.logger.error(error); }
     syncImageTool();
     void obeyInsight();
-    if (!voiceConfig().enabled) voice.close();
+    if (voiceConfig().enabled) void voice.showBar(); else voice.close();
     if (shownPickers !== (shownPickers = pickers())) {
       for (const site of sites()) { try { ctx.emit('llm/models-updated', site.id); } catch (error) { ctx.logger.warn(error); } }
     }
@@ -770,9 +772,9 @@ export function apply(ctx, config) {
   // ------------------------------------------------------------- voice calls
   // Off until the user turns them on; off, nothing here connects anywhere (lib/voice.js).
   const voiceConfig = () => {
-    const { enabled, idleSeconds, quick } = current().voice ?? {};
+    const { enabled, idleSeconds, quick, bar } = current().voice ?? {};
     const seconds = Number.isFinite(idleSeconds) ? idleSeconds : IDLE_SECONDS.default;
-    return { enabled: enabled === true, quick: quick !== false, idleSeconds: Math.min(IDLE_SECONDS.max, Math.max(IDLE_SECONDS.min, seconds)) };
+    return { enabled: enabled === true, quick: quick !== false, bar: bar !== false, idleSeconds: Math.min(IDLE_SECONDS.max, Math.max(IDLE_SECONDS.min, seconds)) };
   };
   const service = (id) => { try { return ctx.get(id); } catch { return undefined; } };
   const voice = new Voice({
@@ -797,6 +799,7 @@ export function apply(ctx, config) {
     file: path.join(dataDir, 'voice-spend.json'),
     log: (line) => ctx.logger.warn(`modelgo: ${redact(line)}`),
     linesFile: path.join(dataDir, 'voice-connections.log'),
+    bar: startBar,
   });
   ctx.effect(() => () => voice.close());
   // Nothing with consequences is done for a voice task before the user clicked (lib/voice-gate.js).

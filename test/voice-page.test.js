@@ -9,7 +9,7 @@ const base = (more = {}) => ({ id: 'c1', phase: 'listening', mic: true, heard: {
 const task = (more = {}) => ({ state: 'running', open: true, title: '查高铁', step: 3, steps: [{ step: 2, tool: 'computer_screenshot' }, { step: 3, tool: 'computer_click' }], ...more });
 
 /** A page with a microphone the test speaks into, a loudspeaker it reads, and a Host whose lines it writes. */
-async function page({ enabled = true, lang = 'zh', deny, session = {}, undeclared, browser = true, info = {}, acts = {}, insecure } = {}) {
+async function page({ enabled = true, lang = 'zh', deny, session = {}, undeclared, browser = true, info = {}, acts = {}, insecure, timers, windowMore } = {}) {
   const it = { contexts: [], tracks: [], played: [], prompts: [], cancels: [], fetches: [], lines: undefined, now: 0 };
   class AudioContext {
     constructor({ sampleRate = 48000 } = {}) { Object.assign(this, { sampleRate, state: 'running', destination: {} }); it.contexts.push(this); }
@@ -45,8 +45,8 @@ async function page({ enabled = true, lang = 'zh', deny, session = {}, undeclare
     lang, services: ['connection', 'uiConversation', 'uiWorkspace'], ...(undeclared ? { undeclared } : {}),
     session: session && { prompt: async (request) => { it.prompts.push(structuredClone(request)); return { ok: true, value: {} }; }, cancel: async (request) => { it.cancels.push(structuredClone(request)); return { ok: true }; }, ...session },
     workspace: { startSession() {}, openSession: (id) => { it.opened = id; } },
-    ...(insecure ? { windowMore: { isSecureContext: false } } : {}),
-    ...(browser ? { mediaDevices, globals: { AudioContext, fetch, atob, btoa, TextDecoder, Blob, Uint8Array, Int16Array, Float32Array } } : {}),
+    ...(insecure ? { windowMore: { isSecureContext: false } } : {}), ...(timers ? { timers } : {}), ...(windowMore ? { hasFocus: windowMore.hasFocus } : {}),
+    ...(browser ? { mediaDevices, globals: { AudioContext, fetch, atob, btoa, TextDecoder, Blob, Uint8Array, Int16Array, Float32Array, ...timers } } : {}),
     answer: async (name, payload) => {
       if (name === 'voiceInfo') await it.slow;
       if (name === 'voiceInfo') return { ok: true, value: { available: true, supported: true, writable: true, enabled, idleSeconds: 90, today: { usd: 0, uncounted: 0, calls: 0 }, ...info } };
@@ -219,7 +219,7 @@ test('the four states, each with its own mark, and the task as the log has it', 
 test('nothing in the bar confirms anything: waiting for a click, it only leads to the conversation', async () => {
   const it = await page();
   await it.open({ task: task({ state: 'waiting' }) });
-  assert.deepEqual(it.bar.find((node) => node.type === 'button').map((node) => node.props['aria-label'] ?? node.children.join('')), ['结束通话', '去会话里确认', '停止 Esc']);
+  assert.deepEqual(it.bar.find((node) => node.type === 'button').map((node) => node.props['aria-label'] ?? node.children.join('')), ['麦克风已打开', '结束通话', '去会话里确认', '停止 Esc']);
 });
 
 test('paused: the microphone is let go, and only the user\'s click opens it again', async () => {
@@ -489,4 +489,111 @@ test('what was done at once is on the bar as it came out, in four languages', as
     }
     assert.equal(seen.size, all.length - 1, 'each says something of its own');
   }
+});
+
+// ---------------------------------------------------------------- the microphone's switch, and the floating bar
+const switched = (it) => it.bar.find((node) => /mgo-voice-mic/.test(node.props.className ?? ''))[0].props;
+const loud = ({ data }) => Buffer.from(data, 'base64').some((byte) => byte !== 0);
+
+test('the microphone is turned off and on in the bar: silence goes out at once, and nothing interrupts an answer', async () => {
+  let answer;
+  const it = await page({ acts: { mute: () => new Promise((resolve) => { answer = () => resolve({ ok: true, value: {} }); }) } });
+  await it.open();
+  assert.deepEqual([switched(it)['aria-checked'], switched(it).title], [true, '关闭麦克风']);
+  await it.click('麦克风已打开');
+  assert.equal(it.tracks[0].enabled, false, 'before the Host has answered');
+  await it.speak(0.3, 100);
+  assert.equal(loud(it.sounds().at(-1)), false);
+  // A line from before it changes nothing.
+  await it.say({ t: 'view', view: base() });
+  await it.speak(0.3, 100);
+  assert.equal(loud(it.sounds().at(-1)), false);
+  answer();
+  await turns(); await it.bar.settle();
+  assert.deepEqual([switched(it)['aria-checked'], switched(it).title], [false, '打开麦克风']);
+  assert.match(it.bar.text(), /已停止收音/);
+  await it.say({ t: 'view', view: base({ muted: true }) }, it.sound);
+  await it.speak(0.3, 200);
+  assert.equal(it.acts().filter((act) => act.action === 'interrupt').length, 0);
+  await it.click('麦克风已关闭');
+  assert.equal(it.tracks[0].enabled, true);
+  assert.notEqual(it.tracks[0].stopped, true);
+  await it.say({ t: 'view', view: base() });
+  await it.speak(0.3, 100);
+  assert.equal(loud(it.sounds().at(-1)), true);
+  assert.deepEqual(it.acts().map((act) => act.action).filter((name) => /mute/.test(name)), ['mute', 'unmute']);
+});
+
+test('turned off from the floating bar: the page follows the Host; what did not reach the Host is taken back', async () => {
+  const it = await page({ acts: { mute: async () => ({ ok: false, error: { code: 'x', message: 'x' } }) } });
+  await it.open();
+  await it.say({ t: 'view', view: base({ muted: true }) });
+  assert.deepEqual([it.tracks[0].enabled, switched(it)['aria-checked']], [false, false]);
+  await it.say({ t: 'view', view: base() });
+  assert.deepEqual([it.tracks[0].enabled, switched(it)['aria-checked']], [true, true]);
+  await it.click('麦克风已打开');
+  assert.deepEqual([it.tracks[0].enabled, switched(it)['aria-checked']], [true, true]);
+});
+
+test('stop and go on, pressed on the floating bar, do in the page what its own key and button do', async () => {
+  const it = await page({ acts: { stop: async () => ({ ok: true, value: { reached: false } }) } });
+  await it.open({ task: task() });
+  await it.say({ t: 'stop' });
+  assert.equal(it.acts().at(-1).action, 'stop');
+  assert.deepEqual(it.cancels, [{ sessionId: 's1' }], 'by DSH\'s own stop, as with the key');
+  await it.say({ t: 'view', view: base({ phase: 'paused', mic: false, task: task() }) });
+  assert.equal(it.tracks[0].stopped, true);
+  await it.say({ t: 'resume' });
+  assert.equal(it.tracks.length, 2);
+  assert.equal(it.acts().at(-1).action, 'resume');
+});
+
+/** A page that can have the floating bar, whose window comes and goes. */
+const floating = async (options = {}) => {
+  let focused = true;
+  let tick;
+  const it = await page({ info: { bar: { possible: true, enabled: true } }, windowMore: { hasFocus: () => focused }, timers: { setInterval: (run) => { tick = run; return 1; }, clearInterval: () => { tick = undefined; } }, ...options });
+  return Object.assign(it, { fronts: () => it.acts().filter((act) => act.action === 'front').map(({ focused: f, hidden }) => [f, hidden]), focus: (on) => { focused = on; }, tick: async () => { tick?.(); await turns(); }, ticks: () => Boolean(tick) });
+};
+
+test('the Host hears whether the window is in front: once per change, also when focus is lost without a word, and not after the call', async () => {
+  const it = await floating();
+  await it.open();
+  assert.deepEqual(it.fronts(), [[true, false]]);
+  it.focus(false); it.client.onWindow('blur', {}); await turns();
+  await it.tick();
+  assert.deepEqual(it.fronts(), [[true, false], [false, false]]);
+  it.client.hidden(); await turns();
+  assert.deepEqual(it.fronts().at(-1), [false, true]);
+  it.focus(true); it.client.visible(); await turns();
+  assert.deepEqual(it.fronts().at(-1), [true, false]);
+  it.focus(false); await it.tick();
+  assert.deepEqual(it.fronts().at(-1), [false, false], 'from inside a frame of the page nobody says so');
+  const { length } = it.fronts();
+  await it.click('结束通话');
+  assert.equal(it.ticks(), false);
+  assert.equal(it.client.pageListeners().blur, undefined);
+  assert.equal(it.fronts().length, length);
+});
+
+test('where there can be no floating bar the page watches nothing', async () => {
+  for (const info of [{}, { bar: { possible: false, enabled: true } }]) {
+    const it = await floating({ info });
+    await it.open();
+    assert.deepEqual([it.fronts(), it.ticks(), it.client.pageListeners().blur], [[], false, undefined]);
+  }
+});
+
+test('the floating bar has its switch in the card, only where there can be one', async () => {
+  const bar = (main) => main.find((node) => node.props['aria-labelledby'] === 'mgo-voice-bar-title')[0];
+  for (const info of [{}, { bar: { possible: false, enabled: true } }]) assert.equal(bar((await section(await page({ info }))).main), undefined);
+  const it = await page({ info: { bar: { possible: true, enabled: true } } });
+  const { main, card } = await section(it);
+  assert.match(wordsOf(card), /切到别的应用时显示悬浮条/);
+  assert.equal(bar(main).props.checked, true);
+  bar(main).props.onChange({ target: { checked: false } });
+  await turns();
+  await main.settle();
+  assert.equal(bar(main).props.checked, false);
+  assert.deepEqual(it.client.calls.filter((call) => call.method === 'modelgo.setVoice').map((call) => call.payload), [{ bar: false }]);
 });
