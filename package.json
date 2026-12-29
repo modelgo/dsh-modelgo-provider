@@ -1,6 +1,6 @@
 {
   "name": "@model-go/dsh-modelgo-provider",
-  "version": "0.14.2",
+  "version": "0.15.0",
   "description": "ModelGo model provider for DeepSeek Harness: ModelGo models in the model picker, with the key set on the plugin page or in Settings → Models and models read from the site's /v1/models.",
   "license": "MIT",
   "author": "modelgo",
@@ -41,6 +41,7 @@
     "test:clock": "node scripts/test-clock.mjs",
     "smoke:e2e": "node scripts/smoke-e2e.mjs",
     "smoke:voice": "node scripts/smoke-voice.mjs",
+    "smoke:bar": "node scripts/smoke-bar.mjs",
     "smoke:install": "node scripts/smoke-install.mjs",
     "smoke:live": "node scripts/smoke-live.mjs",
     "profiles:import": "node scripts/import-pi-models.mjs",

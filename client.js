@@ -8740,6 +8740,7 @@ window.__ModuleLoader__.load({
         name: '语音通话',
         about: '用说话来操作电脑，随时可以打断。通话时，你的声音会发给 ModelGo 的实时语音模型，按用量计费；要办的事会交给当前会话选定的主模型去操作电脑，主模型的用量另计。运行命令、改文件、点按钮这类操作，要你在 DSH 里点了允许才会执行；对一个应用，可以一次允许整个通话，其中看得出是发送、删除、付款这类的仍会每次都问，但不保证都认得出。',
         quick: '小事直接做', quickAbout: '打开应用和网站、搜索、调音量：说完就做，不经过主模型，也不用点允许。',
+        bar: '切到别的应用时显示悬浮条', barAbout: '通话时离开 DSH，屏幕右上角会有一个小条：显示做到第几步，可以停止任务。',
         hint: '可以用说话来操作电脑，随时打断。', hintGo: '去开启语音通话',
         tips: '建议戴耳机：外放时，它可能把自己的声音当成你在说话。只有点了开始才会打开麦克风，安静一会儿会自动断开。',
         turnOn: '开启语音通话', today: (usd, n) => `今天的语音费用约 ${usd}（${n} 次通话）`, estimate: '按公开价和用量估算，以账单为准。', uncounted: (n) => `另有 ${n} 次回答被打断，服务端没有给出用量，未计入估算。`,
@@ -8749,7 +8750,7 @@ window.__ModuleLoader__.load({
         micOn: '麦克风已打开', micOff: '麦克风已关闭', you: '你', ai: '语音', cost: (usd) => `约 ${usd}`,
         sending: '正在交给主模型', queued: '在排队，主模型还在忙别的事', running: '主模型正在做', step: (n) => `第 ${n} 步`, waiting: '主模型在等你点击确认，口头同意不算。', finished: '主模型已结束，它说：', partly: '这一步做完了，还有后台任务在跑。主模型说：', partlyMute: '这一步做完了，还有后台任务在跑。', minutesLeft: (n) => `通话最长 60 分钟，大约 ${n} 分钟后自动结束。任务会照常继续。`, finishedMute: '主模型已结束，没有留下说明，请到会话里看结果。', failed: '任务失败，没有做完', notTaken: '任务没有交出去', stopped: '任务已停止，没有做完',
         doubt: '语音的说法和实际状态不一致，以这里的任务状态为准。',
-        did: { app: (name) => `已打开“${name}”`, site: (name) => `已打开网站 ${name}`, search: (name) => `已搜索“${name}”`, volume: (level) => `音量现在是 ${level}%`, muted: '已静音', unknown: (name) => `没有找到应用“${name}”`, which: (name) => `“${name}”有几个相近的应用，请说是哪一个`, first: (name) => `“${name}”还没有打开过，请先自己打开一次`, address: (name) => `没有打开 ${name}：这里只能直接打开公开网站的首页`, slow: (name) => `没有打开 ${name}：查找网站地址太久没有结果`, device: '音量没有变：当前播放设备不支持在电脑上调', failed: (name) => `没有做成${name ? `：${name}` : ''}` },
+        did: { app: (name) => `已打开“${name}”`, site: (name) => `已打开网站 ${name}`, search: (name) => `已搜索“${name}”`, volume: (level) => `音量现在是 ${level}%`, muted: '已静音', unknown: (name) => `没有找到应用“${name}”`, which: (name) => `“${name}”有几个相近的应用，请说是哪一个`, first: (name) => `“${name}”还没有打开过，请先自己打开一次`, address: (name) => `没有打开 ${name}：这里只能直接打开公开网站的首页`, ending: (name) => `没有打开 ${name}：不能确认这个网址的后缀是真的，请再说一遍网址`, slow: (name) => `没有打开 ${name}：查找网站地址太久没有结果`, device: '音量没有变：当前播放设备不支持在电脑上调', failed: (name) => `没有做成${name ? `：${name}` : ''}` },
         stop: '停止 Esc', stopping: '正在停止…', stuck: '还没有停下来，请到会话里按停止。', goSession: '去会话里确认', open: '打开会话', end: '结束通话', resume: '继续通话', close: '关闭', headphones: '建议戴耳机',
         ended: { limit: '通话已满 60 分钟，自动结束了。正在做的任务会照常继续，请到会话里看进度；需要时可以再开始通话。', idle: '一会儿没有声音，通话已自动结束。', lost: '连接断了，通话已结束。', off: '语音通话已关闭。', gone: '通话已结束。' },
         why: { UNSTABLE: '连接反复中断，已停止重连，现在没有在听。请检查网络，稍后再试。', NO_FUNDS: 'ModelGo 余额不足，充值后再试。', BUDGET: '这个 Key 的预算用完了。', KEY_REFUSED: 'ModelGo 不接受当前的 Key，请在插件页检查。', MISSING_CREDENTIAL: '还没有填 ModelGo Key，请先在插件页填写。', INVALID_CREDENTIAL: '当前的 Key 格式不对，请在插件页检查。', NO_MODEL: '当前的 Key 不能使用实时语音模型。', BUSY_LIMIT: '请求太多，请稍后再试。', UNREACHABLE: '连不上语音模型，请检查网络后再试。', SESSION_REFUSED: '语音模型拒绝了这次通话。', BUSY: '已经有一个通话在进行。', OFF: '语音通话没有开启。', UNSUPPORTED: '需要更新的 DSH 才能使用语音通话。', MIC_DENIED: '没有麦克风权限，请在系统设置或浏览器里允许后再试。', MIC_NONE: '没有找到可用的麦克风。', MIC_LOST: '麦克风断开了，通话已结束。', HOST: '通话意外中断，请重试。' },
@@ -8758,6 +8759,7 @@ window.__ModuleLoader__.load({
         name: 'Voice call',
         about: 'Talk to your computer and interrupt at any time. During a call your voice goes to ModelGo\'s realtime voice model, charged by use. Tasks are handed to the main model selected in the conversation, which operates the computer; its use is charged separately. Commands, file changes and button presses run only after you click to allow them in DSH. You can allow one app for the whole call; what looks like sending, deleting or paying there is still asked about each time, but not all of it can be recognised.',
         quick: 'Do small things at once', quickAbout: 'Open apps and websites, search, change the volume: done as soon as you say so, without the main model or a click.',
+        bar: 'Show a floating bar in other apps', barAbout: 'When you leave DSH during a call, a small bar at the top right of the screen shows the current step. You can stop the task there.',
         hint: 'You can operate your computer by talking, and interrupt at any time.', hintGo: 'Turn on voice calls',
         tips: 'Headphones are recommended: over loudspeakers it may take its own voice for yours. The microphone is on only after you click start, and the call ends by itself after some silence.',
         turnOn: 'Turn on voice calls', today: (usd, n) => `Voice today: about ${usd} (${n} ${n === 1 ? 'call' : 'calls'})`, estimate: 'Estimated from usage at public prices; your bill is what counts.', uncounted: (n) => `${n} interrupted ${n === 1 ? 'answer' : 'answers'} came without usage from the server and ${n === 1 ? 'is' : 'are'} not in the estimate.`,
@@ -8767,7 +8769,7 @@ window.__ModuleLoader__.load({
         micOn: 'Microphone on', micOff: 'Microphone off', you: 'You', ai: 'Voice', cost: (usd) => `about ${usd}`,
         sending: 'Handing over to the main model', queued: 'Queued, the main model is still busy', running: 'The main model is working', step: (n) => `Step ${n}`, waiting: 'The main model is waiting for your click. Saying yes does not count.', finished: 'The main model has ended. It says:', partly: 'This step is done; something is still running in the background. The main model says:', partlyMute: 'This step is done; something is still running in the background.', minutesLeft: (n) => `A call lasts 60 minutes at most. This one ends in about ${n} ${n === 1 ? 'minute' : 'minutes'}; the task goes on.`, finishedMute: 'The main model has ended without a word. See the conversation for the result.', failed: 'The task failed and is not done', notTaken: 'The task was not handed over', stopped: 'The task was stopped and is not done',
         doubt: 'What the voice says does not match. The task state here is what counts.',
-        did: { app: (name) => `Opened "${name}"`, site: (name) => `Opened the website ${name}`, search: (name) => `Searched for "${name}"`, volume: (level) => `The volume is now ${level}%`, muted: 'Muted', unknown: (name) => `No app called "${name}" was found`, which: (name) => `Several apps are close to "${name}". Say which one`, first: (name) => `"${name}" has never been opened. Open it once yourself first`, address: (name) => `${name} was not opened: only front pages of public websites are opened directly`, slow: (name) => `${name} was not opened: looking up its address took too long`, device: 'The volume did not change: this playback device does not allow it', failed: (name) => `That did not work${name ? `: ${name}` : ''}` },
+        did: { app: (name) => `Opened "${name}"`, site: (name) => `Opened the website ${name}`, search: (name) => `Searched for "${name}"`, volume: (level) => `The volume is now ${level}%`, muted: 'Muted', unknown: (name) => `No app called "${name}" was found`, which: (name) => `Several apps are close to "${name}". Say which one`, first: (name) => `"${name}" has never been opened. Open it once yourself first`, address: (name) => `${name} was not opened: only front pages of public websites are opened directly`, ending: (name) => `${name} was not opened: its ending could not be confirmed as a real one. Please say the address again`, slow: (name) => `${name} was not opened: looking up its address took too long`, device: 'The volume did not change: this playback device does not allow it', failed: (name) => `That did not work${name ? `: ${name}` : ''}` },
         stop: 'Stop Esc', stopping: 'Stopping…', stuck: 'It has not stopped yet. Press stop in the conversation.', goSession: 'Confirm in the conversation', open: 'Open conversation', end: 'End call', resume: 'Go on talking', close: 'Close', headphones: 'Headphones recommended',
         ended: { limit: 'The call reached 60 minutes and ended. A task under way goes on: see the conversation. You can start another call at any time.', idle: 'It was quiet for a while, so the call ended.', lost: 'The connection was lost and the call ended.', off: 'Voice calls were turned off.', gone: 'The call ended.' },
         why: { UNSTABLE: 'The connection kept dropping, so it is no longer retried and nobody is listening. Check the network and try again later.', NO_FUNDS: 'Your ModelGo balance is too low. Top up and try again.', BUDGET: 'This key\'s budget is used up.', KEY_REFUSED: 'ModelGo does not accept the current key. Check it on the plugin page.', MISSING_CREDENTIAL: 'No ModelGo key yet. Add one on the plugin page.', INVALID_CREDENTIAL: 'The current key is malformed. Check it on the plugin page.', NO_MODEL: 'The current key cannot use the realtime voice model.', BUSY_LIMIT: 'Too many requests. Try again in a moment.', UNREACHABLE: 'The voice model cannot be reached. Check the network and try again.', SESSION_REFUSED: 'The voice model refused this call.', BUSY: 'A call is already open.', OFF: 'Voice calls are off.', UNSUPPORTED: 'Voice calls need a newer DSH.', MIC_DENIED: 'No microphone access. Allow it in the system settings or the browser and try again.', MIC_NONE: 'No microphone was found.', MIC_LOST: 'The microphone was disconnected and the call ended.', HOST: 'The call broke off. Try again.' },
@@ -8779,7 +8781,7 @@ window.__ModuleLoader__.load({
         micOn: 'マイクはオン', micOff: 'マイクはオフ', you: 'あなた', ai: '音声', cost: (usd) => `約 ${usd}`,
         sending: 'メインモデルに渡しています', queued: '順番待ちです。メインモデルは別の作業中です', running: 'メインモデルが作業中', step: (n) => `ステップ ${n}`, waiting: 'メインモデルがクリックでの確認を待っています。声での同意は無効です。', finished: 'メインモデルが終了しました。その報告：', partly: 'この手順は終わりましたが、バックグラウンドの処理がまだ動いています。メインモデルの説明：', partlyMute: 'この手順は終わりましたが、バックグラウンドの処理がまだ動いています。', minutesLeft: (n) => `通話は最長 60 分です。あと約 ${n} 分で自動的に終了します。タスクはそのまま続きます。`, finishedMute: 'メインモデルは報告なしで終了しました。会話で結果を確認してください。', failed: '失敗しました。完了していません', notTaken: 'タスクを渡せませんでした', stopped: '停止しました。完了していません',
         doubt: '音声の内容が実際の状態と一致していません。ここのタスク状態が正しい情報です。',
-        did: { app: (name) => `「${name}」を開きました`, site: (name) => `サイト ${name} を開きました`, search: (name) => `「${name}」を検索しました`, volume: (level) => `音量は ${level}% になりました`, muted: 'ミュートしました', unknown: (name) => `「${name}」というアプリは見つかりませんでした`, which: (name) => `「${name}」に近いアプリが複数あります。どれか言ってください`, first: (name) => `「${name}」はまだ一度も開かれていません。最初はご自身で開いてください`, address: (name) => `${name} は開いていません。直接開けるのは公開サイトのトップページだけです`, slow: (name) => `${name} は開いていません。サイトのアドレスの確認に時間がかかりすぎました`, device: '音量は変わっていません。この再生機器では変更できません', failed: (name) => `できませんでした${name ? `：${name}` : ''}` },
+        did: { app: (name) => `「${name}」を開きました`, site: (name) => `サイト ${name} を開きました`, search: (name) => `「${name}」を検索しました`, volume: (level) => `音量は ${level}% になりました`, muted: 'ミュートしました', unknown: (name) => `「${name}」というアプリは見つかりませんでした`, which: (name) => `「${name}」に近いアプリが複数あります。どれか言ってください`, first: (name) => `「${name}」はまだ一度も開かれていません。最初はご自身で開いてください`, address: (name) => `${name} は開いていません。直接開けるのは公開サイトのトップページだけです`, ending: (name) => `${name} は開いていません。アドレスの末尾が実在するか確認できませんでした。もう一度言ってください`, slow: (name) => `${name} は開いていません。サイトのアドレスの確認に時間がかかりすぎました`, device: '音量は変わっていません。この再生機器では変更できません', failed: (name) => `できませんでした${name ? `：${name}` : ''}` },
         stop: '停止 Esc', stopping: '停止しています…', stuck: 'まだ停止していません。会話で停止を押してください。', goSession: '会話で確認する', open: '会話を開く', end: '通話を終了', resume: '通話を続ける', close: '閉じる', headphones: 'ヘッドホン推奨',
         ended: { limit: '通話が 60 分に達したため、自動的に終了しました。実行中のタスクはそのまま続きます。進み具合は会話でご確認ください。必要なら、もう一度通話を始められます。', idle: 'しばらく音声がなかったため、通話を終了しました。', lost: '接続が切れ、通話が終了しました。', off: '音声通話はオフになりました。', gone: '通話が終了しました。' },
         why: { UNSTABLE: '接続が繰り返し切れるため、再接続を止めました。今は音声を聞いていません。ネットワークを確認して、しばらくしてからお試しください。', NO_FUNDS: 'ModelGo の残高が不足しています。チャージしてからお試しください。', BUDGET: 'このキーの予算を使い切りました。', KEY_REFUSED: '現在のキーは ModelGo で受け付けられません。プラグインのページで確認してください。', MISSING_CREDENTIAL: 'ModelGo のキーが未設定です。プラグインのページで入力してください。', INVALID_CREDENTIAL: '現在のキーの形式が正しくありません。プラグインのページで確認してください。', NO_MODEL: '現在のキーではリアルタイム音声モデルを使えません。', BUSY_LIMIT: 'リクエストが多すぎます。しばらくしてからお試しください。', UNREACHABLE: '音声モデルに接続できません。ネットワークを確認してください。', SESSION_REFUSED: '音声モデルがこの通話を拒否しました。', BUSY: 'すでに通話中です。', OFF: '音声通話はオフです。', UNSUPPORTED: '音声通話には新しい DSH が必要です。', MIC_DENIED: 'マイクの許可がありません。システム設定またはブラウザーで許可してください。', MIC_NONE: '使えるマイクが見つかりません。', MIC_LOST: 'マイクが切断され、通話が終了しました。', HOST: '通話が途切れました。もう一度お試しください。' },
@@ -8791,7 +8793,7 @@ window.__ModuleLoader__.load({
         micOn: '마이크 켜짐', micOff: '마이크 꺼짐', you: '나', ai: '음성', cost: (usd) => `약 ${usd}`,
         sending: '메인 모델에 전달하는 중', queued: '대기 중입니다. 메인 모델이 다른 일을 하고 있습니다', running: '메인 모델이 작업 중', step: (n) => `${n}단계`, waiting: '메인 모델이 클릭 확인을 기다립니다. 말로 한 동의는 인정되지 않습니다.', finished: '메인 모델이 끝냈습니다. 보고 내용:', partly: '이 단계는 끝났지만 백그라운드 작업이 아직 실행 중입니다. 메인 모델의 설명:', partlyMute: '이 단계는 끝났지만 백그라운드 작업이 아직 실행 중입니다.', minutesLeft: (n) => `통화는 최대 60분입니다. 약 ${n}분 뒤 자동으로 끝나며, 작업은 계속됩니다.`, finishedMute: '메인 모델이 설명 없이 끝났습니다. 대화에서 결과를 확인하세요.', failed: '작업이 실패해 완료되지 않았습니다', notTaken: '작업을 전달하지 못했습니다', stopped: '작업이 중지되어 완료되지 않았습니다',
         doubt: '음성 내용이 실제 상태와 다릅니다. 여기 표시된 작업 상태가 맞습니다.',
-        did: { app: (name) => `"${name}" 앱을 열었습니다`, site: (name) => `${name} 사이트를 열었습니다`, search: (name) => `"${name}" 검색을 열었습니다`, volume: (level) => `현재 음량은 ${level}%입니다`, muted: '음소거했습니다', unknown: (name) => `"${name}" 앱을 찾지 못했습니다`, which: (name) => `"${name}"와 비슷한 앱이 여러 개입니다. 어느 것인지 말해 주세요`, first: (name) => `"${name}" 앱은 아직 연 적이 없습니다. 처음에는 직접 열어 주세요`, address: (name) => `${name} 사이트를 열지 않았습니다. 공개 사이트의 첫 페이지만 바로 열 수 있습니다`, slow: (name) => `${name} 사이트를 열지 않았습니다. 주소를 찾는 데 너무 오래 걸렸습니다`, device: '음량이 바뀌지 않았습니다. 현재 재생 장치에서는 조절할 수 없습니다', failed: (name) => `하지 못했습니다${name ? `: ${name}` : ''}` },
+        did: { app: (name) => `"${name}" 앱을 열었습니다`, site: (name) => `${name} 사이트를 열었습니다`, search: (name) => `"${name}" 검색을 열었습니다`, volume: (level) => `현재 음량은 ${level}%입니다`, muted: '음소거했습니다', unknown: (name) => `"${name}" 앱을 찾지 못했습니다`, which: (name) => `"${name}"와 비슷한 앱이 여러 개입니다. 어느 것인지 말해 주세요`, first: (name) => `"${name}" 앱은 아직 연 적이 없습니다. 처음에는 직접 열어 주세요`, address: (name) => `${name} 사이트를 열지 않았습니다. 공개 사이트의 첫 페이지만 바로 열 수 있습니다`, ending: (name) => `${name} 사이트를 열지 않았습니다. 주소 끝부분이 실제로 있는지 확인하지 못했습니다. 주소를 다시 말해 주세요`, slow: (name) => `${name} 사이트를 열지 않았습니다. 주소를 찾는 데 너무 오래 걸렸습니다`, device: '음량이 바뀌지 않았습니다. 현재 재생 장치에서는 조절할 수 없습니다', failed: (name) => `하지 못했습니다${name ? `: ${name}` : ''}` },
         stop: '중지 Esc', stopping: '중지하는 중…', stuck: '아직 멈추지 않았습니다. 대화에서 중지를 누르세요.', goSession: '대화에서 확인', open: '대화 열기', end: '통화 종료', resume: '계속 통화', close: '닫기', headphones: '헤드폰 권장',
         ended: { limit: '통화가 60분이 되어 자동으로 끝났습니다. 진행 중인 작업은 계속되니 대화에서 확인하세요. 필요하면 다시 통화를 시작할 수 있습니다.', idle: '한동안 소리가 없어 통화를 종료했습니다.', lost: '연결이 끊겨 통화가 종료되었습니다.', off: '음성 통화가 꺼졌습니다.', gone: '통화가 종료되었습니다.' },
         why: { UNSTABLE: '연결이 계속 끊겨 다시 연결하지 않습니다. 지금은 듣고 있지 않습니다. 네트워크를 확인한 뒤 나중에 다시 시도하세요.', NO_FUNDS: 'ModelGo 잔액이 부족합니다. 충전 후 다시 시도하세요.', BUDGET: '이 키의 예산을 모두 사용했습니다.', KEY_REFUSED: 'ModelGo가 현재 키를 받아들이지 않습니다. 플러그인 페이지에서 확인하세요.', MISSING_CREDENTIAL: 'ModelGo 키가 없습니다. 플러그인 페이지에서 입력하세요.', INVALID_CREDENTIAL: '현재 키의 형식이 올바르지 않습니다. 플러그인 페이지에서 확인하세요.', NO_MODEL: '현재 키로는 실시간 음성 모델을 쓸 수 없습니다.', BUSY_LIMIT: '요청이 너무 많습니다. 잠시 후 다시 시도하세요.', UNREACHABLE: '음성 모델에 연결할 수 없습니다. 네트워크를 확인하세요.', SESSION_REFUSED: '음성 모델이 이 통화를 거부했습니다.', BUSY: '이미 통화 중입니다.', OFF: '음성 통화가 꺼져 있습니다.', UNSUPPORTED: '음성 통화에는 새 버전의 DSH가 필요합니다.', MIC_DENIED: '마이크 권한이 없습니다. 시스템 설정이나 브라우저에서 허용하세요.', MIC_NONE: '사용할 수 있는 마이크가 없습니다.', MIC_LOST: '마이크 연결이 끊겨 통화가 종료되었습니다.', HOST: '통화가 중단되었습니다. 다시 시도하세요.' },
@@ -8946,6 +8948,7 @@ window.__ModuleLoader__.load({
         if (live === call) live = undefined;
         return true;
       };
+      const gone = (call) => call.over || live !== call;
       const closeMic = (call) => { call.mic?.stop(); call.mic = undefined; call.fresh = false; call.frames = []; };
       const finish = (call, ended) => { if (teardown(call)) set({ phase: 'idle', view: undefined, ended: ended ? { sessionId: call.sessionId, ...ended } : undefined }); };
 
@@ -8997,6 +9000,10 @@ window.__ModuleLoader__.load({
             call.dead = Math.max(call.dead, line.upTo);
             call.speaker.flush();
             break;
+          // The floating bar (lib/voice-bar.js) is there, or gone: only while it is there does this window say whether it is in front.
+          case 'bar': call.told = undefined; set({ floats: line.on === true }); break;
+          // Stopped there. The Host has done all but this, for which it had no agent.
+          case 'cancel': Promise.resolve().then(() => io.cancel({ sessionId: call.sessionId })).catch(() => {}); break;
           case 'do': {
             const say = (ok) => io.call('voiceAct', { callId: call.id, action: 'handed', requestId: line.requestId, ok }).catch(() => {});
             Promise.resolve().then(() => io.prompt({ requestId: line.requestId, sessionId: call.sessionId, mode: line.mode, content: [{ type: 'text', text: line.text }] })).then((result) => say(result?.ok !== false), () => say(false));
@@ -9006,6 +9013,29 @@ window.__ModuleLoader__.load({
           case 'end': finish(call, line.reason === 'user' ? undefined : { reason: line.reason, code: line.code, view: line.view }); break;
           default:
         }
+      };
+
+      /** Whether this window is in front, for the floating bar: one word at a time, and always the last one. What did not arrive is said again at the next look. */
+      const tellFront = async (call) => {
+        if (call.saying) return;
+        call.saying = true;
+        while (!gone(call) && call.front.word !== call.told) {
+          const { word, focused, hidden, at } = call.front;
+          try { await io.call('voiceAct', { callId: call.id, action: 'front', focused, hidden, at }); call.told = word; } catch { break; }
+        }
+        call.saying = false;
+      };
+      /** Seen just now. In front for a second, and for five, it is said again: only then can the bar be sure which application this window belongs to. */
+      engine.front = (focused, hidden) => {
+        const call = live;
+        if (!call?.id) return;
+        const at = Date.now();
+        const same = call.front?.focused === focused && call.front.hidden === hidden;
+        const since = same ? call.front.since : at;
+        const held = !focused || at - since < 900 ? 0 : at - since < 5000 ? 1 : 2;
+        const word = `${focused} ${hidden} ${since} ${held}`;
+        call.front = { word, focused, hidden, since, at };
+        void tellFront(call);
       };
 
       /** Silence here first, then the rest: `action` tells the Host. */
@@ -9026,10 +9056,11 @@ window.__ModuleLoader__.load({
       engine.interrupt = () => { void hush('interrupt')?.catch(() => {}); };
       /** The stop key. The Host stops the main model; where it cannot, DSH's own stop does. */
       engine.stop = () => {
-        const { sessionId } = live ?? {};
+        const call = live;
+        const { sessionId } = call ?? {};
         // DSH's own stop ends whatever is under way, which is not the voice task while that one still waits.
         const waits = engine.state.view?.task?.state === 'queued';
-        const byDsh = () => { if (sessionId && !waits) return Promise.resolve().then(() => io.cancel({ sessionId })).catch(() => {}); return undefined; };
+        const byDsh = () => { if (sessionId && !waits && (!live || live === call)) return Promise.resolve().then(() => io.cancel({ sessionId })).catch(() => {}); return undefined; };
         void hush('stop')?.then((done) => (done?.reached === false ? byDsh() : undefined), byDsh);
       };
       /** Whether the stop key has something to stop. */
@@ -9039,7 +9070,7 @@ window.__ModuleLoader__.load({
         if (live) return;
         const call = { sessionId, stop: new AbortController(), frames: [], marks: 0, dead: 0, latest: 0, over: false };
         live = call;
-        set({ phase: 'asking', view: undefined, ended: undefined, sessionId });
+        set({ phase: 'asking', view: undefined, ended: undefined, sessionId, floats: false });
         try {
           // Before the microphone is asked for: a browser lets sound out only from the click itself.
           call.speaker = io.speaker();
@@ -9242,6 +9273,18 @@ window.__ModuleLoader__.load({
         window.addEventListener('keydown', key, true);
         return () => window.removeEventListener('keydown', key, true);
       }, [open]);
+      const floats = state.floats === true;
+      // Whether this window is in front, which decides on the floating bar. Focus that goes on from a frame inside the page tells nobody: so it is also looked at.
+      useEffect(() => {
+        if (!open || !floats) return undefined;
+        const look = () => { const hidden = document.visibilityState === 'hidden'; engine.front(!hidden && document.hasFocus(), hidden); };
+        const soon = () => { look(); setTimeout(look, 0); };
+        look();
+        const timer = setInterval(look, 1000);
+        for (const name of ['focus', 'blur']) window.addEventListener(name, soon);
+        document.addEventListener('visibilitychange', soon);
+        return () => { clearInterval(timer); for (const name of ['focus', 'blur']) window.removeEventListener(name, soon); document.removeEventListener('visibilitychange', soon); };
+      }, [open, floats]);
       // How much room the plugin's page leaves at its foot, so that its last buttons can be scrolled out from under the bar.
       const box = useRef(null);
       useEffect(() => {
@@ -9324,8 +9367,8 @@ window.__ModuleLoader__.load({
           })),
         h('p', { id: 'mgo-voice-about', className: 'mgo-note' }, w.about),
         missing ? h('p', { className: 'mgo-note' }, w[missing]) : null,
-        info.enabled && !missing ? h('p', { className: 'mgo-note' }, w.tips) : null,
         // During a call there is nothing to start, and the bar needs the room.
+        info.enabled && !missing && state.phase === 'idle' ? h('p', { className: 'mgo-note' }, w.tips) : null,
         info.enabled && !missing && state.phase === 'idle' ? h('div', { className: 'mgo-row mgo-voice-row' },
           h('button', { type: 'button', className: 'mgo-btn primary', disabled: !voice.session, onClick: () => voice.start(voice.session) }, w.start),
           h('p', { className: 'mgo-note mgo-grow' }, voice.session ? w.where : w.noSession)) : null,
@@ -9335,6 +9378,12 @@ window.__ModuleLoader__.load({
           h('input', {
             id: 'mgo-voice-quick', type: 'checkbox', role: 'switch', className: 'mgo-switch', 'aria-labelledby': 'mgo-voice-quick-title', 'aria-describedby': 'mgo-voice-quick-about', checked: info.quick.enabled === true, disabled: info.writable === false,
             onChange: (event) => { const quick = event.target.checked; change({ quick }, { quick: { ...info.quick, enabled: quick } }); },
+          })) : null,
+        info.enabled && !missing && info.bar?.possible ? h('div', { className: 'mgo-row mgo-voice-quick' },
+          h('div', { className: 'mgo-grow' }, h('p', { id: 'mgo-voice-bar-title', className: 'mgo-title' }, w.bar), h('p', { id: 'mgo-voice-bar-about', className: 'mgo-note' }, w.barAbout)),
+          h('input', {
+            id: 'mgo-voice-bar', type: 'checkbox', role: 'switch', className: 'mgo-switch', 'aria-labelledby': 'mgo-voice-bar-title', 'aria-describedby': 'mgo-voice-bar-about', checked: info.bar.enabled === true, disabled: info.writable === false,
+            onChange: (event) => { const bar = event.target.checked; change({ bar }, { bar: { ...info.bar, enabled: bar } }); },
           })) : null,
         today?.calls || today?.usd ? h('p', { className: 'mgo-note' }, h('strong', null, w.today(voiceUsd(today.usd), today.calls)), ' ', w.estimate, today.uncounted ? ` ${w.uncounted(today.uncounted)}` : '') : null,
         message ? h('p', { className: 'mgo-notice bad', role: 'alert' }, message) : null);

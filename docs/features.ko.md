@@ -22,7 +22,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-models-en-dark.png">
-  <img alt="ModelGo 페이지의 Models 탭. 상단에 연결 상태, 가려진 키, Replace key, Console. 가격 출처, 통화, 가격이 있는 모델 수, 읽은 시각을 알려 주는 줄. Pick by use에는 Coding용 모델 세 개가 있고 각각 점수, 작업당 비용, 가격, New chat 표시. 그 아래 검색창, 필터, By discount. 펼쳐진 Claude 그룹의 각 행에 모델 이름, 입력과 출력 종류를 나타내는 아이콘, ModelGo 가격, 스위치. 할인이 있는 행에는 할인 배지도 표시" src="images/screenshot-models-en-light.png" width="100%">
+  <img alt="ModelGo 페이지의 Models 탭. 상단에 연결 상태, 가려진 키, Replace key, Console. 음성 통화를 켤 수 있다고 알려 주는 작은 줄. 가격 출처, 통화, 가격이 있는 모델 수, 읽은 시각을 알려 주는 줄. Pick by use에는 Coding용 모델 세 개가 있고 각각 점수, 작업당 비용, 가격, New chat 표시. 그 아래 검색창, 필터, By discount. 펼쳐진 Claude 그룹의 각 행에 모델 이름, 입력과 출력 종류를 나타내는 아이콘, ModelGo 가격, 스위치. 할인이 있는 행에는 할인 배지도 표시" src="images/screenshot-models-en-light.png" width="100%">
 </picture>
 
 ## 용도별로 고르기
@@ -92,3 +92,12 @@ ModelGo가 새 모델을 출시해도 플러그인은 페이지에 알림을 띄
 "새 모델"로 보는 기준: 키로 사용할 수 있고 웹사이트의 가격 카탈로그에 있는 모델만 해당합니다. "New" 태그는 카탈로그를 따르며, 카탈로그가 새 모델로 표시했거나(`is_new`) 이 컴퓨터의 목록에 아직 없는 모델에 붙습니다. 사이드바는 후자만 셉니다. 처음 실행할 때(새로 설치했거나 이 기능이 있는 버전으로 업데이트한 뒤 처음 시작할 때)는 아직 목록이 없습니다. 이때 모든 모델을 새 모델로 보지 않고 카탈로그의 `is_new` 표시를 따르며, 표시가 없는 모델은 `released_at`이 최근 30일 이내인지로 판단합니다. 나머지 모델은 바로 목록에 넣습니다. 모델 목록이나 가격 카탈로그를 읽을 수 없거나, 키로 사용할 수 있는 모델이 카탈로그에 하나도 없으면 아무것도 세지 않고 목록도 그대로 둡니다. 목록 파일이 손상되었거나 플러그인이 모르는 형식이면 그대로 두고, 세지도 덮어쓰지도 않습니다.
 
 Models 탭 아래의 **New model notifications** 스위치 또는 `newModelNotice.enabled: false`로 사이드바의 개수 표시를 끌 수 있습니다. "New" 태그와 **New** 필터는 그대로 남습니다. 이 기능은 가격 카탈로그를 읽으므로 `pricing.enabled`가 꺼져 있을 때도 표시되지 않습니다. 새 모델이 모델 선택기에 자동으로 나타나는지는 여전히 Models 탭의 **Default visibility for new models**에서 정합니다(기본값은 자동 표시).
+
+## 음성 통화 중 화면에 뜨는 막대
+
+Mac에서 통화 중 다른 앱으로 바꾸면 화면 오른쪽 위에 작은 막대가 나타납니다. 끌어서 옮길 수 있습니다.
+
+- 지금 하는 일을 보여 줍니다(예: "컴퓨터를 조작하는 중, 3단계"). 확인이 필요하면 주황색으로 바뀝니다. DSH로 돌아가 클릭하세요.
+- **중지**: 진행 중인 작업을 멈춥니다. DSH에서 Esc를 누르는 것과 같고, 말하는 중인 답변도 멈춥니다. 통화는 계속됩니다.
+
+DSH로 돌아가거나 작업을 멈추거나 통화가 끝나면 막대가 사라집니다. 같은 앱의 다른 창으로 바꾸기만 하면 나타나지 않습니다. DSH와 그 창이 같은 Mac에 있어야 합니다. 필요 없으면 **Usage** 탭의 음성 통화 카드에서 "Show a floating bar in other apps"를 끄세요.

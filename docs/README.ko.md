@@ -23,7 +23,7 @@
 명령줄:
 
 ```sh
-dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.14.2
+dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.15.0
 ```
 
 다른 프로필에서는 `--profile tui` 또는 `--profile headless`를 사용하세요.
@@ -93,12 +93,12 @@ export MODELGO_API_KEY=mgk_...
 <td width="50%" align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-models-en-dark.png">
-  <img alt="ModelGo 페이지의 Models 탭. 상단에 연결 상태, 가려진 키, Replace key, Console. 가격 출처, 통화, 가격이 있는 모델 수, 읽은 시각을 알려 주는 줄. Pick by use에는 Coding용 모델 세 개가 있고 각각 점수, 작업당 비용, 가격, New chat 표시. 그 아래 검색창, 필터, By discount. 펼쳐진 Claude 그룹의 각 행에 모델 이름, 입력과 출력 종류를 나타내는 아이콘, ModelGo 가격, 스위치. 할인이 있는 행에는 할인 배지도 표시" src="images/screenshot-models-en-light.png" width="100%">
+  <img alt="ModelGo 페이지의 Models 탭. 상단에 연결 상태, 가려진 키, Replace key, Console. 음성 통화를 켤 수 있다고 알려 주는 작은 줄. 가격 출처, 통화, 가격이 있는 모델 수, 읽은 시각을 알려 주는 줄. Pick by use에는 Coding용 모델 세 개가 있고 각각 점수, 작업당 비용, 가격, New chat 표시. 그 아래 검색창, 필터, By discount. 펼쳐진 Claude 그룹의 각 행에 모델 이름, 입력과 출력 종류를 나타내는 아이콘, ModelGo 가격, 스위치. 할인이 있는 행에는 할인 배지도 표시" src="images/screenshot-models-en-light.png" width="100%">
 </picture>
 <br><sub>공급사별로 묶인 모델: 표시할 모델을 고르고 이름도 바꿀 수 있습니다</sub>
 </td>
 <td width="50%" align="center">
-<img alt="ModelGo 페이지의 Usage 탭(최근 7일). 첫 항목은 공식 가격 대비 절약액. 이어서 추정 비용, 토큰, 호출 수, 캐시 적중, 캐시로 절약한 금액. 그 아래에 Token Activity 격자(12개월로 배열, 기록은 최근 13주), 이어서 사용량 추이와 모델별 비중" src="images/screenshot-usage-en.png" width="100%">
+<img alt="ModelGo 페이지의 Usage 탭(최근 7일). 맨 위에는 꺼져 있는 Voice call 카드. 그 아래 첫 항목은 공식 가격 대비 절약액. 이어서 추정 비용, 토큰, 호출 수, 캐시 적중, 캐시로 절약한 금액. 그 아래에 Token Activity 격자(12개월로 배열, 기록은 최근 13주), 이어서 사용량 추이와 모델별 비중" src="images/screenshot-usage-en.png" width="100%">
 <br><sub>Usage 탭: 얼마를 어디에 썼는지</sub>
 </td>
 </tr>

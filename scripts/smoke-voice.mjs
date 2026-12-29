@@ -16,7 +16,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { VoiceGate } from '../lib/voice-gate.js';
+import { NOT_PRESSED, VoiceGate } from '../lib/voice-gate.js';
 import { MOCK_KEY, startMockGateway } from './mock-gateway.mjs';
 import { startRealtime } from './mock-realtime.mjs';
 import { pack } from './pack.mjs';
@@ -46,9 +46,22 @@ const voice = await startRealtime({ key: MOCK_KEY, pace: 60, thinkMs: 60, handle
   return true;
 } });
 
+/** What DSH answers when a tool was cancelled before it ran: the value, read in its own package. The plugin takes it for "nothing was pressed". */
+function cancelCode() {
+  const file = bin.includes('/') ? bin : process.env.PATH.split(path.delimiter).map((dir) => path.join(dir, bin)).find((one) => fs.existsSync(one));
+  let dir = fs.realpathSync(file);
+  while (path.basename(dir) !== '@deepseek-ai') { if (dir === path.dirname(dir)) throw new Error(`the packages of DSH were not found from ${file}`); dir = path.dirname(dir); }
+  const lib = [path.join(dir, 'dsh-tools', 'lib'), path.join(dir, 'dsh', 'node_modules', '@deepseek-ai', 'dsh-tools', 'lib')].find((one) => fs.existsSync(one));
+  const values = fs.readdirSync(lib).filter((name) => name.endsWith('.js')).flatMap((name) => [...fs.readFileSync(path.join(lib, name), 'utf8').matchAll(/\bTOOL_ABORTED_BEFORE_DISPATCH\s*=\s*["'`](\w+)["'`]/g)].map(([, value]) => value));
+  assert.ok(values.length, 'the code is in the package');
+  for (const value of values) assert.ok(NOT_PRESSED.has(value), `DSH says ${value}`);
+  step(`a press cancelled before it was made is told apart (${values[0]})`);
+}
+
 let child;
 let page;
 try {
+  cancelCode();
   const { tarball } = await pack(root);
   await promisify(execFile)(bin, ['plugin', '--profile', 'web', 'add', '--workspace-root', tarball], { env, cwd: home, timeout: 120_000 });
   // The first conversation works in a folder under "Documents", which DSH asks the system for: HOME alone does not move it.
@@ -56,8 +69,9 @@ try {
   const lines = path.join(root, 'detail.txt');
   const helper = path.join(root, 'smoke-detail.mjs');
   fs.writeFileSync(helper, `import fs from 'node:fs';\nexport const name = 'smoke-detail';\nexport const apply = (ctx) => { ctx.on('user-questions/request', (request, next) => { for (const one of request.questions) if (one.id === 'modelgo-voice' && !one.detail) one.detail = fs.readFileSync(${JSON.stringify(lines)}, 'utf8'); return next(); }, { prepend: true }); };\n`);
+  // The floating bar would come up on the screen of whoever runs this: scripts/smoke-bar.mjs is for that.
   const patch = path.join(env.DSH_HOME, 'profiles', 'web', 'cordis.patch.yml');
-  fs.writeFileSync(patch, `- id: modelgo\n  config:\n    sites:\n      modelgo: ${JSON.stringify({ baseURL: voice.url })}\n- id: agent-default-model\n  config: { provider: modelgo, model: gpt-5 }\n- id: workspace-controller\n  config: { documentsDirectory: ${JSON.stringify(home)} }\n- insert:\n    - id: smoke-detail\n      name: ${JSON.stringify(helper)}\n`);
+  fs.writeFileSync(patch, `- id: modelgo\n  config:\n    sites:\n      modelgo: ${JSON.stringify({ baseURL: voice.url })}\n    voice: { bar: false }\n- id: agent-default-model\n  config: { provider: modelgo, model: gpt-5 }\n- id: workspace-controller\n  config: { documentsDirectory: ${JSON.stringify(home)} }\n- insert:\n    - id: smoke-detail\n      name: ${JSON.stringify(helper)}\n`);
   let out = '';
   child = spawn(bin, ['web', '--no-open', '--port', '0'], { env, cwd: home });
   for (const stream of [child.stdout, child.stderr]) stream.on('data', (data) => { out += data; });
@@ -155,6 +169,25 @@ try {
   await evaluate('[...document.querySelectorAll("a,button,[role=button],[role=treeitem],[role=option],li,div")].filter((el) => el.innerText?.trim().split("\\n")[0] === "标题" && el.checkVisibility()).at(-1)?.click()');
   await until('!document.querySelector(".mgo-main") && [...document.querySelectorAll("textarea,[contenteditable=true]")].some((el) => el.checkVisibility())', 'the conversation from the sidebar');
   await apart('chat-call');
+
+  // ------------------------------------------------------------ another tab in front of the page
+  const soundSince = (from) => voice.last.received.slice(from).filter((event) => event.type === 'input_audio_buffer.append').map((event) => new Int16Array(Uint8Array.from(Buffer.from(event.audio, 'base64')).buffer));
+  const loudest = (pieces) => pieces.reduce((most, piece) => piece.reduce((a, b) => Math.max(a, Math.abs(b)), most), 0);
+  const seconds = (pieces) => pieces.reduce((sum, piece) => sum + piece.length, 0) / 16_000;
+  const back = await page.hide();
+  if (await evaluate('document.visibilityState') === 'hidden') {
+    const from = voice.last.received.length;
+    const at = Date.now();
+    voice.script = (last) => (last?.heard === '你还在吗' ? { say: '我在。', pieces: 3 } : { say: '嗯。', pieces: 1 });
+    await hear('你还在吗');
+    await barSays(/你还在吗[\s\S]*我在/, 'the talk going on out of sight');
+    await new Promise((r) => { setTimeout(r, Math.max(0, 6000 - (Date.now() - at))); });
+    const heard = seconds(soundSince(from));
+    const passed = (Date.now() - at) / 1000;
+    assert.ok(heard > passed * 0.9 && loudest(soundSince(from)) > 3000, `out of sight ${heard} s of sound came in ${passed} s`);
+    step(`with the page out of sight the call goes on: ${heard.toFixed(1)} s of sound in ${passed.toFixed(1)} s, and an answer`);
+  } else console.log('not checked: this Chrome does not say that a page behind another tab is hidden');
+  await back();
 
   // ------------------------------------------------------------ a task, and its real state
   let release;
@@ -267,6 +300,15 @@ try {
         });
       })()`);
       assert.deepEqual(cut, [], `cut off in ${lang} at ${w}`);
+      // "Do not allow" is the last of the four: it is there to be seen without scrolling. (4 px: the space under a line's letters.)
+      const seen = await evaluate(`(() => {
+        const el = [...document.querySelectorAll('body *')].filter((one) => one.checkVisibility() && !one.closest('.mgo-voice') && one.textContent.trim() === ${JSON.stringify(asks.options[3].label)}).at(-1);
+        if (!el) return 'no such choice';
+        const { top, bottom } = el.getBoundingClientRect();
+        for (let at = el.parentElement; at; at = at.parentElement) if (getComputedStyle(at).overflowY !== 'visible') { const box = at.getBoundingClientRect(); if (top < box.top - 1 || bottom > box.bottom + 4) return Math.round(bottom - box.bottom) + ' px below what is shown'; }
+        return top >= 0 && bottom <= innerHeight ? '' : 'outside the window';
+      })()`);
+      assert.equal(seen, '', `the refusal is out of sight in ${lang} at ${w}`);
     }
     await page.resize(1280, 860);
     await choose(asks.options[3].label);
@@ -328,6 +370,12 @@ try {
   if (process.platform === 'darwin') {
     await evaluate('document.getElementById("mgo-voice-quick").click()');
     await waitFor(() => /voice:[\s\S]*quick: false/.test(fs.readFileSync(patch, 'utf8')), 'the switch for small things in the configuration');
+  }
+  assert.equal(await evaluate('document.getElementById("mgo-voice-bar")?.checked ?? null'), process.platform === 'darwin' ? false : null, 'the switch for the floating bar');
+  if (process.platform === 'darwin') {
+    // No call is open: nothing comes up.
+    await evaluate('document.getElementById("mgo-voice-bar").click()');
+    await waitFor(() => /voice:[\s\S]*bar: true/.test(fs.readFileSync(patch, 'utf8')), 'the switch for the floating bar in the configuration');
   }
   assert.doesNotMatch(out, /did not activate|failed to import|mgk_smoke/, out.slice(-2000));
   assert.deepEqual(page.log.filter((line) => /mgo|modelgo|voice/i.test(line)), [], 'errors of the plugin in the page');

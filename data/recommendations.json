@@ -1,5 +1,5 @@
 {
-  "checked": "2026-12-24",
+  "checked": "2026-12-28",
   "currency": "USD",
   "prices": {
     "claude-fable-5.2": {
@@ -14,6 +14,10 @@
       "input": 1.64,
       "output": 8.2
     },
+    "gemini-4-carbon": {
+      "input": 4,
+      "output": 20
+    },
     "gemini-4-hydrogen": {
       "input": 1.5,
       "output": 7.5
@@ -23,20 +27,20 @@
       "output": 15
     },
     "minimax-m4": {
-      "input": 0.7313,
-      "output": 2.9254
+      "input": 0.7424,
+      "output": 2.9697
     },
     "mimo-v2-6-pro": {
-      "input": 0.309,
-      "output": 0.6179
+      "input": 0.3136,
+      "output": 0.6273
     },
     "minimax-m3.1-flash": {
-      "input": 0.1403,
-      "output": 0.5612
+      "input": 0.1424,
+      "output": 0.5697
     },
     "glm-5.3-flash": {
-      "input": 0.0681,
-      "output": 0.2382
+      "input": 0.0691,
+      "output": 0.2418
     },
     "gpt-6.1-terra": {
       "input": 0.88,
@@ -103,14 +107,14 @@
       ],
       "models": [
         {
-          "id": "claude-fable-5.2",
+          "id": "gpt-6.3-astra",
           "position": "best",
           "basis": {
-            "vendor": "Anthropic",
-            "variant": "High, Default Fallback",
-            "score": 62,
+            "vendor": "OpenAI",
+            "variant": "High",
+            "score": 61,
             "cost": 16,
-            "latencyMs": 28330
+            "latencyMs": 22581
           },
           "source": {
             "fields": [
@@ -119,14 +123,14 @@
           }
         },
         {
-          "id": "gpt-6.2-sol",
+          "id": "gemini-4-carbon",
           "position": "balanced",
           "basis": {
-            "vendor": "OpenAI",
-            "variant": "High",
-            "score": 55,
-            "cost": 3.28,
-            "latencyMs": 21963
+            "vendor": "Google",
+            "variant": "Medium",
+            "score": 58,
+            "cost": 8,
+            "latencyMs": 29519
           },
           "source": {
             "fields": [
@@ -143,7 +147,7 @@
             "variant": "High",
             "score": 51,
             "cost": 3,
-            "latencyMs": 14603
+            "latencyMs": 17550
           },
           "source": {
             "fields": [
@@ -230,7 +234,7 @@
             "vendor": "Xiaomi",
             "variant": null,
             "score": 30,
-            "cost": 0.386225
+            "cost": 0.392025
           },
           "source": {
             "fields": [
@@ -246,7 +250,7 @@
             "vendor": "MiniMax",
             "variant": null,
             "score": 29,
-            "cost": 0.245525
+            "cost": 0.249225
           },
           "source": {
             "fields": [
@@ -262,7 +266,7 @@
             "vendor": "Z.ai",
             "variant": "Max",
             "score": 28,
-            "cost": 0.110625
+            "cost": 0.112275
           },
           "source": {
             "fields": [

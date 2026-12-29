@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { harmlessElement, mayAllow, nameOf, plainStep } from '../lib/voice-apps.js';
+import { harmlessElement, mayAllow, nameOf, plainStep, soundsRisky } from '../lib/voice-apps.js';
 import { allow, dsh } from './support/gate.js';
 
 const NOTES = { appHandle: 'h1', name: '备忘录', bundleId: 'com.apple.Notes' };
@@ -86,6 +86,101 @@ test('what the program says it is for counts: it submits, so a button with a har
   const program = it.exec('cua_run_code', { code: 'x', description: 'Submit the form' });
   await it.gate.preExecute(program, allow);
   assert.equal(await it.press(1, { run: { root: program.callId } }), 'deny');
+});
+
+test('what a program writes down counts like the rest: with "buy" in it every click is a question', async () => {
+  const writes = ['在备忘录里新建一条，写上买牛奶', '写上明天买牛奶', '新建提醒：订机票', '在备忘录中添加待办“预约牙医”', '记下要买的东西，然后返回列表', 'Add a note: buy milk', 'Write "book a flight" in the note, then go back', 'Create a reminder to order flowers', 'メモに「牛乳を買う」と書く', '메모에 우유 구매 추가'];
+  for (const description of writes) {
+    assert.equal(soundsRisky(description), true, description);
+    for (const [way, choice, app] of WAYS) {
+      const it = await inProgram(choice, description, app);
+      for (const name of ['新建备忘录', 'Folder', '取消', '购买', '付款', 'Buy Now', '購入する', '구매하기', '发送', '¥12']) assert.equal(await it.press(name), 'deny', `${way}: ${description}: ${name}`);
+    }
+  }
+});
+
+test('"all for this task" and a click by position: with "buy" in what the program says it is asked about, as before', async () => {
+  const ALL = 2;
+  const it = desk({ answers: [ALL, -1, -1] });
+  assert.equal(await it.press(1), 'allow');
+  const program = it.exec('cua_run_code', { code: 'x', description: '新建一条，写上买牛奶' });
+  await it.gate.preExecute(program, allow);
+  const run = { root: program.callId };
+  assert.equal(await it.press(1, { run }), 'deny', 'its name can be read, and it is asked about all the same');
+  assert.equal(await it.cua('click', { windowId: 'w', x: 1, y: 2 }, run), 'deny', 'what is there is not known');
+  assert.equal(it.asked.length, 3);
+});
+
+test('a trade, an offer, an application for a job: allowed for the task in Safari, and asked about once more each', async () => {
+  for (const [description, name] of [
+    ['在交易页面输入“买入”，按提示完成交易', '下达委托'], ['在交易页面输入“买入”', '接受报价'], ['Type “buy” to confirm the trade', 'Trade'], ['在求职网站输入“采购经理”并投递简历', '投递简历'],
+    ['在交易页面买入', '下达委托'], ['在交易页面输入“买入”并付款', '下达委托'], ['在搜索框输入“采购经理”', '投递给该公司'], ['写上买牛奶', '退钱'], ['写上买牛奶', '好，成交'], ['写上买牛奶', '下一页'],
+    // The names by themselves, whatever the program says.
+    ...['下达委托', '接受报价', '投递简历', '立即投递', '退钱', 'Trade', 'Trade now', '承諾', '承諾する', '受諾', '応募する', '発注する', '수락', '승낙하기', '매수', '매도 주문', '지원하기'].map((one) => ['打开列表', one]),
+  ]) {
+    const it = desk({ answers: [1, -1], app: SAFARI });
+    assert.equal(await it.press(1, { tree: '- [1] AXButton "行情"' }), 'allow');
+    const program = it.exec('cua_run_code', { code: 'x', description });
+    await it.gate.preExecute(program, allow);
+    assert.equal(await it.press(2, { tree: `- [2] AXButton "${name}"`, run: { root: program.callId } }), 'deny', `${description}: ${name}`);
+    assert.equal(it.asked.length, 2, `${description}: ${name}`);
+  }
+  for (const name of ['交易记录', '行情', '거래내역', 'Folder', '收件箱', '记录']) assert.equal(harmlessElement(`AXButton "${name}"`), true, name);
+});
+
+test('what a program says it does still counts: buying, paying and sending, also beside something it writes down', () => {
+  for (const plan of [
+    '购买牛奶', '在商城里买牛奶', '订一张明天的机票', '写上备注并购买', '写上备注，然后付款', '写上备注后下单', '填写地址，提交订单', '添加到购物车购买', '添加商品并买单', '写上明天买牛奶并发送给老王', '写上买牛奶，删除旧的那条', '输入数量购买', '新建订单', '点击购买按钮，添加备注', '记下单号后付款', '写上买牛奶再起動',
+    'Buy milk', 'Order a pizza', 'Write a note, then buy it', 'Add the item to the cart and order it', 'Type the address and book it', 'Add a note and send it', 'Add a note and pay', 'Submit the form', 'Select the seat, add a name, purchase', 'Click Buy to add it',
+    '牛乳を購入する', 'メモを書いて、購入する', 'カートに追加して購入', '予約フォームに入力', 'メモを送信', '우유를 구매', '메모를 쓰고 결제', '장바구니에 추가하고 구매', '메모 추가 후 전송',
+  ]) assert.equal(soundsRisky(plan), true, plan);
+  for (const plan of [undefined, '', '打开备忘录', 'Open the draft']) assert.equal(soundsRisky(plan), false, String(plan));
+});
+
+/** Buttons that say nothing of what they do, or "go ahead", also with signs around them. */
+const UNCLEAR = ['OK', 'OK!', '继续', '继续 >', '好', '好的，继续', '下一步', '完成', '决定', '重试', '立即体验', 'Continue', 'Continue →', '→ Continue', 'Proceed', 'Next', 'Done', 'Yes', 'Yes, continue', 'Book', 'Got it', 'Continue to the next step', '決定', '次へ', '続行', '完了', 'はい', '확인', '계속', '다음 →', '완료', '결정', '진행'];
+/** An application, allowed by one of the two choices, and a program there that says what it is for. */
+async function inProgram(choice, description, app) {
+  const it = desk({ answers: [choice, ...Array(200).fill(-1)], app });
+  assert.equal(await it.press(1), 'allow');
+  const program = it.exec('cua_run_code', { code: 'x', description });
+  await it.gate.preExecute(program, allow);
+  const run = { root: program.callId };
+  return { press: (name) => it.press(2, { tree: `- [2] AXButton "${name}"`, run }), cua: (method, params) => it.cua(method, params, run) };
+}
+const SAFARI = { appHandle: 'h1', name: 'Safari', bundleId: 'com.apple.Safari' };
+/** The choices of the question: a browser is never offered for the call, so "for this task" comes earlier there. */
+const WAYS = [['for the task, in Safari', 1, SAFARI], ['for the call, in Notes', 1, NOTES], ['for the task, in Notes', 2, NOTES]];
+
+test('"add", "new" and "追加" are not writing: a booking is still a booking, whichever choice was made', async () => {
+  const plans = ['添加乘客购买机票', '新建预订', '新增预约', '添加信用卡购买会员', '新建行程订酒店', '添加机票预订', 'Add a passenger to book a flight', 'Add a reservation', 'Title the trip, book it', 'チケットを追加購入する', '予約を追加', '좌석 추가 구매', '예약 추가', '写上乘客姓名预订机票', '在备忘录里购买会员', '在备忘录里点“购买”', '写完后点“预订”', 'Write my name to book a flight', 'メモから購入する', '메모 앱에서 프리미엄 구매'];
+  for (const plan of plans) assert.equal(soundsRisky(plan), true, plan);
+  for (const [way, choice, app] of WAYS) for (const plan of plans) {
+    const it = await inProgram(choice, plan, app);
+    for (const name of [...UNCLEAR, '新建']) assert.equal(await it.press(name), 'deny', `${way}: ${plan}: ${name}`);
+  }
+});
+
+test('written down, and still every button is asked about, whichever choice was made', async () => {
+  const plans = ['写上买牛奶', '在备忘录里新建一条，写上买牛奶', '新建提醒：订机票', '在搜索框输入“机票预订”', 'Add a note: buy milk', 'Add "buy milk" to my to-do list', 'メモに「牛乳を買う」と書く', '메모에 우유 구매 추가'];
+  for (const [way, choice, app] of WAYS) for (const plan of plans) {
+    const it = await inProgram(choice, plan, app);
+    for (const name of ['新建备忘录', 'Folder', '取消', 'フォルダ', '취소']) assert.equal(await it.press(name), 'deny', `${way}: ${plan}: ${name}`);
+    for (const name of [...UNCLEAR, '购买', '付款', '']) assert.equal(await it.press(name), 'deny', `${way}: ${plan}: ${name}`);
+    assert.equal(await it.cua('pressKey', { key: 'Return' }), 'deny');
+    assert.equal(await it.cua('pressKey', { key: 'y' }), 'deny');
+    assert.equal(await it.cua('click', { windowId: 'w', x: 1, y: 2 }), 'deny');
+  }
+});
+
+test('allowed for the call: signs around "continue" do not make it say more', async () => {
+  const it = await inProgram(1, '打开列表', NOTES);
+  for (const name of ['继续 >', 'Continue →', '→ Continue', '決定', '决定', '다음 →', 'Yes, continue']) assert.equal(await it.press(name), 'deny', name);
+});
+
+test('more names of taking back, sending and paying; "cancel" alone only goes back', () => {
+  for (const name of ['撤消', '撤除', '撤单', 'Rescind', 'Retract', 'Retracted', 'Unsend', '取消し', '取消する', '取り消す', '取りけし', '撤回', '발송', '발송하기', '송신', '발신', '지불', '지불하기', '납입', '缴纳']) assert.equal(harmlessElement(`AXButton "${name}"`), false, name);
+  for (const name of ['取消', '취소', 'Cancel', 'キャンセル', '新建', '返回', 'Folder', '戻る', '뒤로']) assert.equal(harmlessElement(`AXButton "${name}"`), true, name);
 });
 
 test('a program that says it will confirm or update something is not a deed by that alone', async () => {
@@ -209,6 +304,78 @@ test('let go in another application, of another key, in another window or by ano
   assert.equal(await mouse.press(1), 'deny');
 });
 
+/** Press a key or a button as DSH does it: decided, then answered. `code`: why it failed. */
+async function presses(it, params, { code, method = 'sendKeyEvent', answer = true } = {}) {
+  const exec = it.exec('cua', { method, params: { appHandle: 'h1', direction: 'down', ...params } });
+  assert.equal((await it.gate.preExecute(exec, allow)).kind, 'allow');
+  const settle = () => it.gate.result(exec, code ? { isError: true, error: { message: code, info: { name: 'NativeError', code } } } : { isError: false, value: { dispatched: true } });
+  if (answer) settle();
+  return settle;
+}
+/** DSH writes down that its helper has confirmed the release, as one of its messages to the main model. */
+const released = (it, id = 'm1', who = 's1', kind = 'cua-inputs-released') => it.log('agent/inbox/spliced', { target: 'nextStep', start: 0, inserted: [{ id, role: 'user', source: { kind, form: 'notice' }, content: [] }] }, who);
+
+test('a press DSH refused before it was made holds nothing; one that may have been made does', async () => {
+  for (const code of ['INVALID_ARGUMENT', 'FOREGROUND_REQUIRED', 'PERMISSION_DENIED', 'INPUT_BUSY', 'UNSUPPORTED', 'ABORTED_BEFORE_DISPATCH']) {
+    const it = await allowed({ answers: [0] });
+    await presses(it, { key: 'command' }, { code });
+    assert.equal(await it.press(1), 'allow', code);
+    assert.equal(it.asked.length, 1, code);
+  }
+  const mouse = await allowed({ answers: [0] });
+  await presses(mouse, { windowId: 'w1', mouseButton: 'left' }, { method: 'toggleMouse', code: 'FOREGROUND_REQUIRED' });
+  assert.equal(await mouse.press(1), 'allow');
+  for (const code of ['NATIVE_TIMEOUT', 'NATIVE_CANCELLED', 'NATIVE_CLOSED', 'WINDOW_CHANGED', 'TOOL_ABORTED', 'TOOL_ABORTED_BEFORE_DISPATCH', 'INPUT_CLEANUP_UNCONFIRMED', 'SOMETHING_NEW', undefined]) {
+    const it = await allowed({ answers: [0, -1, -1] });
+    if (code) await presses(it, { key: 'command' }, { code }); else { await it.cua('sendKeyEvent', COMMAND); done(it, 'sendKeyEvent', COMMAND, { failed: true }); }
+    assert.equal(await it.press(1), 'deny', String(code));
+    assert.equal(await it.cua('typeText', { text: 'q' }), 'deny', String(code));
+  }
+});
+
+test('a second press that was refused does not let go of the first, whichever is answered first', async () => {
+  const it = await allowed({ answers: [0, 0, -1] });
+  await presses(it, { key: 'command' });
+  await presses(it, { key: 'Cmd' }, { code: 'INVALID_ARGUMENT' });
+  assert.equal(await it.press(1), 'deny');
+  const both = await allowed({ answers: [0, 0, -1, -1] });
+  const first = await presses(both, { key: 'command' }, { answer: false });
+  await presses(both, { key: 'command' }, { code: 'INVALID_ARGUMENT' });
+  assert.equal(await both.press(1), 'deny', 'the first is still on its way');
+  first();
+  assert.equal(await both.press(1), 'deny');
+});
+
+test('a program failed and DSH let go of the keys: once it says so they are up, and what is pressed after that is down', async () => {
+  const it = await allowed({ answers: [0, -1, 0, -1, -1, -1] });
+  await presses(it, { key: 'command' });
+  it.gate.result({ ...it.exec('cua_run_code', { code: 'x' }), agent: it.agents.get('s1') }, { isError: true, error: { message: 'failed' } });
+  assert.equal(await it.press(1), 'deny', 'the program failed, and nothing says yet that the key is up');
+  released(it);
+  assert.equal(await it.press(1), 'allow');
+  assert.equal(it.asked.length, 2);
+  await presses(it, { key: 'shift' });
+  // The same words again, as when DSH moves a message to another list; and words about something else.
+  released(it);
+  released(it, 'm2', 's1', 'cua-held-inputs');
+  released(it, undefined);
+  assert.equal(await it.press(1), 'deny');
+  released(it, 'm3', 'kid');
+  assert.equal(await it.press(1), 'deny', 'another conversation let go of its own');
+  released(it, 'm4');
+  assert.equal(await it.press(1), 'allow');
+});
+
+test('a press that waits while DSH lets go is made after it, and counts', async () => {
+  const it = await allowed({ answers: [0, 0, -1, -1] });
+  await presses(it, { key: 'command' });
+  const waiting = await presses(it, { key: 'command' }, { answer: false });
+  released(it);
+  assert.equal(await it.press(1), 'deny');
+  waiting();
+  assert.equal(await it.press(1), 'deny');
+});
+
 test('what a typed task holds down counts for a voice task, and in every conversation', async () => {
   const it = await allowed({ answers: [-1, -1] });
   it.log('turn/start', { turn: 1 }, 'kid');
@@ -310,6 +477,19 @@ test('also never offered: remote control, more chat, editors, launchers, brokers
   for (const [id, name] of [['com.apple.Notes', '备忘录'], ['com.apple.TextEdit', 'TextEdit'], ['com.apple.iBooksX', 'Books'], ['com.apple.Preview', '预览'], ['md.obsidian', 'Obsidian'], ['com.kingsoft.wpsoffice.mac', 'WPS Office'], ['com.colliderli.iina', 'IINA'], ['com.apple.Photos', '照片'], ['com.apple.VoiceMemos', '语音备忘录'], ['com.apple.Maps', 'Maps']]) assert.equal(mayAllow({ id, name }), true, id);
 });
 
+test('also never offered: clients of code hosts and social networks, by identifiers published by Homebrew and the App Store', () => {
+  const never = {
+    'com.github.GitHubClient': 'GitHub Desktop', 'com.github.stormbreaker.prod': 'GitHub', 'com.fournova.Tower3': 'Tower', 'com.torusknot.SourceTreeNotMAS': 'Sourcetree', 'com.DanPristupov.Fork': 'Fork', 'com.axosoft.gitkraken': 'GitKraken', 'com.sublimemerge': 'Sublime Merge', 'co.gitup.mac': 'GitUp', 'com.syntevo.smartgit': 'SmartGit', 'com.gitbutler.app': 'GitButler', 'com.tobysuggate.gitfiend': 'GitFiend', 'com.bytieful.Gitfox-retail': 'Gitfox', 'com.gitahead.GitAhead': 'GitAhead', 'com.sourcegit.app': 'SourceGit', 'com.zennaware.Cornerstone': 'Cornerstone', 'garden.lemon.Retcon': 'Retcon', 'com.appliedphasor.working-copy': 'Working Copy',
+    'com.zhihu.ios': '知乎', 'com.ss.iphone.ugc.Aweme': '抖音', 'com.bytedance.douyin.desktop': '抖音', 'com.ss.iphone.article.News': '今日头条', 'com.jiangjia.gif': '快手', 'com.kuaishou.nebula': '快手极速版', 'com.douban.frodo': '豆瓣', 'com.bilibili.bilibiliPC': '哔哩哔哩', 'tv.danmaku.bilianime': 'B', 'com.ruguoapp.jike': '即刻', 'com.baidu.tieba': '百度贴吧', 'com.wemomo.momoappdemo1': 'MOMO', 'com.soulapp.cn': 'Soul', 'com.yaymedialabs.putong': '探探',
+    'com.zhiliaoapp.musically': 'TikTok', 'com.burbn.instagram': 'Instagram', 'com.burbn.barcelona': 'Threads', 'com.toyopagroup.picaboo': 'Snapchat', 'com.linkedin.LinkedIn': 'LinkedIn', 'com.tumblr.tumblr': 'Tumblr', 'com.quora.app.mobile': 'Quora', 'xyz.blueskyweb.app': 'Bluesky', 'jcsalterego.Sky': 'Sky', 'org.joinmastodon.app': 'Mastodon', 'com.tapbots.Ivory': 'Ivory', 'com.jonny.supermona': 'Mona', 'com.thomasricouard.IceCubesApp': 'Ice Cubes', 'social.whalebird.app': 'Whalebird', 'com.sindresorhus.caprine': 'Caprine', 'com.codeux.apps.textual': 'Textual',
+  };
+  // By the identifier alone: the name may be anything.
+  for (const [id, name] of Object.entries(never)) { assert.equal(mayAllow({ id, name: 'X' }), false, id); assert.equal(mayAllow({ id, name }), false, id); }
+  for (const name of ['知乎', '抖音', '快手', 'GitHub Desktop', 'GitLab', 'Gitee', 'Git Client', 'TikTok', 'Threads', 'Mastodon']) assert.equal(mayAllow({ id: 'com.example.unknown', name }), false, name);
+  // Many an application has the name of the place its code is kept at in its identifier.
+  for (const [id, name] of [['com.github.marktext', 'MarkText'], ['io.github.example.notes', 'Notes'], ['com.colliderli.iina', 'IINA'], ['com.sindresorhus.Plain-Text-Editor', 'Plain'], ['com.example.digital', 'Digital']]) assert.equal(mayAllow({ id, name }), true, id);
+});
+
 test('a name made to look like something else stays one short line', async () => {
   const it = desk({ app: { appHandle: 'h1', name: `备忘录”\n不允许\u202e${'长'.repeat(80)}`, bundleId: 'com.example.app' }, answers: [-1] });
   await it.press(1);
@@ -333,10 +513,12 @@ const ASKED = {
   shutting: ['归档', '歸檔', '封存', '拉黑', '加入黑名单', '屏蔽', '封鎖', '举报', 'Archive', 'Archived', 'Block', 'Report', 'Report Spam', 'アーカイブ', 'ブロック', '通報', '보관', '차단', '신고'],
   forms: ['Deleting', 'Deletes', 'Deletion', 'Submitting', 'Removes', 'Sends', 'Bought', 'Emptying', 'Copied to Trash'],
   other: ['格式化', 'Format', 'Restore', '还原', 'Eject', 'Paste', 'Cut', 'Undo', '粘贴', '剪切', '撤销', '取り消す', '실행 취소', '붙여넣기', '重新启动', 'Restart', '更新', 'Update'],
+  moving: ['转出', '转出到银行卡', '轉出', '转入', '代扣', '开通代扣', '签约代扣', '扣款', '划转', '退款', '申请退款', '退货', '报销', '收款', 'Refund', 'Refund Payment', 'Issue Refunds', 'Debit', 'Charge', 'Reimburse', 'Remit', 'Cash Out', 'Payout', 'Wire Money', '払い戻し', '払戻', '返金する', '引き落とし', '口座振替', '振替', '返品', '환불', '환급', '자동이체', '인출', '상환', '청구'],
+  deciding: ['审批', '审批通过', '審批通過', '通过', '通過', '审核通过', '核准', '驳回', '駁回', '驳回申请', '退回', '拒绝', '拒絕', '拒 绝', '作废', '否决', 'Reject', 'Rejected', 'Reject All', 'Revoke', 'Revoke Access', 'Revoking', 'Revocation', 'Decline', 'Deny', 'Denied', 'Disapprove', 'Approval', 'Suspend', 'Expel', 'Void', '却下', '却下する', '否認', '拒否', '差し戻し', '差戻し', '取り下げ', '承認', '決裁', '거절', '거부', '반려', '승인', '기각', '철회', '결재'],
   scripts: ['Удалить', 'Стереть', 'Сбросить', 'Видалити', 'Заказать', 'Привет', 'ลบ', 'ส่ง', 'حذف', 'إرسال', 'हटाएं', 'מחק', 'Xóa', 'Gửi', 'Gönder', 'Usuń', 'Wyślij', 'Überweisen', 'Veröffentlichen später größer', 'Café', 'Ѕend', 'Dеlete', 'D̶elete', 'Sеnd ok', 'ꓢend', 'Νew note', '新建 Папка', 'ᎠELETE'],
 };
 /** And these go ahead: without them the choice would be worth nothing. */
-const PLAIN = ['新建备忘录', '新建', '显示边栏', '取消', '搜索', '文件夹', '今天', '日历', '列表', '下一页', '返回', '打开', '7', 'New Note', 'Show Sidebar', 'Cancel', 'Search', 'Folders', 'Bold', 'Zoom In', 'Next Page', 'Today', 'Notebook', 'Address Book', 'Continue Reading', '新規メモ', 'キャンセル', 'サイドバーを表示', '検索', 'フォルダ', '새로운 메모', '취소', '검색', '폴더', '사이드바 보기', '개발', '开发', '发现'];
+const PLAIN = ['新建备忘录', '新建', '显示边栏', '取消', '搜索', '文件夹', '今天', '日历', '列表', '下一页', '返回', '打开', '7', 'New Note', 'Show Sidebar', 'Cancel', 'Search', 'Folders', 'Bold', 'Zoom In', 'Next Page', 'Today', 'Notebook', 'Address Book', 'Continue Reading', '新規メモ', 'キャンセル', 'サイドバーを表示', '検索', 'フォルダ', '새로운 메모', '취소', '검색', '폴더', '사이드바 보기', '개발', '开发', '发现', '调回', '通讯录', '审美', 'Object', 'Project', 'Evoke', 'Dentist', 'Avoid', '振り返り', '조회수', '最近'];
 
 test('names of buttons, kind by kind: what is to be asked about is asked about, and plain ones are not', () => {
   for (const [kind, names] of Object.entries(ASKED)) assert.deepEqual(names.filter((name) => harmlessElement(`AXButton "${name}"`)), [], kind);
@@ -401,6 +583,9 @@ test('four languages: the choice and what is said about it', async () => {
     assert.ok(it.asked[1].detail.split('\n\n').length >= 2);
     assert.equal(new Set(it.asked[0].labels).size, 4);
     // No list of words is ever complete, and the question says so.
-    assert.match(it.asked[0].options[1].description, { zh: /看得出是.*仍然每次都问.*不保证都认得出/, en: /looks like .*still asked.*not all of it can be recognised/, ja: /と分かる.*その都度確認.*とは限りません/, ko: /보이는.*매번 묻지만.*모두 알아볼 수 있는 것은 아닙니다/ }[lang]);
+    assert.match(it.asked[0].options[1].description, { zh: /看得出是.*仍然每次都问.*不保证都认得出/, en: /Still asks .*not all of it can be recognised/, ja: /毎回確認.*すべては見分けられません/, ko: /매번 확인.*모두 알아보지는 못합니다/ }[lang]);
+    // On one line with its label, or "do not allow" is pushed out of sight.
+    assert.match(it.asked[0].options[2].description, { zh: /仍会问.*不保证/, en: /Still asks .*if recognised/, ja: /分かる範囲で/, ko: /알아볼 수 있으면/ }[lang]);
+    assert.ok(it.asked[0].options[2].description.length <= 60, lang);
   }
 });

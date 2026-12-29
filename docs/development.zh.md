@@ -6,6 +6,7 @@
 npm test                 # 单元测试，不联网
 npm run smoke:e2e        # 真实 dsh + 本地模拟网关：两种对话协议和生图工具
 npm run smoke:voice      # 真实 dsh + 本地模拟的语音服务和真实 Chrome 页面：语音通话
+npm run smoke:bar        # 只在 macOS 上手动跑：在屏幕角落真的弹出语音通话的悬浮条几秒并自检
 npm run smoke:live       # 用环境变量里的密钥对真实站点做只读检查
 npm run release:check    # 发版前检查：更新记录里不能还有「未发布」一节
 node scripts/mock-gateway.mjs   # 单独启动模拟网关，手动试密钥输入框
