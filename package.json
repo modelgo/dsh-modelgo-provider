@@ -41,6 +41,7 @@
     "test:clock": "node scripts/test-clock.mjs",
     "smoke:e2e": "node scripts/smoke-e2e.mjs",
     "smoke:voice": "node scripts/smoke-voice.mjs",
+    "smoke:bar": "node scripts/smoke-bar.mjs",
     "smoke:install": "node scripts/smoke-install.mjs",
     "smoke:live": "node scripts/smoke-live.mjs",
     "profiles:import": "node scripts/import-pi-models.mjs",

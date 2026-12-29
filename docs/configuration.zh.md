@@ -34,6 +34,7 @@
 | `newModelNotice.enabled` | `true` | 是否在侧栏 ModelGo 旁标出新上线模型的数量，打开模型管理页签后消失；“新”标识和筛选不受影响（`pricing.enabled` 关闭时也不显示） |
 | `voice.enabled` | `false` | **语音通话**：在 DSH 窗口里用说话操作电脑，可以随时打断；通话时声音会发给 ModelGo 的实时语音模型，按用量计费（见[网络与隐私](privacy.zh.md#语音通话)） |
 | `voice.quick` | `true` | 通话时，打开应用和网站、搜索、调音量说完就做，不经过主模型，也不用点允许；只在 DSH 和窗口都在同一台 Mac 上时可用（见[网络与隐私](privacy.zh.md#语音通话)） |
+| `voice.bar` | `true` | 通话时切到别的应用，在屏幕右上角显示悬浮条：当前步骤和停止按钮；只在 DSH 和窗口都在同一台 Mac 上时可用（见[网络与隐私](privacy.zh.md#语音通话)） |
 | `voice.idleSeconds` | `90` | 通话中安静多少秒后关闭麦克风并断开，60–300 |
 | `pricing.catalogURL` | 按站点 | 价格目录地址；不填时按站点地址选择 |
 | `catalogTtlMs` | `600000` | 模型列表的缓存时长 |

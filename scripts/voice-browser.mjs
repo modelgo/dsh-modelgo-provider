@@ -19,7 +19,7 @@ export function writeWav(file, parts, rate = 16_000) {
   fs.writeFileSync(file, data);
 }
 
-/** @returns `{ evaluate, until, key, shot, resize, close, log }`: `until` waits for an expression to be true in the page. */
+/** @returns `{ evaluate, until, key, shot, resize, hide, close, log }`: `hide` puts another tab in front, and gives what takes it away again; `until` waits for an expression to be true in the page. */
 export async function openPage(url, { microphone, width = 1280, height = 860, lang = 'zh-CN' }) {
   const chrome = PLACES.find((file) => file && fs.existsSync(file));
   if (!chrome) throw new Error('no Chrome here; set CHROME_PATH');
@@ -50,9 +50,12 @@ export async function openPage(url, { microphone, width = 1280, height = 860, la
   const send = (method, params = {}) => new Promise((resolve, reject) => { id += 1; waiting.set(id, { resolve, reject }); child.stdio[3].write(`${JSON.stringify({ id, method, params, sessionId })}\0`); });
   const evaluate = async (expression) => { const { result, exceptionDetails } = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true, userGesture: true }); if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text); return result.value; };
   const until = async (expression, what = expression, ms = 10_000) => { for (const end = Date.now() + ms; ;) { try { const value = await evaluate(expression); if (value) return value; } catch (error) { if (Date.now() > end) throw error; } if (Date.now() > end) throw new Error(`waited in vain for: ${what}`); await sleep(50); } };
+  const other = (method, params) => { const own = sessionId; sessionId = undefined; const sent = send(method, params); sessionId = own; return sent; };
+  let target;
   const resize = (w, h) => send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: false });
   try {
     const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
+    target = targetId;
     ({ sessionId } = await send('Target.attachToTarget', { targetId, flatten: true }));
     await send('Runtime.enable');
     await send('Emulation.setLocaleOverride', { locale: lang }).catch(() => {});
@@ -61,6 +64,11 @@ export async function openPage(url, { microphone, width = 1280, height = 860, la
   } catch (error) { await close(); throw error; }
   return {
     evaluate, until, close, log, resize,
+    async hide() {
+      const { targetId } = await other('Target.createTarget', { url: 'about:blank' });
+      await other('Target.activateTarget', { targetId });
+      return async () => { await other('Target.activateTarget', { targetId: target }); await other('Target.closeTarget', { targetId }); };
+    },
     async key(key, code = key, keyCode = 27) { for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key, code, windowsVirtualKeyCode: keyCode }); },
     type: (text) => send('Input.insertText', { text }),
     async click(x, y) { for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 }); },

@@ -92,3 +92,12 @@ When ModelGo launches models, the plugin puts no notice on the page; the top of 
 What counts as new: only models your key can use and the website's price catalog lists. The "New" tag follows the catalog: a model it flags as new (`is_new`), or one not yet in the list kept on this computer. The sidebar counts only the latter. The first time (a new install, or the first start after upgrading to a version with this feature) there is no list yet. Rather than calling every model new, the plugin goes by the catalog's `is_new` flag, and for a model the catalog gives no flag, by a `released_at` within the last 30 days. Every other model goes straight onto the list. While the model list or the price catalog cannot be read, or the catalog lists none of the models your key can use, nothing is counted and the list is left as it is. A list file that is damaged or in a format the plugin does not know is kept as it is: nothing is counted, and nothing is written over it.
 
 The **New model notifications** switch at the bottom of the Models tab, or `newModelNotice.enabled: false`, turns the sidebar count off; the "New" tags and the **New** filter stay. The feature reads the price catalog, so it is also off while `pricing.enabled` is off. Whether a new model appears in the model picker by itself is still up to **Default visibility for new models** on the Models tab (shown automatically by default).
+
+## The floating bar of a voice call
+
+On a Mac, a small bar appears at the top right of the screen when you switch to another app during a call. You can drag it elsewhere.
+
+- It says what is going on, for example "Using the computer, step 3". When something needs your click it turns orange: go back to DSH.
+- **Stop** ends the task under way, like Esc in DSH, and cuts off an answer being spoken. The call goes on.
+
+The bar goes when you return to DSH, stop the task or the call ends. Switching to another window of the same app does not bring it up. DSH and its window have to be on the same Mac. To do without it, turn off "Show a floating bar in other apps" in the voice call card of the **Usage** tab.

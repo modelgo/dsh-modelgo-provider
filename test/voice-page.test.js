@@ -1,78 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { loadClient } from './support/browser.js';
-
-const BAR = 'shell.overlay#@model-go/dsh-modelgo-provider/voice';
-const BUTTON = 'conversation.session.header.utilities#@model-go/dsh-modelgo-provider/voice';
-const turns = async (n = 8) => { for (let i = 0; i < n; i += 1) await new Promise((r) => { setImmediate(r); }); };
-const base = (more = {}) => ({ id: 'c1', phase: 'listening', mic: true, heard: { text: '', final: true }, said: { text: '', doubt: false }, task: { state: 'idle', open: false, step: 0, steps: [] }, cost: { usd: 0, uncounted: 0 }, startedAt: 0, ...more });
-const task = (more = {}) => ({ state: 'running', open: true, title: '查高铁', step: 3, steps: [{ step: 2, tool: 'computer_screenshot' }, { step: 3, tool: 'computer_click' }], ...more });
-
-/** A page with a microphone the test speaks into, a loudspeaker it reads, and a Host whose lines it writes. */
-async function page({ enabled = true, lang = 'zh', deny, session = {}, undeclared, browser = true, info = {}, acts = {}, insecure } = {}) {
-  const it = { contexts: [], tracks: [], played: [], prompts: [], cancels: [], fetches: [], lines: undefined, now: 0 };
-  class AudioContext {
-    constructor({ sampleRate = 48000 } = {}) { Object.assign(this, { sampleRate, state: 'running', destination: {} }); it.contexts.push(this); }
-    get currentTime() { return it.now; }
-    resume() { return Promise.resolve(); }
-    close() { this.state = 'closed'; return Promise.resolve(); }
-    createGain() { return { gain: {}, connect() {} }; }
-    createMediaStreamSource() { return { connect() {} }; }
-    // No worklet, so that the page takes the older way, which a test can feed.
-    createScriptProcessor() { this.tap = { connect() {} }; return this.tap; }
-    createBuffer(_channels, length, rate) { return { duration: length / rate, getChannelData: () => new Float32Array(length) }; }
-    createBufferSource() {
-      const source = { connect() {}, disconnect() {}, start: (at) => { it.played.push(source); source.at = at; }, stop: () => { source.stopped = true; } };
-      return source;
-    }
-  }
-  const mediaDevices = { getUserMedia: async (wanted) => {
-    it.wanted = structuredClone(wanted);
-    await it.gate;
-    if (deny) throw Object.assign(new Error('no'), { name: deny });
-    const track = { stop: () => { track.stopped = true; } };
-    it.tracks.push(track);
-    return { getTracks: () => [track] };
-  } };
-  const fetch = async (url, options) => {
-    it.fetches.push({ url, body: JSON.parse(options.body) });
-    if (it.refuse) return Response.json({ result: { ok: false, error: { code: `modelgo/${it.refuse}` } } });
-    const body = new ReadableStream({ start: (controller) => { it.lines = controller; } });
-    options.signal.addEventListener('abort', () => { it.aborted = true; });
-    return new Response(body, { headers: { 'content-type': 'application/x-ndjson' } });
-  };
-  const client = loadClient({
-    lang, services: ['connection', 'uiConversation', 'uiWorkspace'], ...(undeclared ? { undeclared } : {}),
-    session: session && { prompt: async (request) => { it.prompts.push(structuredClone(request)); return { ok: true, value: {} }; }, cancel: async (request) => { it.cancels.push(structuredClone(request)); return { ok: true }; }, ...session },
-    workspace: { startSession() {}, openSession: (id) => { it.opened = id; } },
-    ...(insecure ? { windowMore: { isSecureContext: false } } : {}),
-    ...(browser ? { mediaDevices, globals: { AudioContext, fetch, atob, btoa, TextDecoder, Blob, Uint8Array, Int16Array, Float32Array } } : {}),
-    answer: async (name, payload) => {
-      if (name === 'voiceInfo') await it.slow;
-      if (name === 'voiceInfo') return { ok: true, value: { available: true, supported: true, writable: true, enabled, idleSeconds: 90, today: { usd: 0, uncounted: 0, calls: 0 }, ...info } };
-      if (name === 'voiceAct' && acts[payload.action]) return acts[payload.action]();
-      // The rest of the page is still being read: this test is not about it.
-      if (!/voice/i.test(name)) return new Promise(() => {});
-      return { ok: true, value: name === 'voiceAct' && payload.action === 'stop' ? { reached: true } : {} };
-    },
-  });
-  Object.assign(it, { client, acts: () => client.calls.filter((call) => call.method === 'modelgo.voiceAct').map((call) => call.payload), sounds: () => client.calls.filter((call) => call.method === 'modelgo.voiceSound').map((call) => call.payload) });
-  if (client.slots.has(BUTTON)) { it.button = client.mount(BUTTON, { sessionId: 's1' }); await it.button.settle(); }
-  if (client.slots.has(BAR)) { it.bar = client.mount(BAR); await it.bar.settle(); }
-  it.say = async (...lines) => { for (const line of lines) it.lines.enqueue(new TextEncoder().encode(`${JSON.stringify(line)}\n`)); await turns(); await it.bar.settle(); };
-  it.click = async (words) => { const [button] = it.bar.find((node, text) => node.type === 'button' && (text === words || node.props['aria-label'] === words)); assert.ok(button, `no button "${words}" in: ${it.bar.text()}`); button.props.onClick(); await turns(); await it.bar.settle(); };
-  it.start = async () => { it.button.find((node) => node.type === 'button')[0].props.onClick(); await turns(); await it.bar.settle(); };
-  it.open = async (view = {}) => { await it.start(); await it.say({ t: 'hello', callId: 'c1' }, { t: 'view', view: base(view) }); };
-  /** Speak into the microphone: `level` 0…1, for `ms`. */
-  it.speak = async (level, ms = 100) => {
-    const { tap } = it.contexts.find((context) => context.tap && context.state !== 'closed');
-    for (let i = 0; i < ms / 20; i += 1) tap.onaudioprocess({ inputBuffer: { getChannelData: () => Float32Array.from({ length: 320 }, (_, n) => (n % 2 ? level : -level)) } });
-    await turns();
-  };
-  it.key = (key, more = {}) => client.onWindow('keydown', { key, ...more });
-  it.sound = { t: 'audio', n: 1, data: Buffer.alloc(15360).toString('base64') };
-  return it;
-}
+import { BAR, BUTTON, base, page, task, turns } from './support/voice-page.js';
 
 test('switched off, a conversation has no button and nothing is asked of the microphone', async () => {
   const it = await page({ enabled: false });
@@ -489,4 +417,105 @@ test('what was done at once is on the bar as it came out, in four languages', as
     }
     assert.equal(seen.size, all.length - 1, 'each says something of its own');
   }
+});
+
+// ---------------------------------------------------------------- the floating bar
+test('stopped on the floating bar, where the Host has no agent: DSH\'s own stop, and nothing else a second time', async () => {
+  const it = await page();
+  await it.open({ task: task() });
+  await it.say({ t: 'cancel' });
+  assert.deepEqual(it.cancels, [{ sessionId: 's1' }]);
+  assert.deepEqual(it.acts(), []);
+});
+
+test('a stop answered late does not end what the next call in that conversation does', async () => {
+  let answer;
+  const it = await page({ acts: { stop: () => new Promise((resolve) => { answer = () => resolve({ ok: true, value: { reached: false } }); }) } });
+  await it.open({ task: task() });
+  it.key('Escape');
+  await it.click('结束通话');
+  await it.start();
+  await it.say({ t: 'hello', callId: 'c2', pass: 'p2' }, { t: 'view', view: base({ id: 'c2', task: task() }) });
+  answer(); await turns();
+  assert.deepEqual(it.cancels, []);
+});
+
+/** A page whose window comes and goes, on a clock the test moves. */
+const floating = async (options = {}) => {
+  let focused = true;
+  let tick;
+  let now = 1_800_000_000_000;
+  const it = await page({ clock: () => now, windowMore: { hasFocus: () => focused }, timers: { setInterval: (run) => { tick = run; return 1; }, clearInterval: () => { tick = undefined; } }, ...options });
+  return Object.assign(it, { fronts: () => it.acts().filter((act) => act.action === 'front').map(({ focused: f, hidden }) => [f, hidden]), focus: (on) => { focused = on; }, tick: async (n = 1) => { for (let i = 0; i < n; i += 1) { now += 1000; tick?.(); await turns(); } }, ticks: () => Boolean(tick), bars: (on) => it.say({ t: 'bar', on }) });
+};
+
+test('while the floating bar is there the Host hears whether the window is in front, also when focus is lost without a word', async () => {
+  const it = await floating();
+  await it.open(); await it.bars(true);
+  assert.deepEqual(it.fronts(), [[true, false]]);
+  await it.tick(20);
+  assert.deepEqual(it.fronts(), [[true, false], [true, false], [true, false]], 'again once it has stayed so, and then no more');
+  const times = it.acts().map(({ at }) => at);
+  assert.ok(times[1] - times[0] === 1000 && times[2] - times[0] === 5000, 'each with the time it was seen');
+  it.focus(false); it.client.onWindow('blur', {}); await turns();
+  await it.tick(10);
+  assert.deepEqual(it.fronts().slice(3), [[false, false]]);
+  it.client.hidden(); await turns();
+  assert.deepEqual(it.fronts().at(-1), [false, true]);
+  it.focus(true); it.client.visible(); await turns();
+  assert.deepEqual(it.fronts().at(-1), [true, false]);
+  it.focus(false); await it.tick();
+  assert.deepEqual(it.fronts().at(-1), [false, false], 'from inside a frame of the page nobody says so');
+  const { length } = it.fronts();
+  await it.click('结束通话');
+  assert.equal(it.ticks(), false);
+  assert.equal(it.client.pageListeners().blur, undefined);
+  assert.equal(it.fronts().length, length);
+});
+
+test('a word on the window that did not arrive is said again, once per look, until it has', async () => {
+  let fails = 0;
+  const it = await floating({ acts: { front: async () => { if (fails > 0) { fails -= 1; throw new Error('network'); } return { ok: true, value: {} }; } } });
+  await it.open(); await it.bars(true);
+  fails = 3;
+  it.focus(false); await it.tick();
+  assert.deepEqual(it.fronts(), [[true, false], [false, false]]);
+  await it.tick();
+  assert.equal(it.fronts().length, 3);
+  await it.tick(2);
+  assert.equal(it.fronts().length, 5);
+  await it.tick(5);
+  assert.equal(it.fronts().length, 5, 'it has arrived');
+});
+
+test('without a floating bar the page watches nothing; when it comes, the window is told anew', async () => {
+  const it = await floating({ info: { bar: { possible: true, enabled: false } } });
+  const watched = () => [it.fronts().length, it.ticks(), Boolean(it.client.pageListeners().blur?.size ?? it.client.pageListeners().blur)];
+  await it.open(); await it.tick(3);
+  assert.deepEqual(watched(), [0, false, false]);
+  await it.bars(true);
+  assert.deepEqual([it.fronts().length, it.ticks()], [1, true]);
+  await it.bars(false);
+  it.focus(false); it.client.onWindow('blur', {}); it.client.hidden(); await it.tick(3);
+  assert.deepEqual(watched(), [1, false, false]);
+  it.client.visible(); it.focus(true);
+  await it.bars(true);
+  assert.deepEqual(it.fronts(), [[true, false], [true, false]], 'the same as before, and said all the same');
+  await it.click('结束通话');
+  await it.open();
+  assert.equal(it.ticks(), false, 'the next call asks for itself');
+});
+
+test('the floating bar has its switch in the card, only where there can be one', async () => {
+  const bar = (main) => main.find((node) => node.props['aria-labelledby'] === 'mgo-voice-bar-title')[0];
+  for (const info of [{}, { bar: { possible: false, enabled: true } }]) assert.equal(bar((await section(await page({ info }))).main), undefined);
+  const it = await page({ info: { bar: { possible: true, enabled: true } } });
+  const { main, card } = await section(it);
+  assert.match(wordsOf(card), /切到别的应用时显示悬浮条/);
+  assert.equal(bar(main).props.checked, true);
+  bar(main).props.onChange({ target: { checked: false } });
+  await turns();
+  await main.settle();
+  assert.equal(bar(main).props.checked, false);
+  assert.deepEqual(it.client.calls.filter((call) => call.method === 'modelgo.setVoice').map((call) => call.payload), [{ bar: false }]);
 });

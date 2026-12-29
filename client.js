@@ -8740,6 +8740,7 @@ window.__ModuleLoader__.load({
         name: '语音通话',
         about: '用说话来操作电脑，随时可以打断。通话时，你的声音会发给 ModelGo 的实时语音模型，按用量计费；要办的事会交给当前会话选定的主模型去操作电脑，主模型的用量另计。运行命令、改文件、点按钮这类操作，要你在 DSH 里点了允许才会执行；对一个应用，可以一次允许整个通话，其中看得出是发送、删除、付款这类的仍会每次都问，但不保证都认得出。',
         quick: '小事直接做', quickAbout: '打开应用和网站、搜索、调音量：说完就做，不经过主模型，也不用点允许。',
+        bar: '切到别的应用时显示悬浮条', barAbout: '通话时离开 DSH，屏幕右上角会有一个小条：显示做到第几步，可以停止任务。',
         hint: '可以用说话来操作电脑，随时打断。', hintGo: '去开启语音通话',
         tips: '建议戴耳机：外放时，它可能把自己的声音当成你在说话。只有点了开始才会打开麦克风，安静一会儿会自动断开。',
         turnOn: '开启语音通话', today: (usd, n) => `今天的语音费用约 ${usd}（${n} 次通话）`, estimate: '按公开价和用量估算，以账单为准。', uncounted: (n) => `另有 ${n} 次回答被打断，服务端没有给出用量，未计入估算。`,
@@ -8758,6 +8759,7 @@ window.__ModuleLoader__.load({
         name: 'Voice call',
         about: 'Talk to your computer and interrupt at any time. During a call your voice goes to ModelGo\'s realtime voice model, charged by use. Tasks are handed to the main model selected in the conversation, which operates the computer; its use is charged separately. Commands, file changes and button presses run only after you click to allow them in DSH. You can allow one app for the whole call; what looks like sending, deleting or paying there is still asked about each time, but not all of it can be recognised.',
         quick: 'Do small things at once', quickAbout: 'Open apps and websites, search, change the volume: done as soon as you say so, without the main model or a click.',
+        bar: 'Show a floating bar in other apps', barAbout: 'When you leave DSH during a call, a small bar at the top right of the screen shows the current step. You can stop the task there.',
         hint: 'You can operate your computer by talking, and interrupt at any time.', hintGo: 'Turn on voice calls',
         tips: 'Headphones are recommended: over loudspeakers it may take its own voice for yours. The microphone is on only after you click start, and the call ends by itself after some silence.',
         turnOn: 'Turn on voice calls', today: (usd, n) => `Voice today: about ${usd} (${n} ${n === 1 ? 'call' : 'calls'})`, estimate: 'Estimated from usage at public prices; your bill is what counts.', uncounted: (n) => `${n} interrupted ${n === 1 ? 'answer' : 'answers'} came without usage from the server and ${n === 1 ? 'is' : 'are'} not in the estimate.`,
@@ -8946,6 +8948,7 @@ window.__ModuleLoader__.load({
         if (live === call) live = undefined;
         return true;
       };
+      const gone = (call) => call.over || live !== call;
       const closeMic = (call) => { call.mic?.stop(); call.mic = undefined; call.fresh = false; call.frames = []; };
       const finish = (call, ended) => { if (teardown(call)) set({ phase: 'idle', view: undefined, ended: ended ? { sessionId: call.sessionId, ...ended } : undefined }); };
 
@@ -8997,6 +9000,10 @@ window.__ModuleLoader__.load({
             call.dead = Math.max(call.dead, line.upTo);
             call.speaker.flush();
             break;
+          // The floating bar (lib/voice-bar.js) is there, or gone: only while it is there does this window say whether it is in front.
+          case 'bar': call.told = undefined; set({ floats: line.on === true }); break;
+          // Stopped there. The Host has done all but this, for which it had no agent.
+          case 'cancel': Promise.resolve().then(() => io.cancel({ sessionId: call.sessionId })).catch(() => {}); break;
           case 'do': {
             const say = (ok) => io.call('voiceAct', { callId: call.id, action: 'handed', requestId: line.requestId, ok }).catch(() => {});
             Promise.resolve().then(() => io.prompt({ requestId: line.requestId, sessionId: call.sessionId, mode: line.mode, content: [{ type: 'text', text: line.text }] })).then((result) => say(result?.ok !== false), () => say(false));
@@ -9006,6 +9013,29 @@ window.__ModuleLoader__.load({
           case 'end': finish(call, line.reason === 'user' ? undefined : { reason: line.reason, code: line.code, view: line.view }); break;
           default:
         }
+      };
+
+      /** Whether this window is in front, for the floating bar: one word at a time, and always the last one. What did not arrive is said again at the next look. */
+      const tellFront = async (call) => {
+        if (call.saying) return;
+        call.saying = true;
+        while (!gone(call) && call.front.word !== call.told) {
+          const { word, focused, hidden, at } = call.front;
+          try { await io.call('voiceAct', { callId: call.id, action: 'front', focused, hidden, at }); call.told = word; } catch { break; }
+        }
+        call.saying = false;
+      };
+      /** Seen just now. In front for a second, and for five, it is said again: only then can the bar be sure which application this window belongs to. */
+      engine.front = (focused, hidden) => {
+        const call = live;
+        if (!call?.id) return;
+        const at = Date.now();
+        const same = call.front?.focused === focused && call.front.hidden === hidden;
+        const since = same ? call.front.since : at;
+        const held = !focused || at - since < 900 ? 0 : at - since < 5000 ? 1 : 2;
+        const word = `${focused} ${hidden} ${since} ${held}`;
+        call.front = { word, focused, hidden, since, at };
+        void tellFront(call);
       };
 
       /** Silence here first, then the rest: `action` tells the Host. */
@@ -9026,10 +9056,11 @@ window.__ModuleLoader__.load({
       engine.interrupt = () => { void hush('interrupt')?.catch(() => {}); };
       /** The stop key. The Host stops the main model; where it cannot, DSH's own stop does. */
       engine.stop = () => {
-        const { sessionId } = live ?? {};
+        const call = live;
+        const { sessionId } = call ?? {};
         // DSH's own stop ends whatever is under way, which is not the voice task while that one still waits.
         const waits = engine.state.view?.task?.state === 'queued';
-        const byDsh = () => { if (sessionId && !waits) return Promise.resolve().then(() => io.cancel({ sessionId })).catch(() => {}); return undefined; };
+        const byDsh = () => { if (sessionId && !waits && (!live || live === call)) return Promise.resolve().then(() => io.cancel({ sessionId })).catch(() => {}); return undefined; };
         void hush('stop')?.then((done) => (done?.reached === false ? byDsh() : undefined), byDsh);
       };
       /** Whether the stop key has something to stop. */
@@ -9039,7 +9070,7 @@ window.__ModuleLoader__.load({
         if (live) return;
         const call = { sessionId, stop: new AbortController(), frames: [], marks: 0, dead: 0, latest: 0, over: false };
         live = call;
-        set({ phase: 'asking', view: undefined, ended: undefined, sessionId });
+        set({ phase: 'asking', view: undefined, ended: undefined, sessionId, floats: false });
         try {
           // Before the microphone is asked for: a browser lets sound out only from the click itself.
           call.speaker = io.speaker();
@@ -9242,6 +9273,18 @@ window.__ModuleLoader__.load({
         window.addEventListener('keydown', key, true);
         return () => window.removeEventListener('keydown', key, true);
       }, [open]);
+      const floats = state.floats === true;
+      // Whether this window is in front, which decides on the floating bar. Focus that goes on from a frame inside the page tells nobody: so it is also looked at.
+      useEffect(() => {
+        if (!open || !floats) return undefined;
+        const look = () => { const hidden = document.visibilityState === 'hidden'; engine.front(!hidden && document.hasFocus(), hidden); };
+        const soon = () => { look(); setTimeout(look, 0); };
+        look();
+        const timer = setInterval(look, 1000);
+        for (const name of ['focus', 'blur']) window.addEventListener(name, soon);
+        document.addEventListener('visibilitychange', soon);
+        return () => { clearInterval(timer); for (const name of ['focus', 'blur']) window.removeEventListener(name, soon); document.removeEventListener('visibilitychange', soon); };
+      }, [open, floats]);
       // How much room the plugin's page leaves at its foot, so that its last buttons can be scrolled out from under the bar.
       const box = useRef(null);
       useEffect(() => {
@@ -9324,8 +9367,8 @@ window.__ModuleLoader__.load({
           })),
         h('p', { id: 'mgo-voice-about', className: 'mgo-note' }, w.about),
         missing ? h('p', { className: 'mgo-note' }, w[missing]) : null,
-        info.enabled && !missing ? h('p', { className: 'mgo-note' }, w.tips) : null,
         // During a call there is nothing to start, and the bar needs the room.
+        info.enabled && !missing && state.phase === 'idle' ? h('p', { className: 'mgo-note' }, w.tips) : null,
         info.enabled && !missing && state.phase === 'idle' ? h('div', { className: 'mgo-row mgo-voice-row' },
           h('button', { type: 'button', className: 'mgo-btn primary', disabled: !voice.session, onClick: () => voice.start(voice.session) }, w.start),
           h('p', { className: 'mgo-note mgo-grow' }, voice.session ? w.where : w.noSession)) : null,
@@ -9335,6 +9378,12 @@ window.__ModuleLoader__.load({
           h('input', {
             id: 'mgo-voice-quick', type: 'checkbox', role: 'switch', className: 'mgo-switch', 'aria-labelledby': 'mgo-voice-quick-title', 'aria-describedby': 'mgo-voice-quick-about', checked: info.quick.enabled === true, disabled: info.writable === false,
             onChange: (event) => { const quick = event.target.checked; change({ quick }, { quick: { ...info.quick, enabled: quick } }); },
+          })) : null,
+        info.enabled && !missing && info.bar?.possible ? h('div', { className: 'mgo-row mgo-voice-quick' },
+          h('div', { className: 'mgo-grow' }, h('p', { id: 'mgo-voice-bar-title', className: 'mgo-title' }, w.bar), h('p', { id: 'mgo-voice-bar-about', className: 'mgo-note' }, w.barAbout)),
+          h('input', {
+            id: 'mgo-voice-bar', type: 'checkbox', role: 'switch', className: 'mgo-switch', 'aria-labelledby': 'mgo-voice-bar-title', 'aria-describedby': 'mgo-voice-bar-about', checked: info.bar.enabled === true, disabled: info.writable === false,
+            onChange: (event) => { const bar = event.target.checked; change({ bar }, { bar: { ...info.bar, enabled: bar } }); },
           })) : null,
         today?.calls || today?.usd ? h('p', { className: 'mgo-note' }, h('strong', null, w.today(voiceUsd(today.usd), today.calls)), ' ', w.estimate, today.uncounted ? ` ${w.uncounted(today.uncounted)}` : '') : null,
         message ? h('p', { className: 'mgo-notice bad', role: 'alert' }, message) : null);
