@@ -613,15 +613,17 @@ window.__ModuleLoader__.load({
         about: (names) => `用${names.length ? ` ${names.join('、')} 这类` : ''}只收文字的模型时，也能直接贴截图提问。每张新图会连同你当时那句话，先发给下面选的看图模型写成文字，再交给当前模型。本来就能看图的模型不受影响。`,
         none: '你的 Key 能用的对话模型都能自己看图，不需要打开。',
         model: '看图模型', best: '推荐', others: '其他能看图的模型', pick: '请选择', gone: (id) => `${id}（现在不可用）`,
-        cost: (range, most) => `每张新图多调用一次看图模型，${range ? `约 ${range}` : '按用量计费，暂时查不到价格'}，计入用量统计。同一张图配同一句话不会重复收费；每轮最多看 ${most} 张。`,
+        cost: (range, most) => `每张新图多调用一次看图模型，${range ? `约 ${range}` : '按用量计费，暂时查不到价格'}，计入用量统计。只看你这次发的和这一轮里工具读到的图，更早的图不会自动去看。同一张图配同一句话不会重复收费；每轮最多看 ${most} 张。`,
         peak: '高峰时段更贵，这里是现在的价格。', each: (range) => `约 ${range} / 张`,
         reason: '推荐的几个都便宜，按实测排序：用报错、代码、表格、图表等 10 张测试图比过，排在最前的抄写最准，也最快。',
         limits: '当前模型看到的是转述，可能漏掉细节，不适合比对像素或数很小的东西。',
         goneHint: '选定的看图模型现在用不了，贴图暂时会被拦下。请换一个。', pickHint: '请先选一个看图模型，再打开。',
         rival: '检测到另一个插件已经给这些模型加了看图。两边同时开会互相影响，所以这里先没有生效，请选一个：', useOther: '继续用那个插件', useThis: '改用这里的',
+        unsure: '另一个和看图有关的插件暂时没有给出模型列表，还不能确定两边会不会冲突，所以这里先没有生效，稍后会再查。想马上用，请选“改用这里的”。',
         instead: '已改用这里的看图。另一个插件里这些模型的看图条目可能会失效，建议在那边关掉。',
-        kept: (n) => `本机存着 ${n} 条识别结果，重启后还能用。`, clear: '清除识别结果', clearSure: '清除？旧对话里的图下次用到时会重新识别并计费。', clearYes: '清除', clearNo: '取消', clearFailed: '没有清除成功，请稍后再试。', cleared: '已清除。',
-        said: (id, n) => `${id} 看了 ${n} 张`, cost1: (usd, inside) => `约 ${usd}${inside ? '，已算在本轮费用里' : ''}`, noCost: '没有价格数据', keptBefore: (n) => `${n} 张用了之前的识别结果，没有再花钱`,
+        kept: (n) => `本机存着 ${n} 条识别结果，重启后还能用。`, clear: '清除识别结果', clearSure: '清除？旧对话里的图会失去说明；再用到时要重新发送，并重新计费。', clearYes: '清除', clearNo: '取消', clearFailed: '没有清除成功，请稍后再试。', cleared: '已清除。',
+        said: (id, n) => `${id} 看了 ${n} 张`, cost1: (usd, inside, all) => `约 ${usd}${all ? '（含没看成但已收费的）' : ''}${inside ? '，已算在本轮费用里' : ''}`, noCost: '没有价格数据', free: '没有再花钱',
+        lost: (cost) => `没看成，但看图模型已经收费：${cost}`, keptBefore: (n) => `${n} 张用了之前的识别结果，没有再花钱`,
         failed: (n, why) => `${n} 张图没看成：${why}`,
         why: {
           funds: '余额或额度不足。请充值或调高限额，再重新发送这张图。', key: 'ModelGo 不接受当前的 Key。请在插件页检查 Key，再重新发送这张图。', busy: '看图模型正忙。请稍后重新发送，或在“模型管理”里换一个看图模型。',
@@ -1311,15 +1313,17 @@ window.__ModuleLoader__.load({
         about: (names) => `Paste a screenshot and ask, also with a model that takes text only${names.length ? `, such as ${names.join(' or ')}` : ''}. Each new picture goes, with the message you sent it with, to the model chosen below, which writes down what is in it for the current model. Models that can see are not changed.`,
         none: 'Every chat model your key can use sees pictures by itself. There is nothing to turn on.',
         model: 'Model that looks', best: 'Recommended', others: 'Other models that can see', pick: 'Choose one', gone: (id) => `${id} (not available now)`,
-        cost: (range, most) => `One more call per new picture, ${range ? `about ${range}` : 'charged by use, no price known right now'}, counted in Usage. The same picture with the same message is not charged twice. At most ${most} pictures per turn.`,
+        cost: (range, most) => `One more call per new picture, ${range ? `about ${range}` : 'charged by use, no price known right now'}, counted in Usage. Only the pictures you send now and those a tool reads in this turn are looked at; older ones are not looked at unasked. The same picture with the same message is not charged twice. At most ${most} pictures per turn.`,
         peak: ' It costs more in peak hours; this is the price now.', each: (range) => `about ${range} each`,
         reason: 'The recommended ones are all cheap, in the order of our own test with ten pictures (errors, code, tables, charts): the first copied text most exactly and was the fastest. ',
         limits: 'The current model gets a description. Details can be missing, so it is no good for comparing pixels or counting tiny things.',
         goneHint: 'The chosen model cannot be used now, so pictures are turned away. Choose another one.', pickHint: 'Choose a model that looks first, then turn this on.',
         rival: 'Another plugin already gives these models pictures. The two would get in each other\'s way, so nothing is changed here yet. Choose one:', useOther: 'Keep that plugin', useThis: 'Use this one',
+        unsure: 'Another plugin that seems to be about pictures did not say which models it has, so it is not clear whether the two would get in each other\'s way. Nothing is changed here yet, and it is asked again later. To start at once, choose "Use this one".',
         instead: 'Pictures are read here now. The other plugin\'s entries for these models may stop working; turning it off there is best.',
-        kept: (n) => `${n} ${n === 1 ? 'description is' : 'descriptions are'} kept on this computer and still there after a restart.`, clear: 'Clear descriptions', clearSure: 'Clear them? Pictures in old conversations are read, and charged, again when they are next needed.', clearYes: 'Clear', clearNo: 'Cancel', clearFailed: 'They could not be cleared. Try again later.', cleared: 'Cleared.',
-        said: (id, n) => `${id} looked at ${n}`, cost1: (usd, inside) => `about ${usd}${inside ? ', included in this turn\'s cost' : ''}`, noCost: 'no price known', keptBefore: (n) => `${n} already described earlier, at no cost`,
+        kept: (n) => `${n} ${n === 1 ? 'description is' : 'descriptions are'} kept on this computer and still there after a restart.`, clear: 'Clear descriptions', clearSure: 'Clear them? Pictures in old conversations lose their descriptions; to use one again, send it again, which is charged again.', clearYes: 'Clear', clearNo: 'Cancel', clearFailed: 'They could not be cleared. Try again later.', cleared: 'Cleared.',
+        said: (id, n) => `${id} looked at ${n}`, cost1: (usd, inside, all) => `about ${usd}${all ? ' (with what failed but was charged)' : ''}${inside ? ', included in this turn\'s cost' : ''}`, noCost: 'no price known', free: 'at no further cost',
+        lost: (cost) => `not read, but the model that looks was paid: ${cost}`, keptBefore: (n) => `${n} already described earlier, at no cost`,
         failed: (n, why) => `${n} ${n === 1 ? 'picture was' : 'pictures were'} not read: ${why}`,
         why: {
           funds: 'your balance or limit does not cover it. Top up or raise the limit, then send the picture again.', key: 'ModelGo does not accept the current key. Check it on the plugin page, then send the picture again.', busy: 'the model that looks is busy. Send the picture again later, or choose another model on the Models tab.',
@@ -8566,7 +8570,7 @@ window.__ModuleLoader__.load({
             id: 'mgo-eyes-switch', type: 'checkbox', role: 'switch', className: 'mgo-switch', 'aria-label': w.name, 'aria-describedby': 'mgo-eyes-about', checked: enabled === true,
             // Off is always within reach.
             disabled: info.writable === false || (!enabled && (locked || nothing || !usable)),
-            onChange: (event) => change(event.target.checked ? { enabled: true, model } : { enabled: false }),
+            onChange: (event) => change({ enabled: event.target.checked }),
           })),
         h('p', { id: 'mgo-eyes-about', className: 'mgo-note' }, nothing ? w.none : w.about(blind.slice(0, 2))),
         nothing || info.problem ? null : h('div', { className: 'mgo-row mgo-eyes-pick' },
@@ -8580,6 +8584,8 @@ window.__ModuleLoader__.load({
         !info.problem && !nothing && !usable ? h('p', { className: 'mgo-notice warn', role: 'status' }, enabled ? w.goneHint : w.pickHint) : null,
         info.rival && enabled ? h('div', { className: 'mgo-notice warn', role: 'alert' }, h('p', null, w.rival),
           h('div', { className: 'mgo-row' }, button(w.useOther, () => change({ enabled: false })), button(w.useThis, () => change({ instead: true }), 'primary'))) : null,
+        info.unsure && enabled ? h('div', { className: 'mgo-notice warn', role: 'status' }, h('p', null, w.unsure),
+          h('div', { className: 'mgo-row' }, button(w.useThis, () => change({ instead: true })))) : null,
         enabled && info.instead ? h('p', { className: 'mgo-note' }, w.instead) : null,
         info.kept || sure ? h('div', { className: 'mgo-row mgo-voice-row' }, h('p', { className: 'mgo-note mgo-grow' }, sure ? w.clearSure : w.kept(info.kept)),
           sure ? [h('span', { key: 'yes' }, button(w.clearYes, clear, 'danger')), h('span', { key: 'no' }, button(w.clearNo, () => setSure(false)))] : button(w.clear, () => { setMessage(undefined); setSure(true); }, 'quiet')) : null,
@@ -8645,12 +8651,17 @@ window.__ModuleLoader__.load({
       const kept = sums.reduce((n, row) => n + row.kept, 0);
       const failed = new Map();
       for (const row of sums) for (const [why, n] of Object.entries(row.failed ?? {})) failed.set(why, { n: (failed.get(why)?.n ?? 0) + n, most: row.most });
-      const estimates = calls.map((row) => { const price = priceFor(table, row.m); return price && estimateCall(price, row.usage, row.at); });
+      // What was charged: a call that brought nothing can be among them.
+      const paid = calls.filter((row) => row.usage.inputTokens + row.usage.outputTokens > 0);
+      const estimates = paid.map((row) => { const price = priceFor(table, row.m); return price && estimateCall(price, row.usage, row.at); });
       const known = estimates.length > 0 && estimates.every(Boolean);
+      const cost = known ? w.cost1(money(estimates.reduce((sum, one) => sum + one.cost, 0), estimates[0].currency), inside, read > 0 && paid.length > read)
+        // No call of this conversation: another one paid for it.
+        : read && !calls.length ? w.free : table?.enabled ? w.noCost : null;
       const names = [...new Set(sums.filter((row) => row.read).map((row) => row.by))].join(', ');
       const parts = [
         read ? w.said(names, read) : null,
-        read ? (known ? w.cost1(money(estimates.reduce((sum, one) => sum + one.cost, 0), estimates[0].currency), inside) : table?.enabled ? w.noCost : null) : null,
+        read ? cost : paid.length && cost ? w.lost(cost) : null,
         kept ? w.keptBefore(kept) : null,
       ].filter(Boolean);
       return [

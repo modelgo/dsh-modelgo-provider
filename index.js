@@ -125,8 +125,8 @@ export const Config = z.object({
     model: z.string().description('Image model id. The tool is offered only once one is set.'),
   }).description('Image generation from a conversation.'),
   vision: z.object({
-    enabled: z.boolean().default(false).description('Let models that take no pictures work with them: each new picture is sent, with the message it came with, to the ModelGo model chosen here, and what that one writes about it goes to the conversation\'s model instead. One more call per new picture, charged by use. Models that take pictures are not changed.'),
-    model: z.string().description('The model that looks at the pictures. Empty picks the plugin\'s own choice.'),
+    enabled: z.boolean().default(false).description('Let models that take no pictures work with them: each picture of the current turn is sent once, with the user\'s words of that turn, to the ModelGo model chosen here, and what that one writes about it goes to the conversation\'s model instead. One more call per new picture, charged by use. Models that take pictures are not changed.'),
+    model: z.string().description('The model that looks at the pictures. Empty picks the first of the plugin\'s own choices the key can use and the user has not hidden.'),
     perTurn: z.number().step(1).min(PER_TURN.min).max(PER_TURN.max).default(PER_TURN.default).description('The most pictures looked at in one turn of a conversation, so that a task cannot go on spending on them.'),
     instead: z.boolean().default(false).description('Do this also while another plugin offers the same models with pictures. That plugin\'s entries for them can stop working.'),
   }).description('Pictures for models that cannot see.'),
@@ -586,7 +586,9 @@ export function apply(ctx, config) {
     onError: visionLog,
   });
   const lookForRival = async () => { if (visionConfig().enabled) await rival.check(); };
-  const vision = new Vision({ config: visionConfig, rival, store: new VisionStore({ file: path.join(dataDir, 'vision.jsonl'), onError: visionLog }) });
+  // Taken out of the picker by the user, not merely left out by default.
+  const hiddenByUser = (id) => !isShown(pickerFor(sites()[0].id), id);
+  const vision = new Vision({ config: visionConfig, rival, hidden: hiddenByUser, store: new VisionStore({ file: path.join(dataDir, 'vision.jsonl'), onError: visionLog }) });
   let visionWas = JSON.stringify(visionConfig());
   const obeyVision = async () => {
     const was = JSON.parse(visionWas);
@@ -605,6 +607,12 @@ export function apply(ctx, config) {
       return () => clearTimeout(timer);
     });
   }
+  const imageAccess = (attachments, ref) => resolveImageAttachmentAccess(attachments, (hostPath) => ctx.get('fs')?.processPathFromHostPath(hostPath), ref);
+  /** Where a picture is kept, for programs of a conversation; undefined where DSH has no such file for them. */
+  const pictureFile = (ref) => {
+    const attachments = ctx.get('attachments');
+    try { return attachments && imageAccess(attachments, ref)?.readonlyPath; } catch { return undefined; }
+  };
   const adapter = new ModelGoAdapter({
     vision,
     beginCall: () => activity.begin(),
@@ -620,7 +628,8 @@ export function apply(ctx, config) {
     onRefusal: ({ sessionId, message, refusal }) => refusals.note({ sessionId }, message, refusal),
     badges: (provider, resolved) => (provider === sites()[0].id ? badges(provider, resolved) : undefined),
     resolveAttachments: () => ctx.get('attachments'),
-    resolveImageAccess: (attachments, ref) => resolveImageAttachmentAccess(attachments, (hostPath) => ctx.get('fs')?.processPathFromHostPath(hostPath), ref),
+    pictureFile,
+    resolveImageAccess: imageAccess,
   });
 
   // ------------------------------------------------------------ provider routes
@@ -1032,7 +1041,9 @@ export function apply(ctx, config) {
       config: visionConfig,
       /** Whether another plugin is in the way now; the user is on the page, so every plugin has loaded. */
       rival: async () => { rival.settle(); await lookForRival(); return visionConfig().enabled && !rival.clear() && rival.there(); },
-      eyeOf,
+      /** Another plugin could not say which models it has: nothing is read until it does. */
+      unsure: () => visionConfig().enabled && rival.unsure(),
+      eyeOf: (items, model) => eyeOf(items, model, hiddenByUser),
       preferred: PREFERRED,
       obey: obeyVision,
       kept: async () => { await vision.store.sync(); return vision.store.readings.size; },

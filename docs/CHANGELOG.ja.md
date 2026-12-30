@@ -6,7 +6,7 @@
 
 ## 未リリース
 
-- 🆕 **Pictures for models that cannot see**（既定はオフ、**Models** タブ）：DeepSeek V4 Pro などテキスト専用のモデルにもスクリーンショットを貼れます。選んだ ModelGo のモデルに画像を送り、文章にして渡します。新しい画像ごとに課金され、費用は返信の下に表示します。
+- 🆕 **Pictures for models that cannot see**（既定はオフ、**Models** タブ）：DeepSeek V4 Pro などテキスト専用モデルにも画像を貼れます。選んだ ModelGo のモデルに画像を送り、文章にして渡します。そのターンの新しい画像ごとに課金され、費用は返信の下に表示します。
 
 ## 0.15.1
 

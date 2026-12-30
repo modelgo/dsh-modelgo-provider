@@ -42,7 +42,8 @@
 Off by default. Once on, this happens only when the conversation's model takes no pictures:
 
 - **Who gets the picture.** Pictures you paste, and those the model reads with tools such as `read_image`, go through ModelGo to the provider of the model you chose on the card. The current model's provider never gets the picture, only the text written about it.
-- **What goes along.** The text of the message you sent it with (at most 2,000 characters; of a longer one its beginning and end), and DSH's note on the picture: file name, size and where it is kept on this computer. Nothing else of the conversation.
+- **What goes along.** What you wrote in that turn (at most 2,000 characters; of a longer text its beginning and end), and the picture's number and size. For a sub-agent, a scheduled task or a goal, that text is the task it was given. File names and locations on this computer, of the picture and of other attachments, are not sent unless you wrote them in the message yourself. Nothing else of the conversation is sent.
+- **What the current model gets.** Besides the description, the picture's file name, its size and where it is kept on this computer, so that it can put the picture into a project when you ask. Models that can see get these from DSH as well.
 - **What stays on your computer.** The text written about it, in `vision.jsonl`; it can contain text from the picture. **Clear descriptions** in the **Models** tab deletes all of it. The pictures and session logs DSH keeps are not touched.
 - **Other plugins.** To stay out of the way of a plugin that does the same, this one asks DSH which models are offered by sources whose name is about ModelGo or vision. That stays on this computer.
 

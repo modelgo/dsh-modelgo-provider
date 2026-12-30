@@ -6,7 +6,7 @@
 
 ## 미출시
 
-- 🆕 **Pictures for models that cannot see**(기본값 꺼짐, **Models** 탭): DeepSeek V4 Pro 같은 텍스트 전용 모델에도 스크린샷을 붙여 넣을 수 있습니다. 고른 ModelGo 모델이 이미지를 글로 옮깁니다. 새 이미지마다 과금되며 비용은 답변 아래에 표시됩니다.
+- 🆕 **Pictures for models that cannot see**(기본값 꺼짐, **Models** 탭): DeepSeek V4 Pro 같은 텍스트 전용 모델에도 이미지를 붙여 넣습니다. 고른 모델이 글로 옮깁니다. 그 턴의 새 이미지마다 과금되며 비용은 답변 아래에 표시됩니다.
 
 ## 0.15.1
 

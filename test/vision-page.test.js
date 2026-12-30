@@ -33,16 +33,17 @@ const open = async (info = {}, { lang = 'zh', said, prices = PRICES, refuse } = 
   return { client, page, state, card, press, toggle, text: () => say(card()), options: () => within(card(), (node) => node.type === 'option').map(say), writes: () => client.calls.filter(({ method }) => method === 'modelgo.setVision').map(({ payload }) => payload) };
 };
 
-test('the card is off, says what one picture costs and why the first model is recommended, and turns on with the model shown', async () => {
+test('the card is off, says what one picture costs and why the first model is recommended, and turns on', async () => {
   const it = await open();
   assert.equal(it.toggle().props.checked, false);
   assert.match(it.text(), /每张新图多调用一次看图模型，约 \$0\.0001–0\.001，计入用量统计/);
   assert.match(it.text(), /按实测排序/);
+  assert.match(it.text(), /只看你这次发的和这一轮里工具读到的图，更早的图不会自动去看/);
   assert.match(it.text(), /deepseek-v4-pro、glm-5\.3 这类/);
   assert.deepEqual(it.options(), [`${EYE} · 约 $0.0001–0.001 / 张`, 'gpt-5 · 约 $0.002–0.04 / 张'], 'recommended first; one the key cannot use is not offered');
   it.toggle().props.onChange({ target: { checked: true } });
   await it.page.settle();
-  assert.deepEqual(it.writes(), [{ enabled: true, model: EYE }]);
+  assert.deepEqual(it.writes(), [{ enabled: true }], 'a model the user did not choose is not written down as chosen');
   assert.equal(it.toggle().props.checked, true);
 });
 
@@ -73,6 +74,14 @@ test('another plugin in the way: the user chooses one of the two', async () => {
   const keep = await open({ enabled: true, rival: true });
   await keep.press('继续用那个插件');
   assert.deepEqual(keep.writes().at(-1), { enabled: false });
+});
+
+test('another plugin that could not say what it does: the page says why nothing works yet, and the user can go ahead', async () => {
+  const it = await open({ enabled: true, unsure: true });
+  assert.match(it.text(), /暂时没有给出模型列表/);
+  await it.press('改用这里的');
+  assert.deepEqual(it.writes(), [{ instead: true }]);
+  assert.doesNotMatch((await open({ enabled: false, unsure: true })).text(), /暂时没有给出模型列表/);
 });
 
 test('what is kept can be cleared, after one more question; a write that fails is said', async () => {
@@ -115,9 +124,27 @@ test('under a reply: who looked, for how much, what cost nothing and what was no
   }
 });
 
+test('under a reply: a call that failed but was charged says what it cost; what another conversation paid for cost nothing', async () => {
+  const time = Date.UTC(2026, 11, 26, 5);
+  const call = (outputTokens) => ({ u: 2, at: time, m: EYE, usage: { inputTokens: outputTokens ? 1000 : 0, outputTokens } });
+  const sum = (more) => ({ u: 2, by: EYE, read: 0, kept: 0, failed: {}, most: 10, ...more });
+  const cases = [
+    [[call(1000), sum({ failed: { empty: 1 } })], /看图： 没看成，但看图模型已经收费：约 \$0\.0004[\s\S]*1 张图没看成：看图模型没有给出内容/, /Pictures: +not read, but the model that looks was paid: about \$0\.0004/],
+    [[call(1000), call(1000), sum({ read: 1, failed: { empty: 1 } })], /看了 1 张 · 约 \$0\.0008（含没看成但已收费的）/, /looked at 1 · about \$0\.0008 \(with what failed but was charged\)/],
+    [[sum({ read: 1 })], /看了 1 张 · 没有再花钱/, /looked at 1 · at no further cost/],
+    [[call(0), sum({ failed: { funds: 1 } })], /^(?!.*(收费|没有价格数据)).*1 张图没看成：余额或额度不足/s, /^(?!.*(was paid|no price)).*1 picture was not read: your balance/s],
+  ];
+  for (const [rows, zh, en] of cases) for (const [lang, words] of [['zh', zh], ['en', en]]) {
+    const { client } = await open({ enabled: true }, { lang, said: { on: true, rows } });
+    const tail = client.mount(TAIL, { sessionId: 's1', turn: { turn: 2, data: new Map() } });
+    await tail.settle();
+    assert.match(tail.text(), words);
+  }
+});
+
 const chrome = chromePath();
 test('the card in a real Chrome, at every width of the settings page, light and dark: nothing covers anything and nothing sticks out', { skip: !chrome && !process.env.CI && 'no Chrome on this machine' }, async () => {
-  const states = { off: {}, choose: { enabled: true, rival: true, kept: 12 }, gone: { enabled: true, gone: true, model: 'a-model-with-a-very-long-name-instruct-2026-12-24-preview' } };
+  const states = { off: {}, choose: { enabled: true, rival: true, kept: 12 }, unsure: { enabled: true, unsure: true }, gone: { enabled: true, gone: true, model: 'a-model-with-a-very-long-name-instruct-2026-12-24-preview' } };
   const cases = {};
   let css;
   for (const lang of ['zh', 'en']) for (const [name, info] of Object.entries(states)) { const it = await open(info, { lang }); css = it.client.sheets.map((sheet) => sheet.textContent).join('\n'); cases[`${lang} ${name}`] = toHtml(it.card()); }

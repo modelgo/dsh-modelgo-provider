@@ -20,13 +20,16 @@ const text = { input_modalities: ['text'] };
 const MODELS = { models: [BLIND, EYE, SEES], listing: { [BLIND]: text }, catalog: [{ ...CATALOG[0], id: 'blind', model_id: BLIND, ...text }, ...CATALOG] };
 
 /** The plugin on a mock gateway, with a wire that answers from `say(model)`: text, or `{ code }` for a failure. */
-const withPlugin = (vision, run, { llm } = {}) => async () => {
+const withPlugin = (vision, run, { llm, extra, offline } = {}) => async () => {
   const gateway = await startMockGateway(MODELS);
   fs.rmSync(path.join(home, 'plugin-data'), { recursive: true, force: true });
   const site = { sites: { modelgo: { baseURL: gateway.origin } } };
-  const plugin = startPlugin({ key: MOCK_KEY, config: { ...site, ...(vision ? { vision } : {}) }, llm: { listProviders: () => [], listModels: async () => [], ...llm } });
+  // Another plugin about pictures that does not answer while `on`.
+  const away = { on: true, calls: 0 };
+  const silent = { listProviders: () => ['x-vision'], listModels: async () => { away.calls += 1; if (away.on) throw new Error('offline'); return []; } };
+  const plugin = startPlugin({ extra, key: MOCK_KEY, config: { ...site, ...(vision ? { vision } : {}) }, llm: { listProviders: () => [], listModels: async () => [], ...llm, ...(offline ? silent : {}) } });
   const sent = [];
-  const it = { plugin, sent, say: (model) => `answer of ${model}`, configure: (next) => plugin.configure({ ...site, ...(next ? { vision: next } : {}) }) };
+  const it = { plugin, sent, offline: away, site: site.sites.modelgo, say: (model) => `answer of ${model}`, configure: (next) => plugin.configure({ ...site, ...(next ? { vision: next } : {}) }) };
   const wire = async function* wire(options) {
     sent.push(options);
     const said = it.say(options.model);
@@ -40,10 +43,12 @@ const withPlugin = (vision, run, { llm } = {}) => async () => {
   const bind = adapter.bind.bind(adapter);
   adapter.bind = async (...args) => {
     const bound = await bind(...args);
-    const { inner } = bound;
+    const { inner, eyes } = bound;
+    it.eyes = eyes;
     inner.stream = wire;
     inner.resolveModel = async (provider, id) => ({ provider, id, name: id, inputModalities: id === BLIND ? ['text'] : ['text', 'image'], reasoning: { efforts: [{ id: 'off' }, { id: 'high' }] } });
     inner.prepareCall = async (provider, id) => ({ model: await inner.resolveModel(provider, id), stream: wire });
+    Object.assign(eyes, { stream: inner.stream, resolveModel: inner.resolveModel });
     return bound;
   };
   it.ask = async (options, prepared = true) => {
@@ -141,6 +146,67 @@ test('a chosen model that is gone: pictures are turned away again, and the page 
   const { value } = await it.plugin.call('vision');
   assert.deepEqual([value.gone, value.model], [true, 'no-longer-here']);
 }));
+
+test('the seeing model goes away: what it wrote is still used, a new picture is turned away, off takes the notes out', withPlugin({ enabled: true, model: EYE }, async (it) => {
+  const old = message('q', 'p');
+  await it.ask({ messages: [old] });
+  it.configure({ enabled: true, model: 'no-longer-here' });
+  for (const prepared of [true, false]) {
+    it.sent.length = 0;
+    await it.ask({ messages: [old, message(`go on ${prepared}`)] }, prepared);
+    assert.deepEqual(it.sent.map((o) => [o.model, pictures(o)]), [[BLIND, 0]]);
+    assert.match(JSON.stringify(it.sent[0].messages), new RegExp(`answer of ${EYE}`));
+  }
+  // DSH asks these two before it lets a picture in, and `prepareCall` whether to leave those there in the request.
+  assert.equal((await it.sees())[BLIND], false);
+  assert.equal((await it.plugin.adapter.resolveModel('modelgo', BLIND)).inputModalities.includes('image'), false);
+  assert.equal((await it.plugin.adapter.prepareCall('modelgo', BLIND)).model.inputModalities.includes('image'), true);
+  it.configure({ enabled: false, model: 'no-longer-here' });
+  assert.equal((await it.plugin.adapter.prepareCall('modelgo', BLIND)).model.inputModalities.includes('image'), false);
+}));
+
+test('on, off, on: it works again, also after the page was opened in between', withPlugin({ enabled: true }, async (it) => {
+  for (let round = 0; round < 2; round += 1) {
+    await it.plugin.call('vision');
+    await it.plugin.call('vision');
+    it.configure({ enabled: false });
+    await until(async () => !(await it.sees())[BLIND], 'off');
+    it.configure({ enabled: true });
+    await until(async () => (await it.sees())[BLIND], `on again, round ${round}`);
+  }
+  await it.ask({ messages: [message('q', 'p')] });
+  assert.deepEqual(it.sent.map((o) => [o.model, pictures(o)]), [[EYE, 1], [BLIND, 0]]);
+}));
+
+test('a model the user hid does not look for them unless they chose it', withPlugin({ enabled: true }, async (it) => {
+  const hide = (vision) => it.plugin.configure({ sites: { modelgo: { ...it.site, picker: { hidden: [EYE] } } }, vision });
+  hide({ enabled: true });
+  assert.equal((await it.plugin.call('vision')).value.model, undefined);
+  assert.equal((await it.sees())[BLIND], false);
+  hide({ enabled: true, model: EYE });
+  assert.equal((await it.sees())[BLIND], true);
+}));
+
+test('where a picture is kept: the model of the conversation is told, the one that looks is not', withPlugin({ enabled: true }, async (it) => {
+  const file = { type: 'text', text: '[File "客户名单.txt" (6 bytes, sha256:2bb80d53): verbatim read-only copy saved at "/Users/someone/客户名单.txt". Read that path with your file tools when its contents are needed.]' };
+  const asked = message('compare', 'p');
+  asked.content.unshift(file);
+  await it.ask({ messages: [asked] });
+  const [seeing, answering] = it.sent.map((o) => JSON.stringify(o.messages));
+  assert.doesNotMatch(seeing, /客户名单|someone|a\.png|\/files\//);
+  assert.match(answering, /客户名单[\s\S]*A read-only copy of it is at \\"\/files\/p\.png\\"/);
+  // DSH's own adapter writes the path beside a picture when it is given this.
+  assert.equal(it.eyes.config.resolveImageAccess, undefined);
+}, { extra: { attachments: { imageHostPath: ({ attachmentId }) => `/files/${attachmentId}.png` }, fs: { processPathFromHostPath: (file) => file } } }));
+
+test('another plugin that cannot say what it has is asked again, and the page says that nothing works yet', withPlugin({ enabled: true }, async (it) => {
+  assert.equal((await it.sees())[BLIND], false);
+  assert.deepEqual([(await it.plugin.call('vision')).value.unsure, it.offline.calls > 1], [true, true]);
+  assert.equal(fs.existsSync(data) && fs.readdirSync(data).some((name) => /^vision-.*\.json$/.test(name)), false);
+  it.offline.on = false;
+  assert.equal((await it.plugin.call('vision')).value.unsure, undefined);
+  assert.equal((await it.sees())[BLIND], true);
+}, { offline: true }));
 
 const other = { listProviders: () => [{ id: 'modelgo' }, { id: 'x', name: 'ModelGo (with vision)' }], listModels: async (id) => (id === 'x' ? [{ id: BLIND, inputModalities: ['text', 'image'] }] : []) };
 test('another plugin that already does this is left alone until the user chooses', withPlugin({ enabled: true }, async (it) => {

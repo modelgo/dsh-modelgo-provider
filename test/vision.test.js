@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { ASKED_CHARS, REASONS, askedOf, question, told, untold } from '../lib/vision-text.js';
+import { ASKED_CHARS, REASONS, askedOf, ownWords, question, told, untold } from '../lib/vision-text.js';
 import { KEEP_MS, VisionStore } from '../lib/vision-store.js';
 import { PREFERRED, Rival, Vision, eyeOf, rivalIn, whyOf } from '../lib/vision.js';
 
@@ -30,7 +30,7 @@ function reader({ file = newFile(), perTurn = 10, model, act, waitMs, clear = tr
   const seen = [];
   const see = async (asked) => {
     const id = asked.block.attachment.attachmentId;
-    seen.push({ id, text: asked.text });
+    seen.push({ id, text: asked.text, block: asked.block });
     return await act?.(id, asked) ?? { text: `notes on ${id}`, cut: false };
   };
   const ask = async (list, more = {}) => textOf(await vision.replace({ messages: list, sessionId: 's', spend: true, eye: 'eye-1', see, ...more }));
@@ -98,6 +98,8 @@ test('one message with the same picture twice asks once; two requests at the sam
   open();
   for (const text of await Promise.all(both)) assert.match(text, /Picture 1 of 2[\s\S]*notes on p[\s\S]*Picture 2 of 2[\s\S]*notes on p/);
   assert.deepEqual(it.ids(), ['p']);
+  const said = async (id) => (await it.vision.said(id)).map(({ read, kept }) => [read, kept]);
+  assert.deepEqual([await said('s'), await said('sub')], [[[1, 0]], [[0, 1]]], 'only one of them paid');
 });
 
 test('a turn reads at most `perTurn` pictures, over all its steps, and the next turn starts anew', async () => {
@@ -114,8 +116,99 @@ test('a turn reads at most `perTurn` pictures, over all its steps, and the next 
 
 test('with too many pictures at once the newest message comes first', async () => {
   const it = reader({ perTurn: 1 });
-  await it.ask([user(words('q'), picture('old')), reply(), user(words('r'), picture('new'))]);
+  await it.ask([user(words('q'), picture('mine')), reply(), result(picture('new'))]);
   assert.deepEqual(it.ids(), ['new']);
+});
+
+test('switched to from a model that sees: a sentence without a picture costs nothing, and the old pictures say why they are not there', async () => {
+  const it = reader();
+  const old = Array.from({ length: 12 }, (_, i) => [user(words(`q${i}`), picture(`old${i}`)), reply()]).flat();
+  const thanks = user(words('thanks'));
+  const text = await it.ask([...old, thanks]);
+  assert.deepEqual(it.ids(), []);
+  assert.equal(text.match(/from earlier in the conversation, and nobody has looked at it for you/g).length, 12);
+  assert.match(text, /ask the user to send the picture again/);
+  assert.deepEqual([it.store.places.size, await it.vision.said('s')], [0, []], 'not marked as anything, and nothing to say under the reply');
+  assert.equal((await it.ask([...old, thanks, reply()])).startsWith(text), true, 'word for word the same in the next step');
+  const both = await it.ask([...old, thanks, reply(), user(words('and this?'), picture('new')), reply(), result(picture('read'))]);
+  assert.deepEqual(it.ids(), ['read', 'new'], 'only this turn\'s: what the user sent now and what a tool read since');
+  assert.equal(both.match(/earlier in the conversation/g).length, 12);
+});
+
+test('a picture whose turn was stopped is not read behind the next message', async () => {
+  const it = reader({ act: (id, { signal }) => (id === 'p' ? new Promise((_, reject) => { signal.addEventListener('abort', () => reject(signal.reason)); }) : undefined) });
+  const stop = new AbortController();
+  const stopped = user(words('q'), picture('p'));
+  const running = it.ask([stopped], { signal: stop.signal });
+  await new Promise((done) => { setTimeout(done, 20); });
+  stop.abort(new Error('stopped'));
+  await assert.rejects(running, /stopped/);
+  assert.match(await it.ask([stopped, user(words('something else'))]), /earlier in the conversation/);
+  assert.deepEqual(it.ids(), ['p']);
+});
+
+test('a message put in while the model works does not end the turn: what a tool read just before it is still read, and the limit goes on', async () => {
+  const it = reader({ perTurn: 2 });
+  it.vision.turnStarted('s', 1);
+  const asked = user(words('q'), picture('a'));
+  await it.ask([asked]);
+  const steered = [asked, reply(), result(picture('b')), user(words('also mind the colours'))];
+  assert.match(await it.ask(steered), /notes on b/);
+  assert.match(await it.ask([...steered, reply(), result(picture('c'))]), /most pictures read in one turn/);
+  assert.deepEqual(it.ids(), ['a', 'b']);
+  it.vision.turnStarted('s', 2);
+  await it.ask([...steered, reply(), user(words('next'), picture('d'))]);
+  assert.deepEqual(it.ids(), ['a', 'b', 'd']);
+});
+
+test('a sub-agent\'s task, and what starts a turn without the user, count as the words said and as a new turn', async () => {
+  for (const kind of ['agent-message', 'schedule', 'goal']) {
+    const it = reader({ perTurn: 1 });
+    // As DSH 0.4 puts it: who sent it, then the task.
+    const task = (text) => ({ ...user(words('Agent /root sent a message: '), words(text)), source: { kind, form: 'relay', senderSessionId: 'x' } });
+    const first = task('check the login form');
+    const list = [first, reply(), result(picture('a'), picture('b'))];
+    assert.match(await it.ask(list), /most pictures read in one turn/);
+    assert.match(it.seen[0].text, /<user-message>\nAgent \/root sent a message:\ncheck the login form\n<\/user-message>/, kind);
+    await it.ask([...list, task('now the footer'), reply(), result(picture('c'))]);
+    assert.deepEqual(it.ids(), ['a', 'c'], kind);
+  }
+});
+
+test('while the seeing model is not to be had, what was paid for is still used, nothing is asked and nothing is marked', async () => {
+  const it = reader();
+  const old = user(words('q'), picture('p'));
+  await it.ask([old]);
+  const text = await it.ask([old, reply(), user(words('go on'), picture('n'))], { eye: undefined });
+  assert.match(text, /notes on p/);
+  assert.match(text, /"n\.png", 640×480\): not read, and you cannot see it: the model chosen for reading pictures is not available now/);
+  assert.deepEqual([it.ids(), it.store.places.size], [['p'], 1]);
+});
+
+/** As DSH writes a file and a picture into a request (dsh-llm content.js, the same in 0.2.1-rc.1, 0.4.0-rc.2 and 0.4.1-alpha.1). */
+const FILE = '[File "客户名单.txt" (6 bytes, sha256:2bb80d53): verbatim read-only copy saved at "/Users/someone/.dsh/attachments/v1/files/2b/客户名单.txt". Read that path with your file tools when its contents are needed; copy it to a writable location before modifying it.]';
+const FILE_AWAY = '[File "客户名单.txt" (6 bytes, sha256:2bb80d53) was uploaded, but the current execution environment cannot access a readable path. Report that limitation if its contents are needed; do not claim to have read it.]';
+test('only the user\'s own words go along: no name and no path of another file, and rather too little than one of those', async () => {
+  for (const note of [FILE, FILE_AWAY]) {
+    const it = reader();
+    await it.ask([user(words(note), words('compare [File 7] with this'), picture('p'), words(note))]);
+    assert.match(it.seen[0].text, /<user-message>\ncompare \[File 7\] with this\n<\/user-message>/);
+    assert.doesNotMatch(it.seen[0].text, /客户名单|someone|sha256/);
+  }
+  assert.equal(ownWords([words(`look\n${FILE}\nand more`)]), 'look', 'where the note ends inside a text cannot be told: the rest is left out');
+  assert.equal(ownWords([words(FILE)]), '');
+  const it = reader();
+  await it.ask([user(words(FILE), picture('p'))]);
+  assert.match(it.seen[0].text, /without any words/);
+  assert.equal(it.seen[0].block.attachment.name, undefined, 'the picture\'s own name stays here too');
+});
+
+test('the model of the conversation is told where a picture is kept, read or not', async () => {
+  const it = reader({ perTurn: 1 });
+  const text = await it.ask([user(words('q'), picture('old')), reply(), user(words('q'), picture('a'), picture('b'))], { where: (image) => (image.attachmentId === 'nowhere' ? undefined : `/files/"${image.attachmentId}".png`) });
+  for (const id of ['old', 'a', 'b']) assert.ok(text.includes(`A read-only copy of it is at ${JSON.stringify(`/files/"${id}".png`)}`), id);
+  assert.doesNotMatch(it.seen[0].text, /files/);
+  assert.doesNotMatch(await it.ask([user(words('q'), picture('nowhere'))], { where: () => undefined }), /read-only copy/);
 });
 
 test('DSH\'s own calls (a title, a summary) spend nothing, and a picture DSH left out is not read', async () => {
@@ -246,6 +339,23 @@ test('the file: broken lines are passed over, old rows go, and a full file loses
   assert.equal(small.readings.get('theirs').text, 'by another process');
 });
 
+test('the file stays within its size and its days while DSH runs on, not only at the start', async () => {
+  const file = newFile();
+  let now = 1e12;
+  const store = new VisionStore({ file, now: () => now, keepBytes: 4000 });
+  for (let i = 0; i < 100; i += 1) { await store.add([{ k: 'r', id: `r${i}`, a: `a${i}`, m: 'm', text: 'x'.repeat(100) }]); await store.sync(); assert.ok(fs.statSync(file).size <= 4400, `${i}`); }
+  assert.ok(store.readings.has('r99') && !store.readings.has('r0'));
+  // The same rows again and again make a file big that holds little.
+  for (let i = 0; i < 100; i += 1) { await store.add([{ k: 'p', at: 'one', id: 'r99' }]); await store.sync(); }
+  assert.ok(fs.statSync(file).size <= 4400);
+  assert.ok(store.readings.has('r99'));
+  now += KEEP_MS + 1;
+  await store.add([{ k: 'p', at: 'fresh', why: 'busy' }]);
+  await store.sync();
+  assert.deepEqual([store.readings.size, [...store.places.keys()]], [0, ['fresh']]);
+  assert.ok(!fs.readFileSync(file, 'utf8').includes('r99'));
+});
+
 test('a disk that cannot be written costs the record, not the answer', async () => {
   const blocked = path.join(root, 'blocked');
   fs.writeFileSync(blocked, '');
@@ -269,6 +379,9 @@ test('which model looks: the chosen one or the first recommended one the key has
   assert.equal(eyeOf(all, 'blind'), undefined);
   assert.equal(eyeOf(all, 'gone'), undefined, 'a chosen model that is gone is not replaced by another in silence');
   assert.equal(eyeOf([item('blind', false), item('other')]), undefined);
+  const hidden = (id) => id === PREFERRED[0];
+  assert.equal(eyeOf(all, undefined, hidden), PREFERRED[1], 'one the user hid is not taken for them');
+  assert.equal(eyeOf(all, PREFERRED[0], hidden), PREFERRED[0], 'but it is when the user chose it');
 });
 
 test('another plugin offering the same models with pictures is noticed, and only providers about it are asked', async () => {
@@ -280,7 +393,9 @@ test('another plugin offering the same models with pictures is noticed, and only
   assert.deepEqual(asked, ['deep-vision']);
   assert.equal(await rivalIn(llm, { own, blind: new Set(['another']) }), false);
   assert.equal(await rivalIn(llm, { own, blind: new Set() }), false);
-  assert.equal(await rivalIn({ listProviders: () => ['x-vision'], listModels: async () => { throw new Error('no'); } }, { own, blind: new Set(['blind']) }), false);
+  const broken = { listProviders: () => ['x-vision', 'deep-vision'], listModels: async (id) => { if (id === 'x-vision') throw new Error('offline'); return lists[id]; } };
+  assert.equal(await rivalIn(broken, { own, blind: new Set(['blind']) }), true, 'one that cannot say hides no other');
+  await assert.rejects(rivalIn(broken, { own, blind: new Set(['another']) }), /offline/, 'and is not taken for nobody there');
   assert.equal(await rivalIn({}, { own, blind: new Set(['blind']) }), false);
 });
 
@@ -308,4 +423,27 @@ test('while another plugin may be in the way nothing is announced; the answer ou
   late.settle();
   await late.check();
   assert.equal(late.clear(), true, 'the other one was removed');
+});
+
+test('turned off and on again it works again, also when it was looked for meanwhile', async () => {
+  let looks = 0;
+  const rival = new Rival({ file: path.join(root, 'again.json'), look: async () => { looks += 1; return false; }, chosen: () => false, settleMs: 0 });
+  await rival.check();
+  await rival.check();
+  await rival.forget();
+  assert.equal(rival.clear(), false);
+  await rival.check();
+  assert.deepEqual([rival.clear(), looks], [true, 2]);
+});
+
+test('another plugin that cannot list its models is asked again, and until then nothing is taken for granted', async () => {
+  const file = path.join(root, 'offline.json');
+  let answer = () => { throw new Error('offline'); };
+  const errors = [];
+  const rival = new Rival({ file, look: async () => answer(), chosen: () => false, onError: (error) => errors.push(error.message), settleMs: 0 });
+  await rival.check();
+  assert.deepEqual([rival.clear(), rival.there(), rival.unsure(), fs.existsSync(file), errors], [false, false, true, false, ['offline']]);
+  answer = () => true;
+  await rival.check();
+  assert.deepEqual([rival.clear(), rival.there(), rival.unsure()], [false, true, false]);
 });

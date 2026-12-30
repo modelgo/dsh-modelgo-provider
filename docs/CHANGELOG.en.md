@@ -6,7 +6,7 @@
 
 ## Unreleased
 
-- 🆕 **Pictures for models that cannot see** (off by default, **Models** tab): paste screenshots to text-only models like DeepSeek V4 Pro. A ModelGo model you choose gets each new picture and describes it: one more call each; the reply shows its cost.
+- 🆕 **Pictures for models that cannot see** (off by default, **Models** tab): paste screenshots to text-only models like DeepSeek V4 Pro. A ModelGo model gets and describes each new picture of the turn: one more call each, its cost under the reply.
 
 ## 0.15.1
 
