@@ -32,7 +32,7 @@ const withPlugin = (vision, run, { llm, extra, offline } = {}) => async () => {
   const it = { plugin, sent, offline: away, site: site.sites.modelgo, say: (model) => `answer of ${model}`, configure: (next) => plugin.configure({ ...site, ...(next ? { vision: next } : {}) }) };
   const wire = async function* wire(options) {
     sent.push(options);
-    const said = it.say(options.model);
+    const said = await it.say(options.model);
     if (said.code) { yield { type: 'finish', reason: { kind: 'error', failure: { code: said.code, status: said.status, message: 'no' } } }; return; }
     yield { type: 'text-delta', text: said };
     yield { type: 'usage', usage: { inputTokens: 100, outputTokens: 20 } };
@@ -123,6 +123,120 @@ test('when the seeing model fails the turn still ends with an answer, the reason
   assert.match(JSON.stringify(it.sent.at(-1).messages), /top up or raise the limit/);
   const { value } = await it.plugin.call('visionSaid', { sessionId: 's' });
   assert.deepEqual(value.rows.filter((row) => row.by).map(({ u, by, failed, read }) => ({ u, by, failed, read })), [{ u: 4, by: EYE, failed: { funds: 1 }, read: 0 }]);
+}));
+
+/** A conversation as DSH runs it: every message is written to the session, said by an event, before the request that has it. */
+const conversation = (it) => {
+  const list = [];
+  let turn = 0;
+  let made = 0;
+  const from = (kind, words, ...ids) => ({ ...message(words, ...ids), source: { kind } });
+  const talk = {
+    list, from,
+    write(...messages) {
+      for (const one of messages) {
+        list.push(one);
+        it.plugin.fire('session/event', { id: 's' }, { type: one.role === 'user' ? 'user/message' : one.role === 'tool' ? 'tool/result' : 'assistant/message', surfaceOp: 'append', data: one.role === 'user' ? one : { turn, message: one } });
+      }
+    },
+    start(...messages) { turn += 1; it.plugin.fire('session/event', { id: 's' }, { type: 'turn/start', data: { turn } }); talk.write(...messages); },
+    /** A step of the model that used a tool, and what the tool gave. */
+    tool(...ids) {
+      const [call, result] = [`a${made += 1}`, `t${made}`];
+      talk.write({ id: call, role: 'assistant', content: [{ type: 'tool-call', id: call, name: 'read_image', input: {} }] }, { id: result, role: 'tool', content: message('', ...ids).content.slice(1) });
+    },
+    answer() { talk.write({ id: `a${made += 1}`, role: 'assistant', content: [{ type: 'text', text: 'ok' }] }); },
+    ask: (options) => it.ask({ messages: [...list], ...options }),
+    /** The pictures looked at so far, and the words that went along with each. */
+    seen: () => it.sent.filter((o) => o.model === EYE).map((o) => { const { content } = o.messages.at(-1); return [content.find((b) => b.type === 'image').attachment.attachmentId, /<user-message>\n([\s\S]*)\n<\/user-message>/.exec(JSON.stringify(content).replaceAll('\\n', '\n'))?.[1]]; }),
+    told: () => JSON.stringify(it.sent.at(-1).messages),
+  };
+  return talk;
+};
+
+test('a message put in before the first picture of a turn gets to the model: the picture is still of this turn', withPlugin({ enabled: true, perTurn: 2 }, async (it) => {
+  const talk = conversation(it);
+  talk.start(message('what is wrong in a.png?'));
+  await talk.ask();
+  talk.tool('a');
+  talk.write(message('be quick'));
+  await talk.ask();
+  assert.deepEqual(talk.seen(), [['a', 'what is wrong in a.png?']]);
+  talk.tool('b', 'c');
+  await talk.ask();
+  assert.deepEqual(talk.seen().map(([id]) => id), ['a', 'b'], 'one turn, one limit');
+  talk.answer();
+  talk.start(message('thanks'));
+  await talk.ask();
+  assert.equal(talk.seen().length, 2);
+}));
+
+test('a picture put in, the turn stopped, and "go on": DSH sends both in one turn, and the picture is looked at', withPlugin({ enabled: true }, async (it) => {
+  const talk = conversation(it);
+  talk.start(message('wait for it'));
+  await talk.ask();
+  talk.tool();
+  talk.start(message('change it to look like this', 'new'), message('go on'));
+  await talk.ask();
+  assert.deepEqual(talk.seen(), [['new', 'change it to look like this']]);
+}));
+
+test('two messages with a picture each that wait in line are a turn each', withPlugin({ enabled: true, perTurn: 1 }, async (it) => {
+  const talk = conversation(it);
+  for (const id of ['one', 'two']) { talk.start(message(id, id)); await talk.ask(); talk.answer(); }
+  assert.deepEqual(talk.seen(), [['one', 'one'], ['two', 'two']]);
+}));
+
+test('stopped while a picture was looked at: a notice that wakes the conversation later does not pay for it again', { timeout: 20_000 }, withPlugin({ enabled: true }, async (it) => {
+  const talk = conversation(it);
+  talk.start(message('what is this?', 'p'));
+  const stop = new AbortController();
+  it.say = (model) => (model === EYE ? new Promise((_, reject) => { stop.signal.addEventListener('abort', () => reject(stop.signal.reason)); setTimeout(() => stop.abort(new Error('stopped')), 20); }) : 'x');
+  await talk.ask({ signal: stop.signal }).catch(() => {});
+  assert.equal(talk.seen().length, 1);
+  it.say = () => 'fine';
+  talk.start(talk.from('subagent-settled', 'a sub-agent is done'));
+  await talk.ask();
+  assert.equal(talk.seen().length, 1);
+  assert.match(talk.told(), /nobody has looked at it for you[^\]]*tell the user[^\]]*send it again/);
+  talk.tool('read');
+  talk.write(message('and?'));
+  await talk.ask();
+  assert.deepEqual(talk.seen().at(-1), ['read', 'what is this?'], 'what a tool reads in such a turn is new, also with a message put in');
+}));
+
+test('"continue" without words, and a notice that a schedule has changed, are not what the user said', withPlugin({ enabled: true }, async (it) => {
+  const talk = conversation(it);
+  talk.start(message('add up every chart'));
+  await talk.ask();
+  talk.start({ ...message(''), content: [] });
+  talk.tool('chart');
+  await talk.ask();
+  talk.write(talk.from('schedule', '[SCHEDULE CHANGE]\nA scheduled task involving this session was changed outside this session. This notice is not a delivery of the task and needs no action.'));
+  talk.tool('next');
+  await talk.ask();
+  talk.answer();
+  talk.start(talk.from('schedule', '[SCHEDULE REMINDER]\nlook at the dashboard'));
+  talk.tool('board');
+  await talk.ask();
+  assert.deepEqual(talk.seen(), [['chart', 'add up every chart'], ['next', 'add up every chart'], ['board', '[SCHEDULE REMINDER]\nlook at the dashboard']]);
+}));
+
+test('a summary in the middle of a turn, or a shortened old result, brings no old picture back and loses no new one', withPlugin({ enabled: true }, async (it) => {
+  const talk = conversation(it);
+  talk.start(message('before', 'old'));
+  talk.answer();
+  talk.start(message('look at them'));
+  await talk.ask();
+  // Put in the place of something old: written now, but not of this turn.
+  it.plugin.fire('session/event', { id: 's' }, { type: 'tool/result', surfaceOp: { op: 'replace', startSeq: 1, endSeq: 1 }, data: { message: talk.list[0] } });
+  talk.tool('first');
+  const summary = talk.from('compact-checkpoint', 'summary');
+  it.plugin.fire('session/event', { id: 's' }, { type: 'user/message', surfaceOp: { op: 'replace', startSeq: 1, endSeq: 3 }, data: summary });
+  const kept = talk.list.slice(-2);
+  talk.write(message('quick'));
+  await talk.ask({ messages: [summary, talk.list[0], ...kept, talk.list.at(-1)] });
+  assert.deepEqual(talk.seen().map(([id]) => id), ['first']);
 }));
 
 test('the page: the models on both sides, what is kept, a choice that holds, and what it refuses', withPlugin({ enabled: true }, async (it) => {

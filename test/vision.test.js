@@ -22,6 +22,12 @@ const result = (...content) => ({ id: `t${messages += 1}`, role: 'tool', content
 /** What a request says after its pictures were replaced. */
 const textOf = (list) => list.flatMap((message) => message.content).flatMap((block) => (block.type === 'tool-result' ? block.content : block)).map((block) => block.text ?? `<${block.type}>`).join('\n');
 
+/** DSH says that a turn began, and with which message. */
+const began = (it, turn, message) => {
+  it.vision.sessionEvent('s', { type: 'turn/start', data: { turn } });
+  it.vision.sessionEvent('s', { type: 'user/message', surfaceOp: 'append', data: message });
+};
+
 /** A Vision whose seeing model says "notes on <id>", or what the test makes it do. */
 function reader({ file = newFile(), perTurn = 10, model, act, waitMs, clear = true } = {}) {
   const config = { enabled: true, model, perTurn };
@@ -127,7 +133,7 @@ test('switched to from a model that sees: a sentence without a picture costs not
   const text = await it.ask([...old, thanks]);
   assert.deepEqual(it.ids(), []);
   assert.equal(text.match(/from earlier in the conversation, and nobody has looked at it for you/g).length, 12);
-  assert.match(text, /ask the user to send the picture again/);
+  assert.match(text, /ask the user to send it again/);
   assert.deepEqual([it.store.places.size, await it.vision.said('s')], [0, []], 'not marked as anything, and nothing to say under the reply');
   assert.equal((await it.ask([...old, thanks, reply()])).startsWith(text), true, 'word for word the same in the next step');
   const both = await it.ask([...old, thanks, reply(), user(words('and this?'), picture('new')), reply(), result(picture('read'))]);
@@ -149,16 +155,28 @@ test('a picture whose turn was stopped is not read behind the next message', asy
 
 test('a message put in while the model works does not end the turn: what a tool read just before it is still read, and the limit goes on', async () => {
   const it = reader({ perTurn: 2 });
-  it.vision.turnStarted('s', 1);
   const asked = user(words('q'), picture('a'));
+  began(it, 1, asked);
   await it.ask([asked]);
   const steered = [asked, reply(), result(picture('b')), user(words('also mind the colours'))];
   assert.match(await it.ask(steered), /notes on b/);
   assert.match(await it.ask([...steered, reply(), result(picture('c'))]), /most pictures read in one turn/);
   assert.deepEqual(it.ids(), ['a', 'b']);
-  it.vision.turnStarted('s', 2);
-  await it.ask([...steered, reply(), user(words('next'), picture('d'))]);
+  const next = user(words('next'), picture('d'));
+  began(it, 2, next);
+  await it.ask([...steered, reply(), next]);
   assert.deepEqual(it.ids(), ['a', 'b', 'd']);
+});
+
+test('where nothing says how a turn began, rather too little is looked at, and the model says what to do', async () => {
+  // DSH's events are not there: the plugin came in the middle of the turn.
+  const it = reader();
+  const text = await it.ask([user(words('q')), reply(), result(picture('a')), user(words('quick')), reply(), result(picture('b'))]);
+  assert.deepEqual(it.ids(), ['b']);
+  assert.match(text, /"a\.png", 640×480\): from earlier in the conversation, and nobody has looked at it for you[^\]]*tell the user[^\]]*not looked at[^\]]*send it again/);
+  const none = reader();
+  assert.match(await none.ask([reply(), result(picture('c'))]), /nobody has looked at it/);
+  assert.deepEqual(none.ids(), []);
 });
 
 test('a sub-agent\'s task, and what starts a turn without the user, count as the words said and as a new turn', async () => {

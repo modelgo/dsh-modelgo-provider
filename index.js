@@ -880,7 +880,7 @@ export function apply(ctx, config) {
     callId: () => voice.call?.id,
   });
   // The task's state is what DSH writes down about the session, nothing else (lib/voice-task.js).
-  ctx.on('session/event', (session, event) => { if (event?.type === 'turn/start') vision.turnStarted(session?.id, event.data?.turn); gate.sessionEvent(session, event); voice.sessionEvent(session, event); });
+  ctx.on('session/event', (session, event) => { vision.sessionEvent(session?.id, event); gate.sessionEvent(session, event); voice.sessionEvent(session, event); });
   ctx.on('tools/pre-execute', (exec, next) => gate.preExecute(exec, next));
   ctx.on('tools/result', (exec, result) => { gate.result(exec, result); });
   // What the main model should know about a task given by voice goes in behind it, folded away like DSH's own context.
