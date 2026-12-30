@@ -626,3 +626,19 @@ test('response phases: waiting, thinking, text and tool arguments summed over ca
   const old = summarize([row(t, 'a', { ft: 1, d: 2 })], { now, range: 'today' });
   assert.equal(old.timing.phases.calls, 0);
 });
+
+test('the activity grid keeps today after a DST spring-forward', () => {
+  const tz = process.env.TZ;
+  process.env.TZ = 'America/New_York';
+  try {
+    // Sunday 2026-03-15 12:00 EDT, a week after the spring-forward.
+    const now = Date.parse('2026-03-15T16:00:00Z');
+    const s = summarize([row(now - 3600_000)], { now, range: 'today' });
+    assert.equal(s.activity[0].day, '2025-12-15', 'the grid starts on a Monday');
+    assert.equal(s.activity.at(-1).day, '2026-03-15', 'and ends today');
+    assert.equal(s.activity.at(-1).calls, 1, 'so today\'s call is in the grid');
+  } finally {
+    if (tz === undefined) delete process.env.TZ;
+    else process.env.TZ = tz;
+  }
+});
