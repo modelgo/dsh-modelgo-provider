@@ -7,6 +7,7 @@
 ## Unreleased
 
 - 🆕 Voice calls (still off by default) have a microphone switch on the call bar and the floating bar. While off, only silence is sent and unsent sound is dropped, also after a reconnect. Only your click there turns it on: [Privacy](privacy.en.md#voice-calls).
+- 🐞 Voice calls: “search now for a three-day trip” in Chinese no longer keeps asking back; a second Korean word for volume works; the floating bar can stop an answer to its end and stays off other DSH windows. Network errors no longer show a wrong state.
 
 ## 0.15.1
 
