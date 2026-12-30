@@ -300,6 +300,147 @@ test('a click is one run however often it arrives, and only at the price that wa
   assert.equal(paid(mock).length, 3);
 }));
 
+/** Six hours on: the price table is due, and by then the catalog asks twice as much for gpt-image-2. */
+const HOURS = 6 * 60 * 60 * 1000;
+const dearer = () => PRICES.map((item) => (item.model_id === 'gpt-image-2' ? listed('gpt-image-2', { perCall: '0.08' }) : item));
+/** The catalog's answers from here on; everything else goes through as ever. */
+const catalogAnswers = (t, answer) => {
+  const real = globalThis.fetch;
+  return t.mock.method(globalThis, 'fetch', (url, init) => (String(url?.url ?? url).includes('/catalog/models') ? answer(url, init) : real(url, init)));
+};
+const down = async () => new Response('{"code":404}', { status: 404 });
+const never = (_url, init) => new Promise((_done, fail) => { init?.signal?.addEventListener('abort', () => fail(init.signal.reason), { once: true }); });
+const PAIR = ['gpt-image-2', 'doubao-seedream-5.0-pro'];
+const quotesOf = async (plugin, name = 'gpt-image-2') => (await plugin.call('imageCompare')).value.models.find((m) => m.id === name).quotes.square;
+
+test('a price table that is due is read again before anything is sent: at a new price nothing is, the tab and "draw again" included', async (t) => {
+  const catalog = [...PRICES];
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  await withMock({ catalog }, async (mock) => {
+    const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+    assert.ok((await press(plugin, { models: PAIR })).ok);
+    await finished(plugin);
+    const expect = await totalOf(plugin, PAIR, 'square', 'a cat');
+    const name = await until(async () => { for (const file of pictures()) if ((await readImageRecord(dir, file))?.model === 'gpt-image-2') return file; }, 'its picture');
+    const before = (await plugin.call('imageRecord', { name })).value.record.quote;
+    assert.equal(before.high, 0.04);
+    assert.equal(paid(mock).length, 2);
+
+    catalog.splice(0, catalog.length, ...dearer());
+    t.mock.timers.tick(HOURS + 1);
+    const refused = await plugin.call('imageRunStart', { id: id(2), prompt: 'a cat', models: PAIR, shape: 'square', expect });
+    assert.equal(refused.error?.code, 'modelgo/PRICE_CHANGED');
+    assert.equal((await quotesOf(plugin)).high, 0.08);
+
+    // Back to the old price, and due again: the tab is the first to ask.
+    catalog.splice(0, catalog.length, ...PRICES);
+    t.mock.timers.tick(HOURS + 1);
+    assert.equal((await quotesOf(plugin)).high, 0.04, 'what the tab shows on opening is the new reading');
+
+    catalog.splice(0, catalog.length, ...dearer());
+    t.mock.timers.tick(HOURS + 1);
+    assert.equal((await plugin.call('imageRunStart', { id: id(3), again: name, expect: before })).error?.code, 'modelgo/PRICE_CHANGED');
+    catalog.splice(0, catalog.length, ...PRICES);
+    t.mock.timers.tick(HOURS + 1);
+    assert.equal((await plugin.call('imageRecord', { name })).value.record.quote.high, 0.04, 'and what "draw again" shows');
+    assert.equal(paid(mock).length, 2, 'nothing was sent at a price not shown');
+  })();
+});
+
+test('a price table that is due and cannot be read: nothing is sent, the page is told why, and the next good reading puts it right', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  await withMock({}, async (mock) => {
+    const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+    assert.ok((await press(plugin, { models: PAIR })).ok);
+    await finished(plugin);
+    const expect = await totalOf(plugin, PAIR, 'square', 'a cat');
+    const [name] = pictures();
+    const { quote } = (await plugin.call('imageRecord', { name })).value.record;
+    const say = (n) => ({ id: id(n), prompt: 'a cat', models: PAIR, shape: 'square', expect });
+
+    const { mock: outage } = catalogAnswers(t, down);
+    t.mock.timers.tick(HOURS + 1);
+    assert.equal((await plugin.call('imageRunStart', say(2))).error?.code, 'modelgo/NO_PRICE');
+    assert.equal((await plugin.call('imageRunStart', say(3))).error?.code, 'modelgo/NO_PRICE', 'nor on a second click, with the failed reading just made');
+    assert.equal((await plugin.call('imageRunStart', { id: id(4), again: name, expect: quote })).error?.code, 'modelgo/NO_PRICE');
+    const { value } = await plugin.call('imageCompare');
+    assert.equal(value.pricesUnread, true);
+    assert.deepEqual(value.models.flatMap((m) => Object.keys(m.quotes)), [], 'no old price is shown for a new one');
+    assert.equal((await plugin.call('imageRecord', { name })).value.record.quote, undefined);
+    assert.equal(paid(mock).length, 2);
+
+    outage.restore();
+    t.mock.timers.tick(61_000);
+    const { value: later } = await plugin.call('imageCompare');
+    assert.equal(later.pricesUnread, undefined);
+    assert.ok((await plugin.call('imageRunStart', say(5))).ok);
+    await finished(plugin);
+    assert.equal(paid(mock).length, 4);
+  })();
+});
+
+test('a price table that is due and slow to come: the click waits some seconds, then says so with nothing sent', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  await withMock({}, async (mock) => {
+    const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+    const expect = await totalOf(plugin, PAIR, 'square', 'a cat');
+    catalogAnswers(t, never);
+    t.mock.timers.tick(HOURS + 1);
+    const began = performance.now();
+    const answers = await Promise.all([plugin.call('imageRunStart', { id: id(1), prompt: 'a cat', models: PAIR, shape: 'square', expect }), plugin.call('imageCompare')]);
+    const took = performance.now() - began;
+    assert.equal(answers[0].error?.code, 'modelgo/NO_PRICE');
+    assert.equal(answers[1].value.pricesUnread, true);
+    assert.ok(took < 12_000, `${took} ms`);
+    // The pictures themselves wait for no price.
+    const asked = performance.now();
+    assert.ok((await plugin.call('imageHistory')).ok);
+    assert.ok(performance.now() - asked < 2000);
+    assert.equal(paid(mock).length, 0);
+    await plugin.dispose();
+  })();
+});
+
+test('switched off right after the click, while the key is still being read: nothing is sent, "draw again" included', withMock({}, async (mock) => {
+  let gate;
+  const slow = { credentials: { resolve: async () => { await gate?.(); return { value: MOCK_KEY }; } } };
+  const plugin = startPlugin({ config: at(mock), extra: slow });
+  const expect = await totalOf(plugin, PAIR, 'square', 'a cat');
+  /** The nth reading of the key from now is held until the switch is off. */
+  const offAtKey = async (nth, payload) => {
+    let reads = 0;
+    let open;
+    let held;
+    const reached = new Promise((done) => { held = done; });
+    const wait = new Promise((done) => { open = done; });
+    gate = async () => { reads += 1; if (reads >= nth) { held(); await wait; } };
+    const answer = plugin.call('imageRunStart', payload);
+    await reached;
+    plugin.configure(at(mock, { enabled: false }));
+    open();
+    gate = undefined;
+    return answer;
+  };
+  const say = (n) => ({ id: id(n), prompt: 'a cat', models: PAIR, shape: 'square', expect });
+  assert.equal((await offAtKey(1, say(1))).error?.code, 'modelgo/OFF');
+  assert.equal(paid(mock).length, 0);
+
+  // Started, and the key read once more for each request: still before anything is sent.
+  plugin.configure(at(mock));
+  assert.ok((await offAtKey(2, say(2))).ok);
+  assert.deepEqual((await finished(plugin)).entries.map(({ state, reason, charged }) => [state, reason, charged]), PAIR.map(() => ['failed', 'off', false]));
+  assert.equal(paid(mock).length, 0);
+  assert.deepEqual(usageRows(), [], 'what was not sent is not counted');
+
+  plugin.configure(at(mock));
+  assert.ok((await plugin.call('imageRunStart', say(3))).ok);
+  await finished(plugin);
+  const [name] = pictures();
+  const { quote } = (await plugin.call('imageRecord', { name })).value.record;
+  assert.equal((await offAtKey(1, { id: id(4), again: name, expect: quote })).error?.code, 'modelgo/OFF');
+  assert.equal(paid(mock).length, 2);
+}));
+
 test('drawing a saved picture again: its price first, one request with the same prompt, model and size', withMock({}, async (mock) => {
   const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
   await press(plugin, { models: ['doubao-seedream-5.0-pro', 'gpt-image-2'], shape: 'portrait' });

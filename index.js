@@ -64,6 +64,8 @@ const REGISTRIES = ['https://registry.npmjs.org', 'https://registry.npmmirror.co
 const RECENT_USE_MS = 30 * 24 * 60 * 60 * 1000;
 /** A finished call's record waits this long at most for the first price read, retries included. */
 const PRICE_WAIT_MS = 15 * 1000;
+/** Before a paid click, and to show its price, prices that are due are waited for this long: enough for the catalog's two retries. */
+const CLICK_PRICE_WAIT_MS = 8 * 1000;
 /** How often the price catalog is looked at for the Insight page's price history; it is read again only once it is due (lib/pricing.js PRICES_TTL_MS). */
 const PRICE_LOOK_MS = 60 * 60 * 1000;
 const OFFICIAL_PRICES = new URL('./data/official-prices.json', import.meta.url);
@@ -705,7 +707,36 @@ export function apply(ctx, config) {
   // ------------------------------------------------- pictures the user asks for on the page
   // A comparison, or a saved picture drawn again. Only the page's own calls start one (lib/image-compare.js); there is no tool.
   const imagePrice = (site, model) => { try { return pricesFor(site)?.shown?.[model]; } catch { return undefined; } };
-  const quoteFor = (model, args) => { try { return quoteImage(imagePrice(sites()[0], model), model, args); } catch { return undefined; } };
+  /** What a picture would cost, for a button: only from a price table that is not due, as the user decides by it. */
+  const quoteFor = (model, args) => {
+    const site = sites()[0];
+    const price = imagePrice(site, model);
+    if (!pricing.fresh(site.id, pricesUrl(site))) return undefined;
+    try { return quoteImage(price, model, args); } catch { return undefined; }
+  };
+  /**
+   * Waits for a reading of the prices that is due or under way, CLICK_PRICE_WAIT_MS at most.
+   * @returns whether the table held then can be relied on: false when the reading failed or takes longer; undefined with estimates off.
+   */
+  const freshPrices = async (signal) => {
+    const site = sites()[0];
+    const url = pricesUrl(site);
+    if (!url) return undefined;
+    // A timer that keeps the process going, unlike that of AbortSignal.timeout().
+    const limit = new AbortController();
+    const stop = () => limit.abort(signal?.reason);
+    const timer = setTimeout(stop, CLICK_PRICE_WAIT_MS);
+    signal?.addEventListener('abort', stop, { once: true });
+    try {
+      await pricing.get(site.id, url, { signal: limit.signal });
+      await pricing.rest(site.id, url, limit.signal);
+    } catch { /* told by what is held */ } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', stop);
+    }
+    signal?.throwIfAborted();
+    return pricing.fresh(site.id, url);
+  };
   /** One paid request: sent once, saved with its record, and counted in the usage records however it ends. */
   const drawForPage = async ({ model, args, source, signal }) => {
     const done = activity.begin();
@@ -715,6 +746,8 @@ export function apply(ctx, config) {
         const { reason } = reasonOf(error);
         throw Object.assign(error, { unsent: error?.code === 'MISSING_CREDENTIAL' ? 'key' : reason === 'lost' ? 'offline' : reason });
       });
+      // The key and the model list took a moment: switched off by now, it is not sent.
+      if (!compareOn()) throw unsent('off', 'image comparison is off');
       const time = Date.now();
       const began = performance.now();
       const count = ({ images = 0, usage, estimate, outcome, code }) => usageLog.record(usageRow({
@@ -751,11 +784,12 @@ export function apply(ctx, config) {
     quote: quoteFor,
     models: async (signal) => {
       const site = sites()[0];
-      // The prices the button was worked out from may have been read by now for the first time, or be due again.
-      const url = pricesUrl(site);
-      if (url) await pricing.get(site.id, url, { signal }).catch(() => undefined);
-      return (await catalog.imageModels(site, await keyFor(site), { signal })).models.map(({ id }) => id);
+      const { models } = await catalog.imageModels(site, await keyFor(site), { signal });
+      // Last, right before the prices are compared: those the button was worked out from may be due again. Without new ones there is no quote.
+      await freshPrices(signal);
+      return models.map(({ id }) => id);
     },
+    enabled: compareOn,
     file: path.join(dataDir, 'image-run.json'),
     onError: (error) => ctx.logger.warn(`modelgo: image run: ${error?.code ?? 'FAILED'}`),
   });
@@ -930,7 +964,7 @@ export function apply(ctx, config) {
     standing,
     imageTool: imageConfig,
     toolsAvailable: () => tools !== undefined,
-    imageCompare: { enabled: compareOn, runs: imageRuns, quote: quoteFor },
+    imageCompare: { enabled: compareOn, runs: imageRuns, quote: quoteFor, freshPrices },
     findKey: async (site) => {
       const { value, source } = await readKey(site);
       if (!value) return { code: 'MISSING_CREDENTIAL' };

@@ -500,6 +500,7 @@ window.__ModuleLoader__.load({
       cmpNoPrice: '没有价格',
       cmpNoModels: '目前没有两个以上能估算价格的生图模型，暂时不能对比。',
       cmpPricesOff: '费用估算已关闭，不能先告诉你要花多少钱，所以暂时不能对比。请在配置里打开 pricing.enabled。',
+      cmpPricesUnread: '现在读不到最新价格，暂时不能生成。请过一分钟再试。',
       cmpOnce: '点一次，每个模型只画一张、各收一次费；失败不会自动重试。价格按 ModelGo 官网定价估算，以账单为准。对比和“再画一次”计入用量统计，对话里生成的图暂未计入。',
       cmpStarting: '正在提交…',
       cmpWaiting: (done, n, s) => `已完成 ${done} / ${n}，已等 ${s} 秒`,
@@ -518,6 +519,7 @@ window.__ModuleLoader__.load({
       cmpFree: '这张没有计费。',
       cmpGone: '图片已删除。',
       cmpWhy: {
+        off: '生图对比在发出前已关闭，请求没有发出。',
         offline: '连不上 ModelGo，请求没有发出。请检查网络，稍后再试。', gone: '这把密钥现在不能用这个模型生图，请换一个。', params: '这个模型不接受这个尺寸或参数，请换个尺寸或模型。',
         content: '内容没有通过审核。请换个说法再试。', refused: 'ModelGo 没有接受这次请求。请换个说法、尺寸或模型再试。',
         key: 'ModelGo 不接受当前的密钥，请更换密钥。', forbidden: '这把密钥没有使用这个模型的权限，请在控制台开通，或换一个模型。',
@@ -531,7 +533,7 @@ window.__ModuleLoader__.load({
       },
       cmpFail: {
         PRICE_CHANGED: '价格刚刚变了，没有开始生成。按钮上已是新价格，请看过再点一次。', MODEL_GONE: '所选的模型现在不能用了，没有开始生成。请重新选择。',
-        BUSY: '已经有图片在生成，请等它完成。', NO_PRICE: '现在读不到价格，没有开始生成。请稍后再试。', OFF: '生图对比已关闭，没有开始生成。',
+        BUSY: '已经有图片在生成，请等它完成。', NO_PRICE: '现在读不到最新价格，没有开始生成。请过一分钟再试。', OFF: '生图对比已关闭，没有开始生成。',
         NO_RECORD: '这张图没有提示词记录，不能再画一次。', MISSING_CREDENTIAL: '还没有保存 API 密钥。',
       },
       cmpStartLost: '没有收到 DSH 的回应，不确定有没有开始。请先看下面和生成历史里有没有新图，再决定要不要重试。',
@@ -1268,6 +1270,7 @@ window.__ModuleLoader__.load({
       cmpNoPrice: 'No price',
       cmpNoModels: 'There are not two image models with a known price right now, so nothing can be compared.',
       cmpPricesOff: 'Cost estimates are off, so the price cannot be shown before you spend. Turn on pricing.enabled in the configuration to compare.',
+      cmpPricesUnread: 'The latest prices cannot be read right now, so nothing can be generated yet. Try again in a minute.',
       cmpOnce: 'One click makes one image per model, each charged once. A failure is never retried by itself. Prices are estimates at ModelGo’s published rates; your bill is what counts. Comparisons and “Draw again” are in your usage statistics; images made in chat are not yet.',
       cmpStarting: 'Sending…',
       cmpWaiting: (done, n, s) => `${done} of ${n} done, ${s} s so far`,
@@ -1286,6 +1289,7 @@ window.__ModuleLoader__.load({
       cmpFree: 'This one was not charged.',
       cmpGone: 'The image was deleted.',
       cmpWhy: {
+        off: 'Image comparison was turned off before this was sent, so nothing was sent.',
         offline: 'ModelGo could not be reached, so nothing was sent. Check your network and try again later.', gone: 'This key cannot make images with this model right now. Choose another.', params: 'This model does not take this size or setting. Choose another size or model.',
         content: 'Refused under content rules. Reword the prompt and try again.', refused: 'ModelGo did not accept this request. Try another wording, size or model.',
         key: 'ModelGo did not accept the current key. Replace it.', forbidden: 'This key may not use this model. Allow it in the console, or choose another model.',
@@ -1299,7 +1303,7 @@ window.__ModuleLoader__.load({
       },
       cmpFail: {
         PRICE_CHANGED: 'The price has just changed, so nothing was started. The button shows the new price: check it and click again.', MODEL_GONE: 'A chosen model is no longer available, so nothing was started. Choose again.',
-        BUSY: 'Images are being made already. Wait for them to finish.', NO_PRICE: 'Prices cannot be read right now, so nothing was started. Try again later.', OFF: 'Image comparison is off, so nothing was started.',
+        BUSY: 'Images are being made already. Wait for them to finish.', NO_PRICE: 'The latest prices cannot be read right now, so nothing was started. Try again in a minute.', OFF: 'Image comparison is off, so nothing was started.',
         NO_RECORD: 'No prompt is kept with this image, so it cannot be drawn again.', MISSING_CREDENTIAL: 'No API key is saved yet.',
       },
       cmpStartLost: 'DSH did not answer, so it is not certain whether this started. Look for new images below and in History before trying again.',
@@ -1971,6 +1975,7 @@ window.__ModuleLoader__.load({
       cmpNoPrice: '価格なし',
       cmpNoModels: '価格のわかる画像モデルが2個以上ないため、今は比較できません。',
       cmpPricesOff: '費用の見積もりがオフのため、事前に金額を表示できません。比較するには、設定で pricing.enabled をオンにしてください。',
+      cmpPricesUnread: '最新の価格を読み取れないため、今は生成できません。1 分ほどしてからもう一度お試しください。',
       cmpOnce: '1回のクリックで各モデルが1枚ずつ描き、それぞれ1回課金されます。失敗しても自動では再試行しません。価格は ModelGo の公開価格による見積もりで、請求書の金額が正となります。比較と「もう一度描く」は使用量に含まれますが、会話で生成した画像はまだ含まれません。',
       cmpStarting: '送信中…',
       cmpWaiting: (done, n, s) => `${n} 枚中 ${done} 枚完了、${s} 秒経過`,
@@ -1989,6 +1994,7 @@ window.__ModuleLoader__.load({
       cmpFree: 'この画像は課金されていません。',
       cmpGone: '画像は削除されました。',
       cmpWhy: {
+        off: '送信前に画像モデルの比較がオフになったため、リクエストは送信されていません。',
         offline: 'ModelGo に接続できず、リクエストは送信されていません。ネットワークを確認してから、もう一度お試しください。', gone: 'このキーでは今、このモデルで画像を生成できません。別のモデルを選んでください。', params: 'このモデルはこのサイズや設定に対応していません。サイズかモデルを変えてください。',
         content: '内容の規定により拒否されました。表現を変えてお試しください。', refused: 'ModelGo がこのリクエストを受け付けませんでした。表現、サイズ、モデルのいずれかを変えてお試しください。',
         key: 'ModelGo が現在のキーを受け付けませんでした。キーを変更してください。', forbidden: 'このキーにはこのモデルの権限がありません。コンソールで許可するか、別のモデルを選んでください。',
@@ -2002,7 +2008,7 @@ window.__ModuleLoader__.load({
       },
       cmpFail: {
         PRICE_CHANGED: '価格が変わったため、生成を開始しませんでした。ボタンの新しい価格を確認して、もう一度押してください。', MODEL_GONE: '選んだモデルが使えなくなったため、生成を開始しませんでした。選び直してください。',
-        BUSY: 'すでに画像を生成中です。終わるまでお待ちください。', NO_PRICE: '価格を読み取れないため、生成を開始しませんでした。後でもう一度お試しください。', OFF: '画像モデルの比較がオフのため、生成を開始しませんでした。',
+        BUSY: 'すでに画像を生成中です。終わるまでお待ちください。', NO_PRICE: '最新の価格を読み取れないため、生成を開始しませんでした。1 分ほどしてからもう一度お試しください。', OFF: '画像モデルの比較がオフのため、生成を開始しませんでした。',
         NO_RECORD: 'この画像にはプロンプトの記録がないため、もう一度描けません。', MISSING_CREDENTIAL: 'API キーがまだ保存されていません。',
       },
       cmpStartLost: 'DSH から応答がなく、開始されたかどうか確認できません。再試行の前に、下の結果と生成履歴に新しい画像がないか確認してください。',
@@ -2130,6 +2136,7 @@ window.__ModuleLoader__.load({
       cmpNoPrice: '가격 없음',
       cmpNoModels: '가격을 알 수 있는 이미지 모델이 두 개 이상 없어 지금은 비교할 수 없습니다.',
       cmpPricesOff: '비용 추정이 꺼져 있어 미리 금액을 보여 드릴 수 없습니다. 비교하려면 설정에서 pricing.enabled를 켜세요.',
+      cmpPricesUnread: '지금은 최신 가격을 읽을 수 없어 이미지를 만들 수 없습니다. 1분쯤 뒤에 다시 시도하세요.',
       cmpOnce: '한 번 누르면 모델마다 한 장씩 그리고 각각 한 번 과금됩니다. 실패해도 자동으로 다시 시도하지 않습니다. 가격은 ModelGo 공개 가격으로 추정한 값이며 실제 청구서가 기준입니다. 비교와 “다시 그리기”는 사용량 통계에 포함되고, 대화에서 만든 이미지는 아직 포함되지 않습니다.',
       cmpStarting: '보내는 중…',
       cmpWaiting: (done, n, s) => `${n}장 중 ${done}장 완료, ${s}초 경과`,
@@ -2148,6 +2155,7 @@ window.__ModuleLoader__.load({
       cmpFree: '이 이미지는 과금되지 않았습니다.',
       cmpGone: '이미지가 삭제되었습니다.',
       cmpWhy: {
+        off: '보내기 전에 이미지 모델 비교가 꺼져 요청을 보내지 않았습니다.',
         offline: 'ModelGo에 연결할 수 없어 요청을 보내지 않았습니다. 네트워크를 확인하고 나중에 다시 시도하세요.', gone: '지금 이 키로는 이 모델에서 이미지를 만들 수 없습니다. 다른 모델을 선택하세요.', params: '이 모델은 이 크기나 설정을 지원하지 않습니다. 크기나 모델을 바꾸세요.',
         content: '콘텐츠 규정에 따라 거부되었습니다. 표현을 바꿔 다시 시도하세요.', refused: 'ModelGo가 이 요청을 받아들이지 않았습니다. 표현, 크기, 모델 중 하나를 바꿔 다시 시도하세요.',
         key: 'ModelGo가 현재 키를 받아들이지 않았습니다. 키를 교체하세요.', forbidden: '이 키에는 이 모델을 쓸 권한이 없습니다. 콘솔에서 허용하거나 다른 모델을 선택하세요.',
@@ -2161,7 +2169,7 @@ window.__ModuleLoader__.load({
       },
       cmpFail: {
         PRICE_CHANGED: '가격이 방금 바뀌어 생성을 시작하지 않았습니다. 버튼의 새 가격을 확인하고 다시 누르세요.', MODEL_GONE: '선택한 모델을 더 이상 쓸 수 없어 생성을 시작하지 않았습니다. 다시 선택하세요.',
-        BUSY: '이미 이미지를 만들고 있습니다. 끝날 때까지 기다리세요.', NO_PRICE: '지금은 가격을 읽을 수 없어 생성을 시작하지 않았습니다. 나중에 다시 시도하세요.', OFF: '이미지 모델 비교가 꺼져 있어 생성을 시작하지 않았습니다.',
+        BUSY: '이미 이미지를 만들고 있습니다. 끝날 때까지 기다리세요.', NO_PRICE: '지금은 최신 가격을 읽을 수 없어 생성을 시작하지 않았습니다. 1분쯤 뒤에 다시 시도하세요.', OFF: '이미지 모델 비교가 꺼져 있어 생성을 시작하지 않았습니다.',
         NO_RECORD: '이 이미지에는 프롬프트 기록이 없어 다시 그릴 수 없습니다.', MISSING_CREDENTIAL: '아직 저장된 API 키가 없습니다.',
       },
       cmpStartLost: 'DSH가 응답하지 않아 시작되었는지 알 수 없습니다. 다시 시도하기 전에 아래 결과와 생성 기록에 새 이미지가 있는지 확인하세요.',
@@ -5183,12 +5191,15 @@ window.__ModuleLoader__.load({
         !enabled ? null : problem ? h(Pending, { t, state: compare.state })
           : !data.models ? h(Pending, { t, state: {} })
           : data.pricesOff ? h('p', { className: 'mgo-notice' }, t.cmpPricesOff)
+          : data.pricesUnread ? h('div', { className: 'mgo-notice bad' }, h('span', { className: 'mgo-grow', role: 'alert' }, t.cmpPricesUnread),
+            h('button', { type: 'button', className: 'mgo-btn', disabled: compare.state.busy, onClick: () => void compare.state.load() }, compare.state.busy ? t.loading : t.retry))
           : compare.priced.length < 2 ? h('p', { className: 'mgo-notice' }, t.cmpNoModels) : form(),
         enabled || run?.running || run?.left ? h(RunView, { t, compare, onOpen }) : null);
     }
 
-    /** One picture large, with what is kept beside it; `record` undefined is an image from before prompts were kept. */
-    function ImageDialog({ t, file, record, again, compare, call, onClose, onDeleted }) {
+    /** One picture large, with what is kept beside it; `record` undefined is an image from before prompts were kept;
+     * `waiting`: the price of drawing it again is still being read. */
+    function ImageDialog({ t, file, record, again, waiting, compare, call, onClose, onDeleted }) {
       const dialog = useRef(null);
       const [copied, setCopied] = useState(false);
       const [asking, setAsking] = useState(false);
@@ -5210,7 +5221,7 @@ window.__ModuleLoader__.load({
             h('button', { type: 'button', className: 'mgo-btn', onClick: async () => setCopied(await copyText(record.prompt)) }, copied ? t.copied : t.artCopy)),
           h('p', null, record.prompt),
           h('p', { className: 'mgo-note' }, facts.filter(Boolean).join(' · '))) : missing ? null : h('p', { className: 'mgo-note' }, t.hisNone),
-        record ? h('p', { className: 'mgo-note' }, !again ? t.hisAgainOff : record.quote ? t.hisAgainNote : t.hisAgainNo) : null,
+        record ? h('p', { className: 'mgo-note' }, waiting ? t.loading : !again ? t.hisAgainOff : record.quote ? t.hisAgainNote : t.hisAgainNo) : null,
         asking ? h('p', { className: 'mgo-notice' }, t.hisDeleteNote) : null,
         failed ? h('p', { className: 'mgo-notice bad', role: 'alert' }, t.hisDeleteFail) : null,
         h('div', { className: 'mgo-row mgo-img-actions' },
@@ -5222,10 +5233,12 @@ window.__ModuleLoader__.load({
           asking ? null : h('button', { type: 'button', className: 'mgo-btn', onClick: close }, t.closeImage)));
     }
 
-    /** One picture of a run, opened large: what is kept beside it is read then. */
-    function OpenedImage({ t, file, compare, call, onClose, onDeleted }) {
+    /** One picture opened large: what is kept beside it is read then, and shown at once where the list told it (`listed`); its price is not taken from there. */
+    function OpenedImage({ t, file, listed, compare, call, onClose, onDeleted }) {
       const state = useLoad(call, 'imageRecord', file, () => ({ name: file }));
-      return state.value || state.error ? h(ImageDialog, { t, file, record: state.value?.record, again: state.value?.again, compare, call, onClose, onDeleted }) : null;
+      const told = state.value || state.error;
+      const { quote: _older, ...known } = listed ?? {};
+      return told || listed ? h(ImageDialog, { t, file, record: told ? state.value?.record : known, again: state.value?.again, waiting: !told, compare, call, onClose, onDeleted }) : null;
     }
 
     function ImageHistory({ t, call, dir, compare }) {
@@ -5260,7 +5273,7 @@ window.__ModuleLoader__.load({
           h('button', { type: 'button', className: 'mgo-btn', disabled: !offset || state.busy, onClick: () => setOffset(offset - 12) }, t.earlierPage),
           h('span', { className: 'mgo-note' }, `${offset / 12 + 1} / ${Math.max(1, Math.ceil((state.value?.total ?? 0) / 12))}`),
           h('button', { type: 'button', className: 'mgo-btn', disabled: offset + 12 >= state.value?.total || state.busy, onClick: () => setOffset(offset + 12) }, t.laterPage)) : null,
-        preview ? h(OpenedImage, { key: preview, t, file: preview, compare, call, onClose: () => setPreview(''), onDeleted: deleted }) : null);
+        preview ? h(OpenedImage, { key: preview, t, file: preview, listed: records[preview], compare, call, onClose: () => setPreview(''), onDeleted: deleted }) : null);
     }
 
     function ImagePanel({ t: page, image, prices, fresh: freshValue, call, active, version, onSpent }) {

@@ -47,6 +47,7 @@ const open = async (lang, over = {}) => {
       if (name === 'imageRunState') return { ok: true, value: { run: state.run } };
       if (name === 'imageRunCancel') return { ok: true, value: { run: RUN({ running: false, entries: RUN().entries.map((e) => (e.state === 'running' ? { ...e, state: 'cancelled', charged: true } : e)) }) } };
       if (name === 'imageHistory') return { ok: true, value: state.history };
+      if (name === 'imageRecord' && state.record) return state.record();
       if (name === 'imageRecord') return { ok: true, value: { again: state.history.again, ...(state.history.records[payload.name] ? { record: state.history.records[payload.name] } : {}) } };
       return HOST(name);
     },
@@ -84,6 +85,43 @@ test('off, the card says what it does, that it costs, who gets the prompt and wh
     assert.ok(ui.inTab((n) => n.type === 'textarea').length);
     assert.equal(ui.sent('imageRunStart').length, 0, 'turning it on costs nothing');
   }
+});
+
+test('without the latest prices the card says so and reads again on a click; no old price and no button to spend by', async () => {
+  for (const [lang, words, again] of [['zh', /读不到最新价格.*过一分钟再试/, /^重试$/], ['en', /latest prices cannot be read.*in a minute/, /^Try again$/], ['ja', /最新の価格を読み取れない.*1 分ほど/, /^再試行$/], ['ko', /최신 가격을 읽을 수 없어.*1분쯤/, /^다시 시도$/]]) {
+    const compare = { available: true, enabled: true, writable: true, models: MODELS };
+    const ui = await open(lang, { compare: { ...compare, pricesUnread: true, models: MODELS.map(({ id }) => ({ id, quotes: {} })) } });
+    assert.match(ui.text(), words, lang);
+    assert.equal(boxes(ui).length, 0);
+    assert.ok(!ui.button(GO[lang]));
+    ui.state.compare = compare;
+    await ui.press(again);
+    assert.doesNotMatch(ui.text(), words, lang);
+    assert.ok(boxes(ui).length);
+    assert.equal(ui.sent('imageRunStart').length, 0);
+  }
+});
+
+test('a request held back because the comparison was switched off says that nothing was sent', async () => {
+  for (const [lang, words] of [['zh', /请求没有发出/], ['en', /nothing was sent/], ['ja', /送信されていません/], ['ko', /보내지 않았습니다/]]) {
+    const ui = await open(lang, { compare: { available: true, enabled: true, writable: true, models: MODELS, run: RUN({ running: false, entries: [{ model: 'gpt-image-2', state: 'failed', reason: 'off', charged: false, ms: 3 }] }) } });
+    assert.match(ui.text(), words, lang);
+  }
+});
+
+test('a picture opens at once with its prompt while the price of drawing it again is still being read; the older price is not offered', async () => {
+  let give;
+  const later = new Promise((done) => { give = done; });
+  const ui = await open('zh', { record: () => later });
+  await ui.press(/^生成历史$/);
+  ui.inTab((n) => n.type === 'button' && n.props.title === RECORD.prompt)[0].props.onClick();
+  await ui.page.settle();
+  assert.match(ui.text(), /an old harbour/);
+  assert.match(ui.text(), /正在读取/);
+  assert.ok(!ui.button(/^再画一次/), 'no price of before');
+  give({ ok: true, value: { again: true, record: { ...RECORD, quote: usd(0.03) } } });
+  await ui.page.settle();
+  assert.match(textOf(ui.button(/^再画一次/)), /0\.03/);
 });
 
 test('nothing is asked of a Host whose tab is not open, and a Host without the comparison shows none', async () => {
