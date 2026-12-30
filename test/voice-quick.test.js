@@ -419,6 +419,13 @@ test('volume: more ways to say it, and by how much', async () => {
   assert.equal(top.level, 100);
 });
 
+test('volume: the other Korean word for it counts the same, and holds back the same', async () => {
+  for (const [args, said, level] of [[{ action: 'up' }, '음량 올려 줘', 60], [{ action: 'down' }, '음량 좀 낮춰 줘', 40], [{ action: 'set', level: 30 }, '음량 30으로 해 줘', 30], [{ action: 'set', level: 30 }, '음량을 삼십으로 해 줘', 30], [{ action: 'set', level: 100 }, '음량 최대로 해 줘', 100], [{ action: 'up' }, '음량 20 올려 줘', 70]]) { const it = mac(); const { output } = await it.act('set_volume', args, said); assert.deepEqual([output.done, it.level], [true, level], said); }
+  await refusedForTime('set_volume', { action: 'up' }, '10분 뒤에 음량 올려 줘');
+  await refusedForTime('set_volume', { action: 'set', level: 30 }, '내일 음량 30으로 해 줘');
+  for (const [args, said] of [[{ action: 'up' }, '음량 올리지 마'], [{ action: 'up' }, '음량 낮춰 줘'], [{ action: 'set', level: 100 }, '음량 30으로 해 줘'], [{ action: 'mute' }, '음량 올려 줘'], [{ action: 'up' }, '음량']]) { const it = mac(); const { output } = await it.act('set_volume', args, said); assert.deepEqual([output.done, it.level, it.muted], [false, 50, false], said); }
+});
+
 test('volume: a number is read to its end, with what it counts', async () => {
   for (const [action, said, level] of [['up', '音量调高二十个百分点', 70], ['down', '音量减二十五个百分点', 25], ['up', '音量加二十五', 75], ['up', '音量增加一百', 100], ['down', '音量减百分之五', 45], ['up', 'volume up by twenty five percent', 75], ['down', 'volume down by twenty-five percent', 25], ['up', 'turn volume up by one hundred percent', 100], ['down', '音量を二十五下げて', 25], ['down', '소리 이십오 낮춰 줘', 25], ['up', '볼륨 스물다섯 올려 줘', 75], ['up', '音量调到 20', 20], ['up', '音量加 10，打开 12306', 60]]) { const it = mac(); const { output } = await it.act('set_volume', { action }, said); assert.deepEqual([output.done, it.level], [true, level], said); }
   // Read wrong is worse than not read: the user is asked.
