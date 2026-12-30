@@ -37,7 +37,7 @@ export function mac({ platform = 'darwin', env = {}, host = '127.0.0.1', remote 
   const lines = [];
   const stop = new AbortController();
   const start = async (headers = {}) => {
-    const response = voice.open({ sessionId: 's1', lang: 'zh' }, stop.signal, new Request('http://dsh.internal/x', { headers: { host: '127.0.0.1:5140', ...headers } }));
+    const response = voice.open({ sessionId: 's1', lang: 'zh', mic: true }, stop.signal, new Request('http://dsh.internal/x', { headers: { host: '127.0.0.1:5140', ...headers } }));
     void (async () => { const decoder = new TextDecoder(); try { for await (const chunk of response.body) for (const line of decoder.decode(chunk).split('\n')) if (line) lines.push(JSON.parse(line)); } catch { /* it was left */ } })();
     await soon();
     await until(() => !voice.call || voice.call.phase === 'listening' || voice.call.phase === 'live');

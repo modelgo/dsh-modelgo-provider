@@ -3516,7 +3516,8 @@ window.__ModuleLoader__.load({
     /** Call one endpoint of lib/panel.js; a refusal is thrown with its code. */
     const caller = (connection) => async (name, payload = {}, signal) => {
       const result = await connection.rpc.call('/api', `modelgo.${name}`, payload, ...(signal ? [signal] : []));
-      if (!result.ok) throw Object.assign(new Error(result.error?.message ?? ''), { code: String(result.error?.code ?? '').replace('modelgo/', '') });
+      // `answered`: it is the plugin that said no, and not the way to it that failed.
+      if (!result.ok) throw Object.assign(new Error(result.error?.message ?? ''), { code: String(result.error?.code ?? '').replace('modelgo/', ''), answered: /^modelgo\//.test(result.error?.code ?? '') });
       return result.value;
     };
     const noKey = (error) => error?.code === 'MISSING_CREDENTIAL';
@@ -9142,6 +9143,15 @@ window.__ModuleLoader__.load({
         return true;
       };
       const gone = (call) => call.over || live !== call;
+      /** To the Host, about this call. That it is over there may be known from this before its last line is here. */
+      const ask = (call, name, payload) => io.call(name, { callId: call.id, ...payload }).catch((error) => {
+        if (error?.answered && error.code === 'NO_CALL' && !call.ended && !gone(call)) {
+          call.ended = true; call.host = { ...call.host, mic: false }; closeMic(call); show(call);
+          // Its last line says why. Where that does not come, it is over all the same.
+          setTimeout(() => finish(call, { reason: 'lost', code: 'HOST' }), 2000);
+        }
+        throw error;
+      });
 
       // The microphone's switch. Off happens here at once, whoever asked, and the Host is told until it knows: only then does
       // it say "off" (`closing` until then), for the Host still has sound from before. On is only for this window: from the
@@ -9157,9 +9167,11 @@ window.__ModuleLoader__.load({
       };
       /** @returns whether it was not older than what is known. */
       const learn = (call, word) => {
-        if (!Number.isInteger(word?.turn) || word.turn < call.host.turn) return false;
+        if (call.ended || !Number.isInteger(word?.turn) || word.turn < call.host.turn) return false;
         call.host = { turn: word.turn, mic: word.mic === true, muted: word.muted === true };
         if (call.host.muted) shut(call);
+        // A pause closes it at once, whichever answer tells of it first; while it is being opened again, only one from after that.
+        if (!call.host.mic && !(call.resuming && word.turn <= call.from)) closeMic(call);
         return true;
       };
       const show = (call) => {
@@ -9183,7 +9195,7 @@ window.__ModuleLoader__.load({
           const next = () => { if (call.telling === mine) call.telling = undefined; agree(call); };
           if (call.host.muted) next(); else setTimeout(next, 1000);
         };
-        io.call('voiceAct', { callId: call.id, action: 'mute', turn: call.host.turn }).then(over, () => over());
+        ask(call, 'voiceAct', { action: 'mute', turn: call.host.turn }).then(over, () => over());
       };
       /** The Host still thinks that this microphone is on. */
       const agree = (call) => { if (!gone(call) && call.id && call.mic && call.muted && call.host.mic && !call.host.muted && !call.telling && !call.turning) tellOff(call); };
@@ -9207,7 +9219,7 @@ window.__ModuleLoader__.load({
         call.turning = mine;
         show(call);
         let done;
-        try { done = await io.call('voiceAct', { callId: call.id, action: 'unmute', pass: call.pass, turn }); } catch { /* it stays off, and the Host is told so */ }
+        try { done = await ask(call, 'voiceAct', { action: 'unmute', pass: call.pass, turn }); } catch { /* it stays off, and the Host is told so */ }
         const wanted = call.turning === mine;
         if (wanted) call.turning = undefined;
         if (gone(call)) return;
@@ -9225,14 +9237,17 @@ window.__ModuleLoader__.load({
         if (call.sending || call.over || !call.id || call.frames.length < 5) return;
         call.sending = true;
         const frames = call.frames.splice(0, 450);
-        const { era, muted } = call;
+        const { era } = call;
+        // Off is what the user wants. While it is being turned on there is silence too, but that says nothing about the switch:
+        // the Host may have turned it on already, and would turn it off again.
+        const off = call.muted && !call.turning;
         let failed = false;
         const samples = new Int16Array(frames.length * FRAME);
         frames.forEach((frame, i) => samples.set(frame, i * FRAME));
         // Off goes along with the silence too, in case the word on it got lost.
-        try { heed(call, await io.call('voiceSound', { callId: call.id, turn: call.host.turn, ...(muted ? { muted } : {}), data: toBase64(samples) })); } catch (error) {
+        try { heed(call, await ask(call, 'voiceSound', { turn: call.host.turn, ...(off ? { muted: true } : {}), data: toBase64(samples) })); } catch (error) {
           // The Host answered that the call is over: its last line says why. Not reached at all: said again, unless the microphone was turned off since.
-          if (!error?.code && era === call.era) call.frames.unshift(...frames);
+          if (!error?.answered && era === call.era) call.frames.unshift(...frames);
           failed = true;
         }
         call.sending = false;
@@ -9244,7 +9259,7 @@ window.__ModuleLoader__.load({
         const gate = speechGate();
         return {
           onFrame: (frame) => {
-            if (call.over) return;
+            if (call.over || !call.shown) return;
             // Turned off, silence goes out instead: the voice model hears that nobody speaks.
             if (call.muted) frame.fill(0);
             if (gate(frame) && call.speaker.active() && !call.cutting) engine.interrupt();
@@ -9263,9 +9278,10 @@ window.__ModuleLoader__.load({
           case 'view':
             // The state turns the microphone off, never on: that takes the user's click. A line from before that click changes nothing.
             learn(call, { turn: 0, ...line.view });
-            if (!call.host.mic && !call.resuming) closeMic(call);
             call.view = line.view;
             show(call);
+            // Only now is the switch in sight and can be used: until then the microphone was silent, and nothing of it was kept.
+            if (!call.shown) { call.shown = true; if (!call.muted) call.mic?.mute?.(false); }
             agree(call);
             break;
           case 'audio':
@@ -9284,7 +9300,8 @@ window.__ModuleLoader__.load({
           // Turned on there: this window is the one that can.
           case 'mic-on': void engine.unmute(line.turn); break;
           // Sound from before is about to be said again: not without this window's word that it is still on, as of now.
-          case 'check': io.call('voiceAct', { callId: call.id, action: 'checked', n: line.n, pass: call.pass, turn: call.host.turn, muted: call.muted }).catch(() => {}); break;
+          // While it is being turned on it is not on yet, and not turned off either: then without `turn`, which decides nothing about the switch.
+          case 'check': ask(call, 'voiceAct', { action: 'checked', n: line.n, pass: call.pass, ...(call.turning ? {} : { turn: call.host.turn }), muted: call.muted }).catch(() => {}); break;
           case 'do': {
             const say = (ok) => io.call('voiceAct', { callId: call.id, action: 'handed', requestId: line.requestId, ok }).catch(() => {});
             Promise.resolve().then(() => io.prompt({ requestId: line.requestId, sessionId: call.sessionId, mode: line.mode, content: [{ type: 'text', text: line.text }] })).then((result) => say(result?.ok !== false), () => say(false));
@@ -9339,9 +9356,10 @@ window.__ModuleLoader__.load({
       engine.stop = () => {
         const call = live;
         const { sessionId } = call ?? {};
-        // DSH's own stop ends whatever is under way, which is not the voice task while that one still waits.
-        const waits = engine.state.view?.task?.state === 'queued';
-        const byDsh = () => { if (sessionId && !waits && (!live || live === call)) return Promise.resolve().then(() => io.cancel({ sessionId })).catch(() => {}); return undefined; };
+        // DSH's own stop ends whatever is under way in the conversation: only for a voice task, and not while that one still waits.
+        const { task } = engine.state.view ?? {};
+        const ours = task?.open === true && task.state !== 'queued';
+        const byDsh = () => { if (sessionId && ours && (!live || live === call)) return Promise.resolve().then(() => io.cancel({ sessionId })).catch(() => {}); return undefined; };
         void hush('stop')?.then((done) => (done?.reached === false ? byDsh() : undefined), byDsh);
       };
       /** Whether the stop key has something to stop. */
@@ -9359,8 +9377,11 @@ window.__ModuleLoader__.load({
           const mic = await io.mic(hearFor(call));
           if (call.over) { mic.stop(); return; }
           call.mic = mic;
+          // Silent until the call shows its switch.
+          mic.mute?.(true);
           set({ phase: 'connecting' });
-          await io.open({ sessionId, lang: io.lang() }, (line) => message(call, line), call.stop.signal);
+          // `mic`: this page has the switch, and says how it stands. One without it is told to reload (lib/voice.js).
+          await io.open({ sessionId, lang: io.lang(), mic: true }, (line) => message(call, line), call.stop.signal);
           // It ended without a last word: the Host is gone.
           finish(call, { reason: 'lost', code: 'HOST' });
         } catch (error) { finish(call, { reason: 'refused', code: error?.code ?? 'HOST' }); }
@@ -9371,28 +9392,30 @@ window.__ModuleLoader__.load({
        */
       engine.resume = async (turn, on = false) => {
         const call = live;
-        if (!call || call.mic || call.resuming || call.host.mic || (turn ?? call.host.turn) !== call.host.turn) return;
+        if (!call || call.ended || call.mic || call.resuming || call.host.mic || (turn ?? call.host.turn) !== call.host.turn) return;
         const known = call.host.turn;
         const was = call.muted;
         const mine = {};
         // Silent until the Host agrees: turned off by somebody meanwhile, it stays off.
-        Object.assign(call, { resuming: true, turning: mine, muted: true, era: call.era + 1 });
+        Object.assign(call, { resuming: true, from: known, turning: mine, muted: true, era: call.era + 1 });
         set({ problem: undefined });
         show(call);
         let done;
         let problem;
         try {
           const mic = await io.mic(hearFor(call));
-          if (call.over) { mic.stop(); return; }
+          if (call.over || call.ended) { mic.stop(); return; }
           // On the call from the first moment, so that whatever ends it closes the microphone too.
           Object.assign(call, { mic, frames: [] });
           mic.mute?.(true);
-          if (call.turning === mine) done = await io.call('voiceAct', { callId: call.id, action: 'resume', pass: call.pass, turn: known, on: on || !was });
+          if (call.turning === mine) done = await ask(call, 'voiceAct', { action: 'resume', pass: call.pass, turn: known, on: on || !was });
         } catch (error) {
-          problem = error?.code ?? 'HOST';
+          // With a microphone it was the request that failed: refused by the Host, or lost on its way, whatever code that has.
+          const lost = Boolean(call.mic) && !error?.answered;
+          problem = lost ? 'HOST' : error?.code ?? 'HOST';
           // Whether it arrived nobody knows: the Host is asked, by a word that also makes a late one harmless.
-          while (call.mic && !error?.code && !done && !gone(call)) {
-            try { done = await io.call('voiceAct', { callId: call.id, action: 'mute', turn: known }); } catch (again) { if (again?.code) break; await new Promise((resolve) => { setTimeout(resolve, 1000); }); }
+          while (lost && call.mic && !done && !gone(call)) {
+            try { done = await ask(call, 'voiceAct', { action: 'mute', turn: known }); } catch (again) { if (again?.answered) break; await new Promise((resolve) => { setTimeout(resolve, 1000); }); }
           }
         }
         const wanted = call.turning === mine;
@@ -9400,7 +9423,7 @@ window.__ModuleLoader__.load({
         call.resuming = false;
         if (gone(call)) return;
         const news = learn(call, done);
-        if (!call.host.mic) { closeMic(call); call.muted = was || !wanted || call.host.muted; if (problem) set({ problem }); } else if (wanted && news && !problem && done.muted === false) open(call);
+        if (!call.host.mic) { closeMic(call); call.muted = was || !wanted || call.host.muted; if (problem) set({ problem }); } else if (wanted && news && !problem && done.muted === false && call.mic) open(call);
         show(call);
         agree(call);
       };
@@ -9431,7 +9454,9 @@ window.__ModuleLoader__.load({
         if (typeof navigator.mediaDevices?.getUserMedia !== 'function' || typeof AudioContext !== 'function') return 'needNew';
         return undefined;
       },
-      start(sessionId) {
+      /** @param event - the click: a call opens the microphone, so one made by a script in the page starts none. */
+      start(sessionId, event) {
+        if (!byUser(event)) return;
         voice.engine ??= createVoiceEngine({
           mic: openMic, speaker: openSpeaker, open: openVoice, lang: voiceLang,
           call: (...args) => voice.call(...args), prompt: (request) => voice.prompt(request), cancel: (request) => voice.cancel?.(request),
@@ -9480,7 +9505,7 @@ window.__ModuleLoader__.load({
       if (!sessionId || !voice.info?.enabled || voice.missing()) return null;
       const w = VOICE[voiceLang()];
       const on = state.phase !== 'idle';
-      return h('button', { type: 'button', className: `mgo-voice-button${on ? ' on' : ''}`, title: on ? w.name : w.startIn, 'aria-label': on ? w.name : w.startIn, disabled: on, onClick: () => voice.start(sessionId) }, micGlyph(16));
+      return h('button', { type: 'button', className: `mgo-voice-button${on ? ' on' : ''}`, title: on ? w.name : w.startIn, 'aria-label': on ? w.name : w.startIn, disabled: on, onClick: (event) => voice.start(sessionId, event) }, micGlyph(16));
     }
 
     /** What the bar says first: one of the four states, or why none of them holds. */
@@ -9492,9 +9517,11 @@ window.__ModuleLoader__.load({
       if (view.task.state === 'waiting') return ['needsYou', 'ask'];
       if (view.closing) return ['closing', 'wait'];
       if (view.phase === 'speaking' || view.phase === 'announcing') return [view.phase, 'say'];
-      if (view.phase === 'hearing') return ['hearing', 'hear'];
+      const off = !view.mic || view.muted;
+      // With the microphone off nobody is heard, though the voice model may still think that a sentence goes on.
+      if (view.phase === 'hearing' && !off) return ['hearing', 'hear'];
       if (view.task.open) return ['working', 'work'];
-      return view.phase === 'paused' || view.muted ? ['paused', 'wait'] : ['listening', 'hear'];
+      return view.phase === 'paused' || off ? ['paused', 'wait'] : ['listening', 'hear'];
     };
     /** DSH's own titles for its tools, in the words of its conversation (zh, en, ja, ko); where DSH says only "Bash" or "Grep", in plain words. And this plugin's image tool. */
     const TOOL_WORDS = Object.freeze({
@@ -9567,7 +9594,7 @@ window.__ModuleLoader__.load({
         task.stopping ? h('p', { className: 'mgo-voice-stopping', role: 'alert' }, task.stopping === 'stuck' ? w.stuck : w.stopping) : null);
     }
 
-    /** Whether a click was the user's and not made by a script in the page: only that turns the microphone on in a call. */
+    /** Whether a click was the user's and not made by a script in the page: only that opens or turns on the microphone. What the system or a tool that drives the browser puts in looks the same as the user's. */
     const byUser = (event) => (event?.nativeEvent ?? event)?.isTrusted === true;
     /** The call, in sight on every page of the window. All it shows is the Host's `view`. */
     function VoiceBar() {
@@ -9680,7 +9707,7 @@ window.__ModuleLoader__.load({
         // During a call there is nothing to start, and the bar needs the room.
         info.enabled && !missing && state.phase === 'idle' ? h('p', { className: 'mgo-note' }, w.tips) : null,
         info.enabled && !missing && state.phase === 'idle' ? h('div', { className: 'mgo-row mgo-voice-row' },
-          h('button', { type: 'button', className: 'mgo-btn primary', disabled: !voice.session, onClick: () => voice.start(voice.session) }, w.start),
+          h('button', { type: 'button', className: 'mgo-btn primary', disabled: !voice.session, onClick: (event) => voice.start(voice.session, event) }, w.start),
           h('p', { className: 'mgo-note mgo-grow' }, voice.session ? w.where : w.noSession)) : null,
         // Where DSH and this window may be on two computers there is nothing to switch.
         info.enabled && !missing && info.quick?.possible ? h('div', { className: 'mgo-row mgo-voice-quick' },

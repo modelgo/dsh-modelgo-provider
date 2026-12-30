@@ -15,7 +15,7 @@ test('a click asks for the microphone with echo cancellation, then opens the cal
   await it.start();
   assert.deepEqual(it.wanted, { audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
   assert.equal(it.fetches[0].url, 'http://dsh.local/api/modelgo.voice');
-  assert.deepEqual(it.fetches[0].body.payload, { sessionId: 's1', lang: 'zh' });
+  assert.deepEqual(it.fetches[0].body.payload, { sessionId: 's1', lang: 'zh', mic: true });
   assert.match(it.bar.text(), /正在连接/);
   await it.say({ t: 'hello', callId: 'c1' }, { t: 'view', view: base() });
   assert.match(it.bar.text(), /正在听/);
@@ -178,7 +178,7 @@ test('gone on talking, and refused at once: the microphone is closed, in whateve
     'the answer before the lines': (it) => async () => { setTimeout(() => { it.lines.enqueue(new TextEncoder().encode(`${JSON.stringify(on)}\n${JSON.stringify(off)}\n`)); }, 5); return { ok: true, value: { mic: true, muted: false, turn: 2 } }; },
     'only the answer': () => async () => ({ ok: true, value: { mic: false, muted: false, turn: 3 } }),
     'the call to the Host fails': () => async () => { throw new Error('network'); },
-    'the Host refuses': () => async () => ({ ok: false, error: { code: 'modelgo/NO_CALL', message: 'over' } }),
+    'the Host refuses': () => async () => ({ ok: false, error: { code: 'modelgo/NOT_YOURS', message: 'no' } }),
   };
   for (const [way, make] of Object.entries(ways)) {
     // Where the call to the Host fails, nobody knows whether it arrived: the page asks how the switch stands, and here it had not.
@@ -314,7 +314,10 @@ test('the switch says what it means; on, there is a start button and the day\'s 
   const it = await page({ info: { today: { usd: 0.0123, uncounted: 2, calls: 3 } } });
   const on = await section(it);
   assert.match(wordsOf(on.card), /建议戴耳机.*开始通话.*约 \$0\.012（3 次通话）.*2 次回答被打断/s);
-  on.main.find((node, text) => node.type === 'button' && text === '开始通话')[0].props.onClick();
+  const [start] = on.main.find((node, text) => node.type === 'button' && text === '开始通话');
+  for (const event of [undefined, { isTrusted: false }]) { start.props.onClick(event); await turns(); }
+  assert.deepEqual([it.tracks.length, it.fetches.length], [0, 0], 'a click made by a script starts nothing');
+  start.props.onClick({ isTrusted: true });
   await turns();
   assert.equal(it.fetches[0].body.payload.sessionId, 's1');
   on.main.find((node) => node.props['aria-describedby'] === 'mgo-voice-about')[0].props.onChange({ target: { checked: false } });

@@ -154,7 +154,10 @@ try {
   // ------------------------------------------------------------ a call from the panel
   await until('!document.querySelector(".mgo-voice-card .mgo-btn.primary").disabled', 'the start button');
   voice.script = () => ({ say: '嗯。', pieces: 1 });
-  await evaluate('document.querySelector(".mgo-voice-card .mgo-btn.primary").click()');
+  await press('开始通话');
+  await new Promise((r) => { setTimeout(r, 500); });
+  assert.deepEqual([await bar(), voice.connections.length], ['', 0], 'a script in the page started a call');
+  await pressByHand('开始通话');
   await barSays(/正在听/);
   const peak = () => voice.last.received.reduce((most, event) => (event.type === 'input_audio_buffer.append' ? new Int16Array(Uint8Array.from(Buffer.from(event.audio, 'base64')).buffer).reduce((a, b) => Math.max(a, Math.abs(b)), most) : most), 0);
   await waitFor(() => peak() > 3000, 'the microphone\'s sound at the voice model').catch((error) => { throw new Error(`${error.message}; the loudest was ${peak()} in ${voice.last.received.length} messages`); });
@@ -201,6 +204,20 @@ try {
   from = voice.last.received.length;
   await waitFor(() => loudest(soundSince(from)) > 3000, 'the microphone\'s sound again');
   step('the microphone\'s switch: silence goes out while it is off, also on a new connection, and sound again after it');
+  // The answer to "on" comes 450 ms after the call's own line about it, with silence going out in between.
+  await evaluate(`(() => { const read = Response.prototype.json; Response.prototype.json = async function () { const answer = await read.call(this); const value = answer?.result?.value; if (window.mgoLate && value?.mic === true && value.muted === false) { window.mgoWaited = (window.mgoWaited ?? 0) + 1; await new Promise((r) => { setTimeout(r, 450); }); } return answer; }; })()`);
+  const onLate = async (words) => {
+    await evaluate('window.mgoLate = true; window.mgoWaited = 0;');
+    await pressByHand(words);
+    await new Promise((r) => { setTimeout(r, 1500); });
+    await evaluate('window.mgoLate = false');
+    assert.ok(await evaluate('window.mgoWaited') > 0, 'no answer was late');
+    await until('document.querySelector(".mgo-voice-mic")?.getAttribute("aria-checked") === "true"', `the microphone on after "${words}", answered late`);
+    const since = voice.last.received.length;
+    await waitFor(() => loudest(soundSince(since)) > 3000, 'the microphone\'s sound after a late answer');
+  };
+  for (let i = 0; i < 3; i += 1) { await pressByHand('麦克风已打开'); await barSays(/已停止收音/); await onLate('麦克风已关闭'); }
+  step('turned on three times with the answer 450 ms late: it is on, and the sound arrives');
 
   // ------------------------------------------------------------ another tab in front of the page
   const back = await page.hide();
@@ -375,6 +392,13 @@ try {
   await hear('再检查一遍文件');
   await waitFor(() => asked.length === typed + 3, 'the next task');
   await barSays(/主模型正在做/);
+  // The connection is lost for good: a pause, and on again with a late answer.
+  voice.refuse = { status: 401, type: 'authentication_error', code: 'invalid_api_key' };
+  voice.last.drop();
+  await until('[...document.querySelectorAll(".mgo-voice button")].some((b) => b.innerText.trim() === "继续通话")', 'the pause', 20_000);
+  voice.refuse = undefined;
+  await onLate('继续通话');
+  step('gone on after a pause with the answer 450 ms late: the microphone is on');
   release(use('bash', { command: 'ls', description: 'Look' }));
   await waitFor(() => asked.length === typed + 4, 'the step after a command that only reads');
   await barSays(/运行命令/, 'the step in plain words');

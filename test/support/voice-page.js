@@ -79,7 +79,7 @@ export async function page({ enabled = true, lang = 'zh', deny, session = {}, un
   if (client.slots.has(BAR)) { it.bar = client.mount(BAR); await it.bar.settle(); }
   it.say = async (...lines) => { for (const line of lines) it.lines.enqueue(new TextEncoder().encode(`${JSON.stringify(line)}\n`)); await turns(); await it.bar.settle(); };
   it.click = async (words) => { const [button] = it.bar.find((node, text) => node.type === 'button' && (text === words || node.props['aria-label'] === words)); assert.ok(button, `no button "${words}" in: ${it.bar.text()}`); button.props.onClick({ isTrusted: true }); await turns(); await it.bar.settle(); };
-  it.start = async () => { it.button.find((node) => node.type === 'button')[0].props.onClick(); await turns(); await it.bar.settle(); };
+  it.start = async () => { it.button.find((node) => node.type === 'button')[0].props.onClick({ isTrusted: true }); await turns(); await it.bar.settle(); };
   it.open = async (view = {}) => { await it.start(); await it.say({ t: 'hello', callId: 'c1', pass: 'p1' }, { t: 'view', view: base(view) }); };
   /** Speak into the microphone: `level` 0…1, for `ms`. */
   it.speak = async (level, ms = 100) => {

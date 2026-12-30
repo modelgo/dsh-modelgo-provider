@@ -693,6 +693,211 @@ test('a piece the browser recorded before "off" and hands over after "on" is not
   }
 });
 
+/** Holds the call's own lines of kind `view` back until the returned function lets them go. */
+const holdViews = (call) => { const { emit } = call; const kept = []; call.emit = (line) => (line.t === 'view' ? kept.push(line) : emit(line)); return () => { call.emit = emit; kept.forEach((line) => emit(line)); }; };
+const tracksOpen = (it) => it.tracks.filter((track) => !track.stopped && track.enabled !== false).length;
+
+test('turned on or gone on, and the answer is late: the silence sent meanwhile does not turn it off again', async (t) => {
+  for (const action of ['unmute', 'resume']) for (const end of ['on', 'clicked off', 'off on the bar', 'the line breaks']) {
+    const what = `${action}, ${end}`;
+    let release;
+    let hold = false;
+    const it = await both({ after: (name, payload) => (hold && payload.action === action ? new Promise((resolve) => { release = resolve; }) : undefined) });
+    t.after(it.done);
+    const { call } = it.host.voice;
+    if (action === 'unmute') await it.flip(); else { call.task.become('running'); call.pause(); await it.settle(); }
+    hold = true;
+    await it.silent(async () => {
+      if (action === 'unmute') await it.flip(); else await it.click('继续通话');
+      await it.settle();
+      const { turn } = call;
+      for (let i = 0; i < 5; i += 1) { await it.speak(0.4, 100); await it.settle(); }
+      assert.deepEqual([call.muted, call.turn], [false, turn], `${what}: nobody turned it off`);
+      assert.equal(tracksOpen(it), 0, what);
+      if (end === 'clicked off') await it.flip();
+      if (end === 'off on the bar') await it.press('mic-off');
+      if (end === 'the line breaks') { const n = it.links.length; it.links.at(-1).drop(); await until(() => it.links.length > n && call.phase === 'live', 'the new connection'); await it.settle(); }
+      if (/off/.test(end)) { await it.speak(0.4, 100); await it.settle(); assert.equal(call.muted, true, what); }
+    }, what);
+    hold = false;
+    release(); await it.settle();
+    if (/off/.test(end)) {
+      await it.silent(async () => { await it.speak(0.4, 200); await it.settle(); }, what);
+      assert.deepEqual(it.stands(), OFF, what);
+      await it.flip();
+    }
+    assert.deepEqual(it.stands(), ON, what);
+    it.seen = it.pcm();
+    await it.speak(0.4, 200); await it.settle();
+    assert.ok(it.heard().some(Boolean), what);
+  }
+});
+
+test('while it is being turned on, the page answers the Host\'s question without turning it off', async () => {
+  let answer;
+  const it = await page({ acts: { unmute: () => new Promise((resolve) => { answer = resolve; }) } });
+  await it.open();
+  const mic = () => it.bar.find((node) => /mgo-voice-mic/.test(node.props.className ?? ''))[0].props;
+  await it.say({ t: 'view', view: base({ muted: true, turn: 1 }) });
+  mic().onClick({ isTrusted: true }); await turns();
+  await it.say({ t: 'view', view: base({ turn: 2 }) }, { t: 'check', n: 1 });
+  const said = it.acts().find(({ action }) => action === 'checked');
+  assert.deepEqual([said.muted, said.turn], [true, undefined]);
+  answer({ ok: true, value: { mic: true, muted: false, turn: 2 } }); await turns();
+  await it.say({ t: 'check', n: 2 });
+  assert.deepEqual(it.acts().filter(({ action }) => action === 'checked').map(({ muted, turn }) => [muted, turn])[1], [false, 2]);
+  const call = startCall();
+  await call.call.start();
+  call.call.checks.set(9, () => {}); call.call.checked(9, true, undefined);
+  assert.equal(call.view.muted, undefined);
+});
+
+test('a pause, or the end, stops the microphone from whichever answer the page hears of it first', async (t) => {
+  for (const way of ['sound', 'mute']) {
+    const it = await both();
+    t.after(it.done);
+    const { call } = it.host.voice;
+    call.task.become('running'); await it.settle();
+    const release = holdViews(call);
+    call.pause(); it.host.voice.bar.tell(); await it.settle();
+    if (way === 'sound') { await it.speak(0.4, 100); await it.settle(); } else await it.flip();
+    assert.equal(it.tracks[0].stopped, true, way);
+    assert.deepEqual(it.stands().slice(0, 1), [false]);
+    const count = it.sounds().length;
+    await it.speak(0.4, 200).catch(() => {}); await it.settle();
+    assert.equal(it.sounds().length, count, `${way}: nothing more is recorded`);
+    release(); await it.settle();
+    await it.flip();
+    assert.deepEqual(it.stands(), ON, `${way}: and on again`);
+  }
+  // Paused again while the page still opens it.
+  let go;
+  const it = await both({ after: (name, payload) => (payload.action === 'resume' && !go ? new Promise((resolve) => { go = resolve; }) : undefined) });
+  t.after(it.done);
+  const { call } = it.host.voice;
+  call.task.become('running'); call.pause(); await it.settle();
+  await it.click('继续通话'); await it.settle();
+  call.pause(); await it.settle();
+  assert.equal(it.tracks[1].stopped, true);
+  go(); await it.settle();
+  assert.equal(it.mic()['aria-checked'], false);
+  await it.flip();
+  assert.deepEqual(it.stands(), ON);
+
+  // The call is over on the Host, and its last line is not here yet.
+  const over = await both();
+  t.after(over.done);
+  const { emit } = over.host.voice.call;
+  let last;
+  over.host.voice.call.emit = (line) => { if (line.t === 'end') last = line; };
+  over.host.voice.call.end('idle');
+  over.host.voice.call = undefined;
+  await over.speak(0.4, 100); await over.settle();
+  assert.deepEqual([over.tracks[0].stopped, over.mic()['aria-checked']], [true, false]);
+  emit(last); await over.settle();
+  assert.doesNotMatch(over.bar.text(), /意外中断/);
+});
+
+test('a call starts from the user\'s own click only, and is silent until its switch is in sight', async () => {
+  const it = await page();
+  const [button] = it.button.find((node) => node.type === 'button');
+  for (const event of [undefined, {}, { isTrusted: false }, { isTrusted: true, nativeEvent: { isTrusted: false } }]) { button.props.onClick(event); await turns(); }
+  assert.deepEqual([it.tracks.length, it.fetches.length], [0, 0]);
+  await it.start();
+  const mic = () => it.bar.find((node) => /mgo-voice-mic/.test(node.props.className ?? ''))[0].props;
+  const stands = () => [mic()['aria-checked'], it.tracks[0].enabled];
+  assert.deepEqual([stands(), mic().disabled], [[false, false], true]);
+  await it.say({ t: 'hello', callId: 'c1', pass: 'p1' });
+  await it.speak(0.4, 300);
+  assert.deepEqual([it.sounds().length, stands()], [0, [false, false]], 'no sound while the page says that it is off');
+  await it.say({ t: 'view', view: base({ phase: 'connecting' }) });
+  assert.deepEqual([stands(), mic().disabled, it.sounds().length], [[true, true], false, 0]);
+  await it.speak(0.4, 100);
+  assert.ok(it.sounds().some(({ data }) => loudIn(data)));
+  mic().onClick({ isTrusted: true }); await turns();
+  assert.equal(it.tracks[0].enabled, false, 'and it can be turned off while it connects');
+  // Turned off elsewhere before the page showed anything: it never opens.
+  const off = await page();
+  await off.start();
+  await off.say({ t: 'hello', callId: 'c1', pass: 'p1' }, { t: 'view', view: base({ muted: true, turn: 1 }) });
+  await off.speak(0.4, 200);
+  assert.deepEqual([off.tracks[0].enabled, off.sounds().some(({ data }) => loudIn(data))], [false, false]);
+});
+
+test('an error of the network that has a code is an answer that did not come, like any other', async (t) => {
+  for (const arrived of [true, false]) {
+    let fail = false;
+    const lose = (name, payload) => { if (fail && (payload.action === 'resume' || name === 'voiceSound')) throw Object.assign(new Error('socket'), { code: 'ECONNRESET' }); };
+    const it = await both(arrived ? { after: lose } : { before: lose });
+    t.after(it.done);
+    const { call } = it.host.voice;
+    call.task.become('running'); call.pause(); await it.settle();
+    fail = true;
+    const release = holdViews(call);
+    await it.click('继续通话'); await it.settle();
+    release(); await it.settle();
+    fail = false;
+    assert.deepEqual([it.stands().slice(0, 3), tracksOpen(it)], [[false, false, false], 0], String(arrived));
+    await it.flip();
+    assert.deepEqual(it.stands(), ON, String(arrived));
+    await it.speak(0.4, 200); await it.settle();
+    assert.ok(it.heard().some(Boolean));
+  }
+  // The same for sound: it is said again with the next piece.
+  let fail = true;
+  const it = await both({ before: (name) => { if (fail && name === 'voiceSound') throw Object.assign(new Error('socket'), { code: 'ECONNRESET' }); } });
+  t.after(it.done);
+  await it.speak(0.4, 100); await it.settle();
+  assert.equal(it.pcm(), 0);
+  fail = false;
+  await it.speak(0.4, 20); await it.settle();
+  assert.equal(it.heard().reduce((sum, n) => sum + n, 0) > 3200, true);
+});
+
+test('a page from before the update is told to reload, in its language, and gets no call; the word for the switch stays needed', async () => {
+  const host = mac();
+  for (const [lang, words] of [['zh', /刷新/], ['en', /Reload/], ['ja', /再読み込み/], ['ko', /새로 고/], ['fr', /Reload/]]) {
+    const response = host.voice.open({ sessionId: 's1', lang });
+    const [line, ...more] = (await response.text()).trim().split('\n').map((text) => JSON.parse(text));
+    assert.deepEqual([line.t, more.length, host.voice.call], ['end', 0, undefined]);
+    assert.match(line.view.task.title, words);
+    // As the page of 0.15 shows it: the same code draws the task there.
+    if (lang !== 'zh') continue;
+    const it = await page();
+    await it.start(); await it.say(line);
+    assert.match(it.bar.text(), /刷新这个页面/);
+    assert.equal(it.tracks[0].stopped, true);
+  }
+});
+
+test('with the microphone off nothing says that somebody is heard', async () => {
+  const it = await page();
+  await it.open({ phase: 'hearing' });
+  assert.match(it.bar.text(), /正在听你说/);
+  for (const more of [{ muted: true, turn: 1 }, { mic: false, turn: 2 }]) {
+    await it.say({ t: 'view', view: base({ phase: 'hearing', ...more }) });
+    assert.doesNotMatch(it.bar.text(), /正在听/);
+    assert.match(it.bar.text(), /已停止收音/);
+    assert.deepEqual(barState({ ...base({ phase: 'hearing', ...more }) }), ['deaf', 'wait']);
+  }
+  assert.deepEqual(barState(base({ phase: 'hearing' })), ['hearing', 'hear']);
+});
+
+test('stop falls back to DSH\'s own only for a voice task that is under way', async (t) => {
+  for (const [state, cancels] of [[undefined, 0], ['queued', 0], ['finished', 0], ['running', 1], ['waiting', 1]]) for (const from of ['bar', 'window']) {
+    const it = await both();
+    t.after(it.done);
+    const { call } = it.host.voice;
+    // No agent to stop here.
+    it.host.voice.host.agent = () => undefined;
+    if (state) call.task.become(state);
+    await it.settle();
+    if (from === 'bar') await it.press('stop');
+    else { it.links[0].event('response.created', { response: { id: 'a' } }); it.links[0].event('response.audio.delta', { response_id: 'a', delta: it.sound.data }); await it.settle(); it.key('Escape', { type: 'keydown' }); await it.settle(); }
+    assert.equal(it.cancels.length, cancels, `${state} ${from}`);
+  }
+});
+
 // ------------------------------------------------------------ on the floating bar
 test('the bar says how the microphone stands', () => {
   const view = (more) => ({ phase: 'listening', mic: true, task: { state: 'idle', open: false }, ...more });
