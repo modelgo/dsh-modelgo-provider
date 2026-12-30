@@ -190,7 +190,8 @@ test('ModelGo\'s own calls are noted one by one, from when each began to its ans
   const from = log.time;
   log.add('compaction/start', { compactionId: 'k', turn: null });
   log.add('compaction/summary', { compactionId: 'k', summary: [], shadowedTokenCount: 1, provider: 'modelgo', model: 'gpt-5', usage: { inputTokens: 9, outputTokens: 1 } }, { after: 4000 });
-  assert.deepEqual(brief(fold(log)).calls, [['gpt-5', at, at + 500, 7, 5, 3, 2], ['gpt-5', from, from + 4000, 9, 1, 0, 0, 1]]);
+  const hour = (time) => new Date(time).setMinutes(0, 0, 0);
+  assert.deepEqual(brief(fold(log)).calls, [['gpt-5', at, at + 500, 7, 5, 3, 2, 0, hour(at)], ['gpt-5', from, from + 4000, 9, 1, 0, 0, 1, hour(from + 4000)]]);
 });
 
 test('nothing of the conversation is in what is kept, whether or not the lists for the page are made', () => {

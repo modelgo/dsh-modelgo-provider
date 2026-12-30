@@ -1,12 +1,17 @@
 /** Which usage record is which call's (lib/insight-cost.js), and what the page adds up from it: an amount is never another call's, nor lost without a word. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { pairCosts } from '../lib/insight-cost.js';
 import { Fold, brief } from '../lib/insight-fold.js';
+import { foldFile, parseKept } from '../lib/insight-job.js';
 import { sessionInsight, summarizeInsight } from '../lib/insight-summary.js';
 import { estimateCall } from '../lib/pricing.js';
 import { usageRow } from '../lib/usage.js';
 import { Log, random, randomLog } from './support/session-log.js';
+import { inZone } from './support/zone.js';
 
 const HOUR = 3_600_000;
 const DAY = new Date(2026, 11, 25).getTime();
@@ -193,4 +198,73 @@ test('many calls alike are paired in little time', () => {
   const { calls: found, left } = pairCosts([{ id: 's', sum: { calls } }], [...Array(20_000).keys()].map((k) => row(at(1) + k * 1000, 1)));
   assert.ok(performance.now() - before < 3000);
   assert.deepEqual([found.filter((call) => call.row).length, left.length], [20_000, 0]);
+});
+
+/** What was just kept, as 0.15.0 would have: its new call without an hour, counted under the first of an hour that comes twice. `before`: what was kept before that call. */
+const asOlder = (file, before, first, second) => {
+  const [head, rest] = fs.readFileSync(file, 'utf8').split('\n');
+  const kept = JSON.parse(head);
+  const { hours, calls } = kept.sum;
+  const key = (hour) => JSON.stringify([hour, 'modelgo', 'gpt-5']);
+  const now = hours[key(second)], was = before?.sum.hours[key(second)];
+  const to = (hours[key(first)] ??= { n: 0, i: 0, o: 0, cr: 0, cw: 0, parts: {}, money: {}, none: {} });
+  const move = (into, from, less = {}) => { for (const k in from) if (typeof from[k] === 'number') into[k] = (into[k] ?? 0) + from[k] - (less[k] ?? 0); };
+  move(to, now, was); move(to.parts, now.parts, was?.parts);
+  if (was) hours[key(second)] = was; else delete hours[key(second)];
+  calls.push(calls.pop().slice(0, 7));
+  fs.writeFileSync(file, `${JSON.stringify(kept)}\n${rest}`);
+};
+
+test('a session read on by another version in the hour that comes twice: each call\'s cost stays beside its tokens, also when loaded again', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mgo-insight-cost-'));
+  const own = process.env.TZ;
+  process.env.TZ = 'America/New_York';
+  try {
+    const [first, second] = ['2026-11-01T01:00:00-04:00', '2026-11-01T01:00:00-05:00'].map((text) => Date.parse(text));
+    // Each call of an amount of its own; `points`: [calls, calls with a price, $] of the two hours, after each.
+    for (const [name, versions, points] of [
+      ['an update', ['old', 'new'], [[[1, 1, 1], [0, 0, 0]], [[1, 1, 1], [1, 1, 2]]]],
+      ['in turns', ['new', 'old', 'new', 'old'], [[[0, 0, 0], [1, 1, 1]], [[1, 1, 2], [1, 1, 1]], [[1, 1, 2], [2, 2, 5]], [[2, 2, 10], [2, 2, 5]]]],
+    ]) {
+      const log = new Log('s', { at: second }).use('modelgo', 'gpt-5').begin();
+      const job = { id: 's', file: path.join(dir, name, 'session.v4.jsonl'), kept: path.join(dir, `${name}.json`), readings: [], own: ['modelgo'], budget: 10_000 };
+      fs.mkdirSync(path.dirname(job.file));
+      const load = () => parseKept(fs.readFileSync(job.kept, 'utf8'));
+      const usage = [];
+      let written = 0, before;
+      for (const [k, version] of versions.entries()) {
+        log.time = second + (k + 1) * 600_000;
+        usage.push(row(log.time, 2 ** k));
+        log.reply({ usage: { inputTokens: 100, outputTokens: 20 } });
+        fs.appendFileSync(job.file, log.bytes({ raw: true, head: !written, events: log.events.slice(written) }));
+        written = log.events.length;
+        const { sum } = await foldFile(job);
+        assert.equal(sum.calls.length, k + 1, 'read on');
+        if (version === 'old') asOlder(job.kept, before, first, second);
+        const kept = load();
+        assert.ok(kept, `${name} ${k}: what is kept is sound`);
+        for (const one of version === 'old' ? [kept.sum] : [sum, kept.sum]) {
+          const s = summarizeInsight([{ id: 's', sum: one }], { now: second + 2 * HOUR, usage, range: 'today' });
+          const at = `${name}, call ${k + 1}`;
+          assert.deepEqual(s.series.points.filter((p) => p.start === first || p.start === second).map((p) => [p.calls, p.cost.priced, money(p.cost)]), points[k], at);
+          for (const p of s.series.points) assert.deepEqual([p.cost.calls, p.cost.priced, p.tokens], [p.calls, p.calls, p.calls * 120], at);
+          assert.deepEqual([s.total.calls, s.total.cost.priced, money(s.total.cost)], [k + 1, k + 1, 2 ** (k + 1) - 1], at);
+        }
+        before = kept;
+      }
+      // The offset it went on from was the kept one: nothing was read twice, nor from the start.
+      assert.equal(before.key.offset, fs.statSync(job.file).size);
+    }
+  } finally {
+    if (own === undefined) delete process.env.TZ; else process.env.TZ = own;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a call counted in another time zone than the page is in: its cost is where its tokens are', () => {
+  // Read in Shanghai, looked at in New York: the clock says 01:20 for the second time there.
+  const t = Date.parse('2026-11-01T01:20:00-05:00');
+  const one = inZone('Asia/Shanghai', () => session([[t]]));
+  const { series } = inZone('America/New_York', () => summarizeInsight([one], { now: t + HOUR, usage: [row(t, 3)], range: 'today' }));
+  assert.deepEqual(series.points.filter((p) => p.calls || p.cost.priced).map((p) => [p.start, p.calls, p.cost.priced, money(p.cost)]), [[t - 20 * 60_000, 1, 1, 3]]);
 });
