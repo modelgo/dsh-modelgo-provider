@@ -476,3 +476,23 @@ test('the notice under a refused turn in a real Chrome: nothing covers anything 
     }
   }
 });
+
+test('every button and tab says what it says on one line, and the plugin\'s name and the buttons beside it share one, in a real Chrome', { skip }, async () => {
+  assert.ok(chrome, 'CI has a Chrome; without one the layout goes unchecked');
+  const cases = {};
+  let css;
+  for (const lang of ['zh', 'en']) {
+    const [usage, models] = [await usagePage(lang), await mounted(lang, PEAK)];
+    css = usage.css;
+    Object.assign(cases, { [`${lang} usage`]: usage.html, [`${lang} models`]: models.html });
+  }
+  const images = await imagePages();
+  for (const [lang, html] of Object.entries(images.cases)) cases[`${lang} images`] = html;
+  const areas = await measurePages(chrome, { css, cases, widths: [420, 560, 700, 787, 895, 1040], situation: 'touch' });
+  assert.equal(areas.length, 6 * 6);
+  assert.deepEqual(areas.filter(({ broken }) => broken.length).map((area) => `${area.case} ${area.width}px: ${area.broken.join('; ')}`), []);
+  const headers = areas.filter(({ header }) => header);
+  assert.equal(headers.length, 2 * 6, 'the usage page has the header');
+  // Narrower than this the buttons go below the name, together.
+  for (const { case: name, width, header } of headers) if (width >= 700) assert.ok(header.length >= 2 && header.every((apart) => apart <= 6), `${name} ${width}px: ${header.join(', ')} px apart`);
+});

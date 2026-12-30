@@ -181,7 +181,13 @@ const measureArea = (widths, dark) => {
           (!badge || (price.right <= badge.left && badge.right <= button.left && aligned(price.top + price.bottom, badge.top + badge.bottom))) &&
           price.top >= button.top && price.bottom <= button.bottom && button.right <= footer.getBoundingClientRect().right + 1 };
       });
-      out.push({ case: root.dataset.case, width, charts, cell, recommendations, ...(dark ? { faint: [...new Set(boxes.map((box) => box.element))].filter((el) => !el.closest(':disabled') && contrast(el) < 3).map((el) => `${el.textContent.trim().slice(0, 40)} ${contrast(el).toFixed(2)}`) } : {}), texts: boxes.map((box) => box.label), covered: [...covered],
+      // What a button says is one line, however narrow the page: the lines its text takes, and buttons whose text takes more.
+      const lines = (el) => { const found = []; for (const { element, top, bottom } of boxes) if (el.contains(element) && !found.some((one) => Math.min(one.bottom, bottom) - Math.max(one.top, top) > 3)) found.push({ top, bottom }); return found.length; };
+      const broken = [...root.querySelectorAll('.mgo-btn,.mgo-tab,.mgo-pill')].filter((el) => lines(el) > 1).map((el) => el.textContent.trim());
+      // The plugin's name and what stands beside it: how far apart the middles of their lines are, in px.
+      const name = rect('.mgo-brand h3');
+      const header = name && [...root.querySelectorAll('.mgo-hero-head .mgo-btn')].map((el) => { const { top, bottom } = el.getBoundingClientRect(); return Math.round(Math.abs((top + bottom) - (name.top + name.bottom)) / 2); });
+      out.push({ case: root.dataset.case, width, charts, cell, recommendations, broken, header, ...(dark ? { faint: [...new Set(boxes.map((box) => box.element))].filter((el) => !el.closest(':disabled') && contrast(el) < 3).map((el) => `${el.textContent.trim().slice(0, 40)} ${contrast(el).toFixed(2)}`) } : {}), texts: boxes.map((box) => box.label), covered: [...covered],
         cut: [...root.querySelectorAll('.mgo-ellipsis')].filter((el) => el.checkVisibility() && el.scrollWidth > el.clientWidth + 1).map((el) => `${el.textContent} ${el.clientWidth}/${el.scrollWidth}`), promo,
         figures: [...root.querySelectorAll('.mgo-usage-tiles .mgo-big')].map((el) => parseFloat(getComputedStyle(el.querySelector('.mgo-amt') ?? el).fontSize)),
         first: colours(root.querySelector('.mgo-usage-tiles .mgo-big .mgo-amt') ?? root.querySelector('.mgo-usage-tiles .mgo-big')) });
@@ -217,7 +223,7 @@ const measureUse = (widths) => {
 export const measureCards = (chrome, options) => run(chrome, measureUse, options);
 /** Every model row of every case at every width: [{ case, width, id, height, blank, context, wrapped, covered, name: [shown, full], stacked, struck, reachable, pencil: [width, height, room to New chat] }]. */
 export const measureRows = (chrome, options) => run(chrome, measure, options);
-/** Every case, a whole page, at every width: [{ case, width, texts, covered, cut, lead, promo, figures, first }]. `first`: the first figure's colours. `dark` draws DSH's dark theme, and adds `faint`: the texts too close in colour to what is behind them. */
+/** Every case, a whole page, at every width: [{ case, width, texts, covered, broken, header, cut, lead, promo, figures, first }]. `first`: the first figure's colours. `dark` draws DSH's dark theme, and adds `faint`: the texts too close in colour to what is behind them. */
 export const measurePages = (chrome, options) => run(chrome, measureArea, options);
 
 /**

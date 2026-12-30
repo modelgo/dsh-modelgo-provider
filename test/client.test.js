@@ -1398,8 +1398,11 @@ test('Token activity spans the row above trend and model mix, grouping only reta
   assert.equal(cells().length, 86, 'no zero usage inferred from missing history');
   assert.match(cells().at(-1), /2027-01-05 · 160 Token · 1 次调用/);
   assert.ok(cells().some((s) => s.startsWith('2026-12-31 · 20 Token')));
+  const chosen = () => page.find((n) => n.type === 'button' && /^(每天|每周|13 周累计)$/.test(textOf(n))).map((n) => [textOf(n), n.props['aria-pressed']]);
+  assert.deepEqual(chosen(), [['每天', true], ['每周', false], ['13 周累计', false]], 'which of the three is shown is marked');
   button(page, /^每周$/).props.onClick();
   await page.settle();
+  assert.deepEqual(chosen(), [['每天', false], ['每周', true], ['13 周累计', false]]);
   assert.equal(cells().length, 13, 'weekly totals exclude the unavailable months');
   assert.match(cells().at(-2), /2026-12-28 – 2027-01-03 · 60 Token · 2 次调用/);
   assert.match(cells().at(-1), /2027-01-04 – 2027-01-05 · 240 Token · 2 次调用/);
@@ -2360,6 +2363,17 @@ test('with no newer price a hidden model\'s price and discount go, for a reason 
     assert.equal(open.badges(), 1, `${lang}, ${label}: back`);
     assert.deepEqual(open.count(), [priced, all]);
   }
+});
+
+test('while no newer price can be read, the page asks for one about once a minute, not at every look at the clock', async () => {
+  const { at, host: plugin, drawn, asked } = await leftOpen('zh');
+  Object.assign(plugin, { fail: true });
+  at.sleep(CALM + DAY_MS - 30_000);
+  await at.until(CALM + DAY_MS + 30_000, drawn);
+  const before = asked();
+  await at.until(CALM + DAY_MS + 30_000 + 10 * 60_000, drawn);
+  const times = asked() - before;
+  assert.ok(times >= 6 && times <= 11, `${times} times in ten minutes`);
 });
 
 test('a hidden model\'s price runs out also when no model in the catalog has peak hours', async () => {
