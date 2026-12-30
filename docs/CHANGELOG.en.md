@@ -11,6 +11,15 @@
 - 🆕 Images can be deleted in **History**, along with their record.
 - ⚡ 20 example prompts instead of 4, with **Next** to move through them. The **Images** tab is now in Japanese and Korean too.
 - ⚡ FLUX in chat: a size in pixels such as `1024x1024` is now stopped before it is sent, at no charge, and the model is told which aspect ratios, resolutions and qualities it can use instead. Ratio and resolution could not be set for FLUX before.
+- 🆕 With a key saved, one click on **Chat with …** opens a session with a model selected; **Choose another model** is beside it. A default of yours that works is used. If no recommended model does, **Choose models** says how to pick one.
+- 🆕 If you never chose a default and no other provider is added or set up, a recommended ModelGo model becomes the default for new sessions: after you save a key or open DSH’s page, once per profile. In **New session**, send once the model name shows.
+- ⚡ The key field is now at the top of the page, in view without scrolling. The result or the error appears right under it, and screen readers announce it.
+- ⚡ When a key cannot be saved, the page says so and why: incomplete or deleted, no permission, a server problem, or no connection. Saved on two pages of one DSH, the later key holds. If the model list fails, see **Details**.
+- 🆕 When the key stops working in a conversation, a note under the reply says why and takes you to **Replace key**.
+- ⚡ With no usage recorded yet, the **Voice call** card is below the button that starts a conversation.
+- 🆕 Voice calls (still off by default) have a microphone switch. Once it says "Not listening", only silence is sent; until then, words from before your click may still go out. Not on within 5 seconds, it is off again: [Privacy](privacy.en.md#voice-calls).
+- 🐞 Voice calls: the floating bar's stop stays usable longer as an answer ends; restarted, the bar leaves other windows of an app it had recognised; stop without a voice task leaves typed work alone; network errors no longer show a wrong microphone state.
+- 👉 After the update, reload open DSH pages before you start a voice call. An old page cannot start one and asks you to reload.
 
 ## 0.15.1
 

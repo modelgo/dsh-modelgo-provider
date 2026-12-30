@@ -37,7 +37,7 @@ Requires DSH 0.2.1-rc.1 or later and below 0.5.0, but not 0.5.0 or its prereleas
 
 1. Click **ModelGo** in the left sidebar (or open **Plugins → [ModelGo](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin)**: it is the same page).
 2. Paste your API key and click **Verify and save**. A key starts with `mgk_` and is created in the [modelgo.ai](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin) console.
-3. Back in a conversation, click the model name at the bottom right of the composer and pick a model from the ModelGo group. No restart is needed.
+3. Click **Chat with …** and send a message: the new session has a model selected. To use another, click **Choose another model** beside it, or the model name at the bottom right of the composer. No restart is needed.
 
 <table>
 <tr>
@@ -53,12 +53,12 @@ Requires DSH 0.2.1-rc.1 or later and below 0.5.0, but not 0.5.0 or its prereleas
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-picker-en-dark.png">
   <img alt="The DSH model picker, open, with the available models listed under the ModelGo group, each with its vendor's logo" src="images/screenshot-picker-en-light.png" width="100%">
 </picture>
-<br><sub>③ Pick a ModelGo model in the picker (the list depends on your key)</sub>
+<br><sub>③ To change the model, pick one in the picker (the list depends on your key)</sub>
 </td>
 </tr>
 </table>
 
-The key is checked before it is saved, and kept only in the DSH credential store. The plugin interface is in Chinese and English.
+The key is checked before it is saved, and kept only in the DSH credential store. If you never chose a default model and no other provider is added or set up, the plugin makes a recommended model the default for new sessions, once; a model you chose is never changed ([details and exceptions](costs.en.md#which-model-a-first-conversation-uses)). The plugin interface is in Chinese and English.
 
 For headless or scripted use, set the key in the environment that starts DSH instead:
 
@@ -121,7 +121,7 @@ Start on the **Usage** tab of the **ModelGo** page: open **Self-check and update
 | Symptom | What to do |
 |---|---|
 | No ModelGo group in the model picker | No key is saved yet: set it on the **ModelGo** page. |
-| The key is reported as not valid | It is mistyped or has been deleted. |
+| The key is reported as not valid | It was not copied in full or has been deleted. Check it or create one in the console, then click **Replace key**. |
 | A model is missing | Find it on the **Models** tab with "Hidden" or "Not in marketplace" under **More filters**, then switch it on. |
 | The model does not generate images when asked | Turn image generation on in the **Images** tab, and pick an image model. |
 | ModelGo is gone during an update | It is usually back in a minute or two; if DSH was quit half-way, install it again with **Add plugin**. The key and settings are kept. |

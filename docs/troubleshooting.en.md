@@ -7,7 +7,8 @@ Start with **Plugins → ModelGo → Usage** and open **Self-check and updates**
 | Symptom | Cause |
 |---|---|
 | No ModelGo group in the model picker | No key is saved yet. Set it under **Plugins → ModelGo** |
-| The key is reported as not valid | The key is mistyped or has been deleted |
+| The key is reported as not valid | The key was not copied in full or has been deleted. Check it or create one in the console, then click **Replace key** |
+| The key has no permission to read the model list | The key is right, but its permissions are not enough. Check them in the console; with a team’s key, ask your admin |
 | A model you expect is missing | It is switched off under **Plugins → ModelGo** (Hidden under **More filters** finds it), the model marketplace does not show it (Not in marketplace under **More filters** finds it), your key's policy does not allow it, or it is not a chat model |
 | The model button says "Select model" in an old conversation | The model it uses is hidden. The conversation still works; switch the model on to see its name again |
 | The model does not generate images when asked | The image tool is off, or no image model is picked. It also needs a conversation model that can call tools |

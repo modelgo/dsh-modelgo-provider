@@ -37,7 +37,7 @@ dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.15.1
 
 1. 点左侧栏的 **ModelGo**（也可以从**插件 → [ModelGo](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin)** 进入，是同一个页面）。
 2. 粘贴 API 密钥，点**验证并保存**。密钥以 `mgk_` 开头，在 [modelgo.ai](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin) 的控制台创建。
-3. 回到对话框，点输入框右下角的模型名称，选择 ModelGo 这一组里的模型。不需要重启。
+3. 点**用 … 开始对话**，直接发消息：打开的新会话已经选好模型。想换，点旁边的**换一个模型**，或者点对话框右下角的模型名称。不需要重启。
 
 <table>
 <tr>
@@ -53,12 +53,12 @@ dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.15.1
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/modelgo/dsh-modelgo-provider/HEAD/docs/images/screenshot-picker-zh-dark.png">
   <img alt="DSH 的模型选择器已打开，ModelGo 分组下列出可用的模型，每个模型前面是厂商 logo" src="docs/images/screenshot-picker-zh-light.png" width="100%">
 </picture>
-<br><sub>③ 在模型选择器里选 ModelGo 的模型（列表以你的 Key 为准）</sub>
+<br><sub>③ 想换模型时，在模型选择器里选（列表以你的 Key 为准）</sub>
 </td>
 </tr>
 </table>
 
-Key 保存前会先验证，只存在 DSH 凭据库里。插件界面目前提供中文和英文。
+Key 保存前会先验证，只存在 DSH 凭据库里。如果你没选过默认模型，也没装或配置别家模型服务，插件会把一个推荐模型设为新会话的默认，只设一次；你选过的不会改（[细节和例外](docs/costs.zh.md#第一次对话用哪个模型)）。插件界面目前提供中文和英文。
 
 无界面或脚本场景，可以改为在启动 DSH 的环境里设置：
 
@@ -121,7 +121,7 @@ export MODELGO_API_KEY=mgk_...
 | 现象 | 怎么办 |
 |---|---|
 | 模型选择器里没有 ModelGo | 还没有保存 Key，到 **ModelGo** 页面填写。 |
-| 提示密钥无效 | Key 填错了，或者已经被删除。 |
+| 提示密钥无效 | Key 没有复制完整，或者已经被删除。到控制台核对或新建一个，再点**更换密钥**。 |
 | 缺少某个模型 | 在**模型管理**页签的**更多筛选**里选「隐藏模型」或「广场未收录」找到它，再打开。 |
 | 让模型画图，它没有画 | 在**图像生成**页签打开生图，并选好生图模型。 |
 | 更新时 ModelGo 不见了 | 通常等一两分钟就好；如果中途退出过 DSH，用**添加插件**重新安装，Key 和设置还在。 |

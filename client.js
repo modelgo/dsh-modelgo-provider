@@ -124,6 +124,16 @@ window.__ModuleLoader__.load({
       usageHelp: '调用后，你可以在这里查看 Token 用量和估算费用。',
       welcome: '已连接，开始第一次对话吧',
       startHint: '选择一个 ModelGo 模型并发送消息。',
+      startNone: '推荐的模型里没有这个密钥能用的。点“选择模型”，在列表里找一个，再点它的“开始会话”。',
+      startOff: 'ModelGo 在配置里被关掉了（sites.modelgo.enabled）。打开后才能用它的模型对话。',
+      startInstead: (name, was) => `没能确认现在的默认模型 ${was} 能用。点一下会打开新会话，并把默认模型换成 ${name}。`,
+      firstWith: (name) => `用 ${name} 开始对话`,
+      startFinding: '正在选模型…',
+      startOther: '换一个模型',
+      startPicked: '点一下就会打开新会话，模型已经选好。它也会成为新会话的默认模型。',
+      startReady: '模型已经选好，直接发消息就能聊。',
+      startYours: '这是你现在的默认模型，不会改动。',
+      savedDefault: (name) => `新会话默认用 ${name}。`,
       byTokens: '按 Token',
       byCost: '按费用',
       byCalls: '按调用次数',
@@ -142,7 +152,15 @@ window.__ModuleLoader__.load({
       getKey: '获取密钥',
       empty: '请先粘贴密钥。',
       badFormat: '密钥以 mgk_ 开头，且不含空格。请检查是否粘贴完整。',
-      auth: '这个密钥无效。请确认它没有被删除。',
+      auth: '这个密钥无效，可能没有复制完整，或者已经被删除。',
+      forbidden: 'ModelGo 认得这个密钥，但它没有读取模型列表的权限。请在控制台检查它的权限；用的是团队的密钥时，请联系管理员。',
+      savedLater: '后来又保存或移除过一次，以后一次为准。',
+      turnFailed: '没能联系上 DSH，请再试一次。',
+      server: 'ModelGo 暂时出错了，请稍后重试。',
+      listFailed: '没能读取 ModelGo 的模型列表，请稍后重试。',
+      details: '详细信息',
+      checkKeys: '去控制台核对或新建密钥',
+      storedRefused: '已保存的密钥不能用了：可能已经被删除或停用。换一个密钥就能继续用。',
       network: '无法连接 ModelGo，请检查网络后重试。',
       notSaved: (m) => `密钥没有保存：${m}`,
       notRemoved: (m) => `密钥没有移除：${m}`,
@@ -298,6 +316,7 @@ window.__ModuleLoader__.load({
         billing_insufficient: 'ModelGo 账户余额不足，这次调用没有成功。充值后，在输入框里再发一次消息继续；用的是团队的密钥时，请联系管理员充值。',
         reservation_exceeds_funds: '余额已用完，或不够预留这次请求：ModelGo 会先按最大输出预留费用。请充值后，在输入框里再发一次消息；还有余额时，也可以换一个便宜些的模型。用的是团队的密钥时，请联系管理员充值。',
       },
+      keyRefused: 'ModelGo 没有接受这个密钥：可能已经被删除或停用。换一个密钥，再发一次消息。',
       blockedRetry: '重试（发一条“继续”）',
       blockedQueued: '已有排队中的消息，这里不再发送。',
       blockedRetrySays: '继续',
@@ -308,7 +327,7 @@ window.__ModuleLoader__.load({
       imageTopup: '充值后，在对话里再说一次要画什么。',
       enterKey: '填写密钥',
       setupConsole: 'ModelGo 控制台',
-      setupSteps: (link) => [['在 ', link, ' 创建一个 API 密钥（以 mgk_ 开头）。'], '粘贴到下面，点“验证并保存”。', '回到对话，在模型选择器里选 ModelGo 的模型。'],
+      setupSteps: (link) => [['在 ', link, ' 创建一个 API 密钥（以 mgk_ 开头）。'], '粘贴到上面，点“验证并保存”。', '点“开始对话”，直接发消息。'],
       promo: ['最高省 70%（相对厂商官方价）', '一个 Key 用 100+ 模型', '兼容 OpenAI · Anthropic · Gemini 等协议', 'SLA 99.5%'],
       promoLabel: 'ModelGo 的优势',
       loading: '正在读取…',
@@ -316,6 +335,7 @@ window.__ModuleLoader__.load({
       needKey: '保存 API 密钥后可用。',
       saveFailed: (m) => `没有保存：${m}`,
       loadFailed: (m) => `读取失败：${m}`,
+      loadFailedPlain: '读取失败，请稍后重试。',
       readOnly: '当前 DSH 不允许在这里修改配置。',
 
       modelsCount: (a, b) => `显示 ${a} / ${b}`,
@@ -715,7 +735,6 @@ window.__ModuleLoader__.load({
       usageColTime: '时间',
       usageColModel: '模型',
       usageColCost: '估算',
-      usageNewSession: '新建会话',
       sessionTab: 'ModelGo',
       sessionTitle: '本会话用量',
       sessionSettings: '设置',
@@ -895,6 +914,16 @@ window.__ModuleLoader__.load({
       usageHelp: 'Token usage and cost estimates will appear here.',
       welcome: 'Send a message to get started',
       startHint: 'Pick a ModelGo model in a conversation.',
+      startNone: 'None of the recommended models can be used with this key. Open Choose models, find one in the list, then use its New chat button.',
+      startOff: 'ModelGo is switched off in the configuration (sites.modelgo.enabled). Switch it on to chat with its models.',
+      startInstead: (name, was) => `Your current default model, ${was}, could not be confirmed as usable. This opens a new session and makes ${name} the default instead.`,
+      firstWith: (name) => `Chat with ${name}`,
+      startFinding: 'Choosing a model…',
+      startOther: 'Choose another model',
+      startPicked: 'Opens a new session with this model selected. It also becomes the default for new sessions.',
+      startReady: 'The model is already selected. Just send a message.',
+      startYours: 'This is your current default model. It stays as it is.',
+      savedDefault: (name) => `New sessions use ${name} by default.`,
       byTokens: 'By tokens',
       byCost: 'By cost',
       byCalls: 'By calls',
@@ -913,7 +942,15 @@ window.__ModuleLoader__.load({
       getKey: 'Get a key',
       empty: 'Paste a key first.',
       badFormat: 'A key starts with mgk_ and has no spaces. Check that it was pasted completely.',
-      auth: 'This key is not valid. Check that it has not been deleted.',
+      auth: 'This key is not valid. It may not have been copied in full, or it may have been deleted.',
+      forbidden: 'ModelGo knows this key, but it has no permission to read the model list. Check its permissions in the console; with a team\'s key, ask your admin.',
+      savedLater: 'the key was saved or removed again since, and the later one holds.',
+      turnFailed: 'DSH could not be reached. Try again.',
+      server: 'ModelGo ran into a problem. Please try again shortly.',
+      listFailed: 'Could not read the ModelGo model list. Please try again shortly.',
+      details: 'Details',
+      checkKeys: 'Check or create keys in the console',
+      storedRefused: 'The saved key no longer works: it may have been deleted or disabled. Replace it to go on.',
       network: 'Could not reach ModelGo. Check your network and try again.',
       notSaved: (m) => `The key was not saved: ${m}`,
       notRemoved: (m) => `The key was not removed: ${m}`,
@@ -1069,6 +1106,7 @@ window.__ModuleLoader__.load({
         billing_insufficient: 'The ModelGo account balance is too low, so this call did not go through. Top up, then send your message again from the message box. With a team\'s key, ask your admin to top up.',
         reservation_exceeds_funds: 'Your balance is used up, or cannot cover this request: the cost of the longest possible reply is set aside first. Top up, then send your message again from the message box; with balance left, a cheaper model may do. With a team\'s key, ask your admin to top up.',
       },
+      keyRefused: 'ModelGo did not accept this key: it may have been deleted or disabled. Replace the key, then send your message again.',
       blockedRetry: 'Try again (sends "Continue")',
       blockedQueued: 'A message is already waiting in the queue, so nothing more is sent here.',
       blockedRetrySays: 'Continue',
@@ -1079,7 +1117,7 @@ window.__ModuleLoader__.load({
       imageTopup: 'After topping up, ask for the picture again in the conversation.',
       enterKey: 'Enter key',
       setupConsole: 'ModelGo console',
-      setupSteps: (link) => [['Create an API key in the ', link, ' (it starts with mgk_).'], 'Paste it below and choose “Verify and save”.', 'Back in a conversation, pick a ModelGo model in the model picker.'],
+      setupSteps: (link) => [['Create an API key in the ', link, ' (it starts with mgk_).'], 'Paste it above and choose “Verify and save”.', 'Choose “Chat with …” and send a message.'],
       promo: ['Save up to 70% (vs. vendors\' official prices)', '100+ models with one key', 'OpenAI, Anthropic, Gemini & more APIs', '99.5% SLA'],
       promoLabel: 'Why ModelGo',
       loading: 'Loading…',
@@ -1087,6 +1125,7 @@ window.__ModuleLoader__.load({
       needKey: 'Available once an API key is saved.',
       saveFailed: (m) => `Not saved: ${m}`,
       loadFailed: (m) => `Could not load: ${m}`,
+      loadFailedPlain: 'Could not load. Please try again shortly.',
       readOnly: 'This DSH does not allow changing the configuration here.',
 
       modelsCount: (a, b) => `${a} of ${b} shown`,
@@ -1485,7 +1524,6 @@ window.__ModuleLoader__.load({
       usageColTime: 'Time',
       usageColModel: 'Model',
       usageColCost: 'Estimate',
-      usageNewSession: 'New session',
       sessionTab: 'ModelGo',
       sessionTitle: 'Session usage',
       sessionSettings: 'Settings',
@@ -2523,8 +2561,11 @@ window.__ModuleLoader__.load({
       .mgo-voice-dot:not(.wait){animation:mgo-voice-beat 1.4s ease-in-out infinite}
       @keyframes mgo-voice-beat{50%{opacity:.4}}
       @media (prefers-reduced-motion:reduce){.mgo-voice-dot:not(.wait){animation:none}}
-      .mgo-voice-mic{display:grid;color:var(--mgo-ink3);opacity:.6}
-      .mgo-voice-mic.on{color:var(--mgo-bad);opacity:1}
+      .mgo-voice .mgo-voice-mic{display:grid;place-items:center;width:26px;height:26px;padding:0;border:0;border-radius:8px;background:none;color:var(--mgo-ink3);cursor:pointer}
+      .mgo-voice .mgo-voice-mic:disabled{cursor:default;opacity:.6}
+      .mgo-voice .mgo-voice-mic[aria-busy=true]{opacity:.6}
+      .mgo-voice .mgo-voice-mic:hover:not(:disabled){background:var(--mgo-hover)}
+      .mgo-voice .mgo-voice-mic.on{color:var(--mgo-bad)}
       .mgo-voice-cost{color:var(--mgo-ink2);font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums}
       .mgo-voice .mgo-voice-end{height:26px;padding:0 9px;border:1px solid var(--mgo-line);border-radius:8px;background:none;color:var(--mgo-ink);font:inherit;font-size:12px;white-space:nowrap;cursor:pointer}
       .mgo-voice .mgo-voice-end:hover,.mgo-voice .mgo-voice-x:hover{background:var(--mgo-hover)}
@@ -2610,6 +2651,12 @@ window.__ModuleLoader__.load({
       .mgo-blocked .mgo-grow{flex:1 1 300px}
       .mgo-blocked .mgo-btn{height:28px;font-size:12px}
       .mgo-key{display:flex;flex-direction:column;gap:8px}
+      .mgo-key-form{display:flex;flex-direction:column;gap:8px;align-self:stretch;text-align:left}
+      .mgo-said{text-align:center;font-size:13px}
+      .mgo-said:empty{margin-bottom:-16px}
+      .mgo-said-detail{margin-top:4px;color:var(--mgo-ink2)}
+      .mgo-said-detail summary{cursor:pointer;width:max-content;max-width:100%}
+      .mgo-said-detail code{display:block;margin-top:4px;font-size:11px;overflow-wrap:anywhere;white-space:pre-wrap}
       .mgo-hero .mgo-notice{background:var(--mgo-glass)}
 
       .mgo-tabs{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;padding:4px;border-radius:12px;background:var(--mgo-soft)}
@@ -3101,18 +3148,23 @@ window.__ModuleLoader__.load({
       [data-mgo-panel] .mgo-tabs .mgo-tab:hover{color:var(--mgo-blue-text)}
       [data-mgo-panel] .mgo-tabs .mgo-tab[aria-selected=true]{color:var(--mgo-blue-text);background:none;border-bottom-color:var(--mgo-blue);font-weight:600}
       [data-mgo-panel] .mgo-panel{gap:16px;padding-top:6px}
-      [data-mgo-panel] .mgo-welcome,[data-mgo-panel] .mgo-setup{align-items:center;display:flex;flex-direction:column;justify-content:center;text-align:center;gap:10px;align-self:center;min-height:clamp(360px,58vh,640px);width:min(100%,500px);border:0;padding:22px 0}
+      [data-mgo-panel] .mgo-welcome,[data-mgo-panel] .mgo-setup{align-items:center;display:flex;flex-direction:column;justify-content:center;text-align:center;gap:10px;align-self:center;width:min(100%,560px);border:0;padding:4px 0 22px}
       [data-mgo-panel] .mgo-setup .mgo-row{width:100%}
       [data-mgo-panel] .mgo-setup :is(.mgo-steps,.mgo-label){text-align:left;align-self:stretch}
-      [data-mgo-panel] .mgo-welcome h3,[data-mgo-panel] .mgo-setup h3{font-size:22px;letter-spacing:-.4px;margin-top:8px;font-weight:600}
+      [data-mgo-panel] :is(.mgo-welcome,.mgo-setup) .mgo-scene{width:min(220px,100%);margin-top:14px}
+      [data-mgo-panel] .mgo-setup .mgo-scene{width:min(150px,100%)}
+      [data-mgo-panel] .mgo-welcome h3,[data-mgo-panel] .mgo-setup h3{font-size:22px;letter-spacing:-.4px;margin-top:0;font-weight:600}
       [data-mgo-panel] .mgo-welcome p{color:var(--mgo-ink2);font-size:14px;line-height:1.8}
-      [data-mgo-panel] .mgo-welcome .mgo-row{margin-top:14px;justify-content:center}
+      [data-mgo-panel] .mgo-welcome .mgo-row{margin-top:6px;justify-content:center;max-width:100%}
       [data-mgo-panel] .mgo-welcome .mgo-btn{font-size:14px;height:39px;padding-inline:17px}
+      [data-mgo-panel] .mgo-welcome .mgo-first-chat{max-width:100%;min-width:0}
+      .mgo-first-chat>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       [data-mgo-panel] .mgo-welcome .quiet{font-size:12px;padding:0 6px;border:0}
       .mgo-scene{width:min(340px,100%);position:relative;aspect-ratio:2;isolation:isolate}
       .mgo-scene::before,.mgo-scene::after{content:"";position:absolute;inset:7% 6%;border:1px solid color-mix(in srgb,var(--mgo-blue-text) 19%,transparent);border-radius:50%;transform:rotate(-14deg);z-index:-1}
       .mgo-scene::after{inset:18% 16%;border-style:dashed;background:radial-gradient(ellipse,color-mix(in srgb,var(--mgo-blue) 8%,transparent),transparent 70%)}
       .mgo-orb{position:absolute;width:14%;aspect-ratio:1;display:grid;place-items:center;border-radius:30%;background:white;border:1px solid #e7e9f0;box-shadow:0 6px 18px #3055ad10,0 2px 4px #30447c09}
+      .mgo-orb>*{width:67%!important;height:67%!important}
       .mgo-orb:nth-child(1){top:20%;left:12%;transform:rotate(-11deg)}
       .mgo-orb:nth-child(2){top:6%;right:12%;transform:rotate(10deg)}
       .mgo-orb:nth-child(3){bottom:0;left:23%;transform:rotate(8deg)}
@@ -3321,7 +3373,6 @@ window.__ModuleLoader__.load({
         [data-mgo-panel] .mgo-tabs .mgo-tab svg{display:none}
         [data-mgo-panel] .mgo-tabs .mgo-tab{font-size:13px}
         [data-mgo-panel] .mgo-brand{min-width:0;flex-wrap:wrap}
-        [data-mgo-panel] .mgo-scene{width:min(245px,100%)}
         [data-mgo-panel] .mgo-key-display{order:3}
         .mgo-x:nth-child(even){display:none}
         :is([data-mgo-panel],.mgo-session-view) :is(.mgo-usage-hero,.mgo-in-tiles) .mgo-tile{padding-inline:10px}
@@ -3825,17 +3876,67 @@ window.__ModuleLoader__.load({
     /** Turn a Host refusal into something a person can act on. */
     const explain = (t, message) => {
       const text = String(message ?? '');
+      if (/\bHTTP 403\b/.test(text)) return t.forbidden;
       if (/\b(401|403)\b|AUTH|unauthori[sz]ed/i.test(text)) return t.auth;
       if (/timed out|network error|UNREACHABLE|TIMEOUT|ENOTFOUND|ECONN/i.test(text)) return t.network;
+      if (/\bHTTP 5\d\d\b/.test(text)) return t.server;
       return text || t.refused;
+    };
+    /**
+     * The same for a model list that could not be read: always in the page's own words, with what was said (an HTTP status,
+     * an address) as `detail`, folded. `keys`: the way to the console's keys helps.
+     */
+    const explainList = (t, message) => {
+      const [raw, text] = [String(message ?? ''), explain(t, message)];
+      if (text === t.auth || text === t.forbidden) return { text, keys: true };
+      if (text === t.network) return { text };
+      return { text: text === t.server ? text : t.listFailed, ...(raw ? { detail: raw } : {}) };
     };
 
     /** Good news leaves by itself; a problem stays until something is done about it. */
     const useFading = (message, setMessage) => useEffect(() => {
-      if (message?.kind !== 'ok') return undefined;
+      if (message?.kind !== 'ok' || message.stay) return undefined;
       const timer = setTimeout(() => setMessage(undefined), 6000);
       return () => clearTimeout(timer);
     }, [message]);
+
+    /**
+     * A turn at saving or removing the key, taken when it is asked for. The Host keeps the order, over every page of it that
+     * is open (lib/panel.js `keyTurn`): `go()` says whether this is still the last one asked for, and `done()` lets the next on.
+     * Where the Host cannot be asked, or does not say so, nothing may be written: `go()` answers undefined.
+     * Without the plugin's own calls the order is kept within this page.
+     */
+    let localTurns = 0;
+    const keyTurn = async (call) => {
+      const local = localTurns += 1;
+      const ask = async (payload) => { try { return await call('keyTurn', payload); } catch { return undefined; } };
+      const turn = call ? (await ask({ step: 'take' }))?.turn : undefined;
+      let held = false;
+      return {
+        go: async () => {
+          if (!call) return local === localTurns;
+          if (!Number.isInteger(turn)) return undefined;
+          const go = (await ask({ step: 'store', turn }))?.go;
+          // No answer may still be a yes given: it is handed back too, so that the next one does not wait for it.
+          held = go !== false;
+          return typeof go === 'boolean' ? go : undefined;
+        },
+        done: () => { if (held) { held = false; void ask({ step: 'done', turn }); } },
+      };
+    };
+
+    /**
+     * Asks the Host to give new conversations a model where nobody ever chose one (index.js `setFirst`): once a key was saved
+     * here, and once when DSH's page opens (`opened`). Not certain yet: asked once more a little later, behind whatever goes on. Pages hear of it.
+     */
+    const FIRST_AGAIN_MS = 4000;
+    const firstSet = new Set();
+    const setFirstModel = async (call, { opened = false, again = true } = {}) => {
+      let answer;
+      try { answer = await call('firstModel', { opened }); } catch { /* the main button does without it */ }
+      if (answer?.set) for (const listener of [...firstSet]) listener();
+      if (answer?.later && again) setTimeout(() => void setFirstModel(call, { opened, again: false }), FIRST_AGAIN_MS);
+    };
 
     /**
      * The stored key as one place on screen sees it: whether there is one, whether
@@ -3894,14 +3995,16 @@ window.__ModuleLoader__.load({
         if (!told && /MISSING_CREDENTIAL|no key set/i.test(String(answer.message))) { setOverride(undefined); setProbed(false); setProblem(undefined); return false; }
         setProbed(true);
         setCount(undefined);
-        setProblem(explain(t, answer.message));
+        setProblem(explainList(t, answer.message));
         return false;
       };
 
       useEffect(() => {
         if (!mine || (result && result.kind !== 'bad') || (told ? !configured : override !== undefined || probed !== undefined)) return undefined;
         void check();
-        return () => { turn.current += 1; };
+        const own = turn.current;
+        // Only the check started here is given up. One asked for since took the number off the screen and is the one to put it back.
+        return () => { if (turn.current === own) turn.current += 1; };
       }, [configured, keyConfigured]);
 
       /** `keyRef()`, or undefined once the page says what was not done and why, whatever the error. */
@@ -3910,29 +4013,40 @@ window.__ModuleLoader__.load({
       const save = async () => {
         const value = key.trim();
         if (!value) { setResult({ kind: 'bad', text: t.empty }); return false; }
-        if (!looksLikeKey(value)) { setResult({ kind: 'bad', text: t.badFormat }); return false; }
+        if (!looksLikeKey(value)) { setResult({ kind: 'bad', text: t.notSaved(t.badFormat) }); return false; }
         setBusy(true);
         setResult(undefined);
-        const refused = (message) => { const text = explain(t, message); setResult({ kind: 'bad', text: text === t.network ? t.notSaved(text) : text }); return false; };
+        const refused = (message) => { const why = explainList(t, message); setResult({ kind: 'bad', ...why, text: t.notSaved(why.text) }); return false; };
+        const first = !configured;
+        const turnOf = await keyTurn(call);
         try {
           const answer = await listModels(value);
           if (!answer.ok) return refused(answer.message);
           const ref = await refOr(t.notSaved);
           if (!ref) return false;
+          const go = await turnOf.go();
+          if (!go) { setResult({ kind: 'bad', text: t.notSaved(go === false ? t.savedLater : t.turnFailed) }); return false; }
           const stored = await remote.credentials.set(ref, value);
-          if (!stored.ok) { setResult({ kind: 'bad', text: stored.error?.message ?? t.refused }); return false; }
+          if (!stored.ok) { setResult({ kind: 'bad', text: t.notSaved(stored.error?.message ?? t.refused) }); return false; }
+          turnOf.done();
           turn.current += 1;
           setKey('');
           setOverride(true);
           setProblem(undefined);
           const count = await usable(answer.count);
           setCount(count);
+          // New sessions have a ModelGo model from here on, unless the user has one of their own: said only when it is so.
+          let start;
+          if (count !== 0 && call) await setFirstModel(call);
+          if (count !== 0) try { start = (await call?.('firstChat'))?.yours; } catch { /* the main button asks again */ }
           onChange?.();
-          setResult(count !== 0 ? { kind: 'ok', text: t.saved(count) } : { kind: 'warn', text: t.savedEmpty });
+          // The first key's field gives way to the main button: what is said takes its place there, and stays.
+          setResult({ ...(count !== 0 ? { kind: 'ok', text: [t.saved(count), start?.mine ? t.savedDefault(start.name) : ''].filter(Boolean).join(t === ZH ? '' : ' ') } : { kind: 'warn', text: t.savedEmpty }), ...(first ? { stay: true } : {}) });
           return true;
         } catch (error) {
           return refused(error?.message);
         } finally {
+          turnOf.done();
           setBusy(false);
         }
       };
@@ -3940,9 +4054,12 @@ window.__ModuleLoader__.load({
       const remove = async () => {
         setBusy(true);
         setResult(undefined);
+        const turnOf = await keyTurn(call);
         try {
           const ref = await refOr(t.notRemoved);
           if (!ref) return false;
+          const go = await turnOf.go();
+          if (!go) { setResult({ kind: 'bad', text: t.notRemoved(go === false ? t.savedLater : t.turnFailed) }); return false; }
           const removed = await remote.credentials.unset(ref);
           if (removed && removed.ok === false) { setResult({ kind: 'bad', text: removed.error?.message ?? t.refused }); return false; }
           turn.current += 1;
@@ -3956,29 +4073,34 @@ window.__ModuleLoader__.load({
           setResult({ kind: 'bad', text: explain(t, error?.message) });
           return false;
         } finally {
+          turnOf.done();
           setBusy(false);
         }
       };
 
       return {
-        configured, known: told || override !== undefined || probed !== undefined, count, problem, result, busy, check, save, remove,
+        configured, known: told || override !== undefined || probed !== undefined, count, problem: problem?.text, trouble: problem, result, busy, check, save, remove,
         value: key, edit: (next) => { setKey(next); setResult(undefined); }, forget: () => { setKey(''); setResult(undefined); },
       };
     }
 
     /** The key field with its buttons. `onDone` hears about a saved or removed key; `onCancel` adds a way out. */
     function KeyForm({ t, k, id, autoFocus, onDone, onCancel, allowRemove = k.configured }) {
-      return h('form', {
+      const wrong = k.result && k.result.kind !== 'ok' && !k.result.stay ? k.result : undefined;
+      return h('div', { className: 'mgo-key-form' }, h('form', {
         className: 'mgo-row',
         onSubmit: (event) => { event.preventDefault(); if (!k.busy) void k.save().then((ok) => { if (ok) onDone?.(); }); },
       },
       h('input', {
         id, className: 'mgo-input', type: 'password', autoComplete: 'new-password', spellCheck: false, autoFocus,
         value: k.value, readOnly: k.busy, placeholder: k.configured ? t.placeholderReplace : t.placeholder,
+        'aria-invalid': wrong?.kind === 'bad' ? true : undefined, 'aria-describedby': wrong ? `${id}-said` : undefined,
         onChange: (event) => k.edit(event.target.value),
       }),
       h('button', { type: 'submit', className: 'mgo-btn primary', disabled: k.busy || k.value.trim() === '' }, k.busy ? t.saving : t.save),
-      h(KeyActions, { t, k, onDone, onCancel, allowRemove }));
+      h(KeyActions, { t, k, onDone, onCancel, allowRemove })),
+      // Right under the field, in view with it.
+      h(Message, { t, id: `${id}-said`, value: wrong }));
     }
 
     function KeyActions({ t, k, onDone, onCancel, onReplace, allowRemove }) {
@@ -4028,6 +4150,9 @@ window.__ModuleLoader__.load({
       return consoleHref(href, true) ? [h(TopupLink, { key: 'topup', t, href, className }), after] : null;
     }
 
+    /** Why the stored key does not work. */
+    const storedTrouble = (t, k) => ({ kind: 'bad', ...k.trouble, text: k.problem === t.auth ? t.storedRefused : t.storedBroken(k.problem) });
+
     /** The key field in Settings → Models. */
     function ModelGoCard(props) {
       const t = strings();
@@ -4045,7 +4170,7 @@ window.__ModuleLoader__.load({
       if (!mine) return null;
 
       if (k.configured && !editing) {
-        const message = k.result ?? (k.problem ? { kind: 'bad', text: t.storedBroken(k.problem) } : null);
+        const message = k.result ?? (k.problem ? storedTrouble(t, k) : null);
         return h('div', { className: 'mgo-card' },
           h('div', { className: 'mgo-row mgo-stored' },
             h('div', { className: 'mgo-row mgo-stored-info' },
@@ -4053,7 +4178,7 @@ window.__ModuleLoader__.load({
               !message && k.count !== null ? h('span', { className: 'mgo-stored-count', role: 'status' },
                 k.count === undefined ? t.checking : t.ready(k.count)) : null),
             h(KeyActions, { t, k, allowRemove: true, onReplace: () => { k.forget(); setEditing(true); } })),
-          h(Message, { value: message }));
+          h(Message, { t, value: message }));
       }
       return h('div', { className: 'mgo-card' },
         h('div', { className: 'mgo-head' },
@@ -4061,17 +4186,24 @@ window.__ModuleLoader__.load({
           h(ConsoleLink, { t, place: 'settingsKey', className: 'mgo-link' }, t.getKey)),
         h(KeyForm, { t, k, id: 'mgo-key-settings', autoFocus: editing, allowRemove: false,
           onCancel: editing ? () => { k.forget(); setEditing(false); } : undefined }),
-        h(Message, { value: k.result }));
+        k.result?.kind === 'ok' ? h(Message, { value: k.result }) : null);
     }
 
-    const Message = ({ value }) => (value ? h('div', { className: `mgo-msg ${value.kind}`, role: value.kind === 'bad' ? 'alert' : 'status' }, value.text) : null);
+    /** What was said, folded: an HTTP status or an address, for whoever is asked for help. */
+    const Detail = ({ t, text }) => (text ? h('details', { className: 'mgo-said-detail' }, h('summary', null, t.details), h('code', null, text)) : null);
+    /** One result. With `detail` or `keys` ({@link explainList}) it needs `t`. */
+    const Message = ({ t, id, value }) => (value ? h('div', { id, className: `mgo-msg ${value.kind}` },
+      h('span', { role: value.kind === 'bad' ? 'alert' : 'status' }, value.text),
+      value.keys ? [' ', h(ConsoleLink, { key: 'keys', t, place: 'setupKey', className: 'mgo-link' }, t.checkKeys)] : null,
+      h(Detail, { t, text: value.detail })) : null);
 
     // ------------------------------------------------------- the plugin's own calls
 
     /** Call one endpoint of lib/panel.js; a refusal is thrown with its code. */
     const caller = (connection) => async (name, payload = {}, signal) => {
       const result = await connection.rpc.call('/api', `modelgo.${name}`, payload, ...(signal ? [signal] : []));
-      if (!result.ok) throw Object.assign(new Error(result.error?.message ?? ''), { code: String(result.error?.code ?? '').replace('modelgo/', '') });
+      // `answered`: it is the plugin that said no, and not the way to it that failed.
+      if (!result.ok) throw Object.assign(new Error(result.error?.message ?? ''), { code: String(result.error?.code ?? '').replace('modelgo/', ''), answered: /^modelgo\//.test(result.error?.code ?? '') });
       return result.value;
     };
     const noKey = (error) => error?.code === 'MISSING_CREDENTIAL';
@@ -4127,8 +4259,10 @@ window.__ModuleLoader__.load({
     function Pending({ t, state }) {
       if (!state.error) return h('p', { className: 'mgo-empty', role: 'status' }, t.loading);
       if (noKey(state.error)) return h('p', { className: 'mgo-empty' }, t.needKey);
+      const said = describe(t, state.error);
+      const raw = String(state.error?.message ?? '');
       return h('div', { className: 'mgo-notice bad' },
-        h('span', { className: 'mgo-grow', role: 'alert' }, t.loadFailed(describe(t, state.error))),
+        h('div', { className: 'mgo-grow' }, h('span', { role: 'alert' }, said === raw || said === t.refused ? t.loadFailedPlain : t.loadFailed(said)), h(Detail, { t, text: said === raw || said === t.server ? raw : undefined })),
         h('button', { type: 'button', className: 'mgo-btn', onClick: () => void state.load() }, t.retry));
     }
 
@@ -5634,11 +5768,12 @@ window.__ModuleLoader__.load({
     function SetupPanel({ t, k }) {
       const consoleLink = h(ConsoleLink, { key: 'console', t, place: 'setupKey', className: 'mgo-link' }, t.setupConsole);
       return h('div', { className: 'mgo-glass mgo-setup' },
-        h(Scene, { setup: true }),
+        // The field first: under the host's own header it has to be in view without scrolling.
         h('h3', { className: 'mgo-hero-title' }, t.connect),
-        h('ol', { className: 'mgo-steps' }, t.setupSteps(consoleLink).map((step, i) => h('li', { key: i }, step))),
         h('label', { className: 'mgo-label', htmlFor: 'mgo-key' }, t.label),
-        h(KeyForm, { t, k, id: 'mgo-key' }));
+        h(KeyForm, { t, k, id: 'mgo-key' }),
+        h('ol', { className: 'mgo-steps' }, t.setupSteps(consoleLink).map((step, i) => h('li', { key: i }, step))),
+        h(Scene, { setup: true }));
     }
 
     function Announcements({ t, call, listed, onModel }) {
@@ -5759,17 +5894,19 @@ window.__ModuleLoader__.load({
     }
 
     /** Keep connection state and key controls in reach on every tab. */
-    function Hero({ t, k, account, models, image, onImageOn, onSetup, onCheck }) {
+    function Hero({ t, k, account, models, image, onImageOn, onSetup, onCheck, toKey }) {
       const [expanded, setExpanded] = useState(false);
       const [editing, setEditing] = useState(undefined);
       const opener = useRef(null);
       const before = useRef(undefined);
       useEffect(() => { if (before.current && !editing) opener.current?.focus(); before.current = editing; }, [editing]);
+      // Sent here to replace the key (under a conversation it failed in): the field is open.
+      useEffect(() => { if (toKey) setEditing(true); }, [toKey]);
       const setup = k.known && !k.configured;
       // A key the site refuses can only be replaced, so the field is already there.
       // Once the key works again that field goes, unless something was typed into it.
       // Without a key the field is the setup tab's, where there is one.
-      const open = (setup && !onSetup) || (editing ?? (k.configured && (k.problem === t.auth || k.value !== '')));
+      const open = (setup && !onSetup) || (editing ?? (k.configured && (k.problem === t.auth || k.problem === t.forbidden || k.value !== '')));
       const stat = (label, ...value) => h('div', { className: 'mgo-glass' }, h('div', { className: 'mgo-label' }, label), h('div', { className: 'mgo-big' }, ...value));
       const { data } = models;
       const families = data ? FAMILIES.filter((family) => LOGOS[family.key] && data.models.some((m) => familyOf(m.id) === family)) : [];
@@ -5779,7 +5916,7 @@ window.__ModuleLoader__.load({
           h('div', { className: 'mgo-brand mgo-grow' },
             h('img', { src: brandMark, alt: '', width: 38 }), h('h3', null, 'ModelGo'),
             // Good news leaves by itself, so it takes the place of the state: a block of its own would push the page down and let it back up.
-            k.result?.kind === 'ok' ? h('p', { className: 'mgo-msg ok mgo-hero-said', role: 'status' }, k.result.text)
+            k.result?.kind === 'ok' && !k.result.stay ? h('p', { className: 'mgo-msg ok mgo-hero-said', role: 'status' }, k.result.text)
               : !setup ? h('button', { type: 'button', className: `mgo-connection ${tone}`, title: t.connectionDetails, 'aria-expanded': expanded, onClick: () => setExpanded(!expanded) },
               h('span', { className: 'mgo-vh' }, t.connection), h('span', { className: `mgo-dot ${tone}` }), tone === 'ok' ? t.connected : word, glyph(12, expanded ? 'M3 10l5-5 5 5' : 'M3 6l5 5 5-5')) : null),
           h(KeyStat, { t, k, account }),
@@ -5791,9 +5928,10 @@ window.__ModuleLoader__.load({
         open ? h('div', { key: 'key', className: 'mgo-glass mgo-key' },
           h('label', { className: 'mgo-label', htmlFor: 'mgo-key' }, t.label),
           h(KeyForm, { t, k, id: 'mgo-key', autoFocus: editing === true, onDone: () => setEditing(false), onCancel: k.configured ? () => { k.forget(); setEditing(false); } : undefined })) : null,
-        k.result && k.result.kind !== 'ok' ? h('div', { className: `mgo-notice ${k.result.kind}`, role: k.result.kind === 'bad' ? 'alert' : 'status' }, k.result.text) : null,
+        // With the field on the page it is said there.
+        !open && !setup && k.result && k.result.kind !== 'ok' && !k.result.stay ? h('div', { className: `mgo-notice ${k.result.kind}` }, h(Message, { t, value: k.result })) : null,
         k.configured && k.problem ? h('div', { className: 'mgo-notice bad' },
-          h('span', { className: 'mgo-grow', role: 'alert' }, t.storedBroken(k.problem)), h('button', { type: 'button', className: 'mgo-btn', onClick: () => void k.check().then(() => models.retry()) }, t.retry),
+          h('div', { className: 'mgo-grow' }, h(Message, { t, value: storedTrouble(t, k) })), h('button', { type: 'button', className: 'mgo-btn', onClick: () => void k.check().then(() => models.retry()) }, t.retry),
           onCheck ? h('button', { type: 'button', className: 'mgo-btn', onClick: onCheck }, t.checkOpen) : null) : null,
         setup ? h('p', { className: 'mgo-vh' }, t.missing) :
           h('div', { className: 'mgo-extra', hidden: !expanded },
@@ -6014,7 +6152,26 @@ window.__ModuleLoader__.load({
         document.getElementById('mgo-voice-title')?.scrollIntoView?.({ block: 'center' });
         document.getElementById('mgo-voice-switch')?.focus({ preventScroll: true });
       }, [toVoice]);
-      const hero = h(Hero, {
+      // The way here from a conversation whose key was refused.
+      const [toKey, setToKey] = useState(0);
+      useEffect(() => {
+        if (!sidebar) return undefined;
+        const follow = () => { if (hostNav.pendingKey) { hostNav.pendingKey = false; setToKey((n) => n + 1); } };
+        follow();
+        hostNav.followKey = follow;
+        return () => { hostNav.followKey = undefined; };
+      }, [sidebar]);
+      const [firstAt, setFirstAt] = useState(0);
+      useEffect(() => { const listener = () => setFirstAt((n) => n + 1); firstSet.add(listener); return () => firstSet.delete(listener); }, []);
+      // What the main button starts with. Asked again when the models shown change: one hidden just now is not offered.
+      const shownModels = models.data?.models.filter((m) => m.shown).map((m) => m.id).join();
+      const start = useLoad(k.configured && shownModels !== undefined ? call : undefined, 'firstChat', `${version}|${shownModels}|${firstAt}`);
+      // After the first key the main button is what comes next: kept in view, also once the figures above it are in.
+      const first = Boolean(k.result?.stay);
+      useEffect(() => { if (first && start.value) document.querySelector?.('[data-mgo-panel] .mgo-first-chat')?.scrollIntoView?.({ block: 'nearest' }); }, [first, start.value, facts.at]);
+      // Whether the usage tab is the welcome of someone who has not called a model yet; undefined until known.
+      const [empty, setEmpty] = useState(undefined);
+      const hero = h(Hero, { toKey,
         key: 'hero', t, k, account, models: { ...models, retry: () => setVersion((n) => n + 1) }, image, onImageOn: () => setTab('image'), onCheck: call ? openCheck : undefined,
         onSetup: call ? () => { setTab('setup'); document.getElementById('mgo-key')?.focus(); } : undefined,
       });
@@ -6023,7 +6180,13 @@ window.__ModuleLoader__.load({
       // A DSH without a tool registry has nothing to switch on.
       const tabs = [
         setup ? ['setup', t.tabSetup, () => h(SetupPanel, { t, k })] : null,
-        ['usage', t.tabUsage, () => [h(VoiceSection, { key: 'voice', t }), h(UsageBoard, { key: 'board', t, call, spent, connected: !k.problem && k.configured && k.count !== undefined, onModels: () => setTab('models'), newSession: hostNav.newSession(), onCleared: () => void models.refresh() }),
+        ['usage', t.tabUsage, () => [
+          // Always there, so that a screen reader hears what is put in it.
+          h('div', { key: 'said', className: `mgo-said mgo-msg ${k.result?.kind ?? ''}`, role: 'status' }, k.result?.stay ? k.result.text : null),
+          ...[empty === false ? h(VoiceSection, { key: 'voice', t }) : null,
+            h(UsageBoard, { key: 'board', t, call, spent, connected: !k.problem && k.configured && k.count !== undefined, start, onModels: () => setTab('models'), newSession: hostNav.newSession(), startWith: sessionStarter(), onEmpty: setEmpty, onCleared: () => void models.refresh() }),
+            // The first conversation comes before anything else to try.
+            empty ? h(VoiceSection, { key: 'voice', t }) : null].filter(Boolean),
           h(CheckSection, { key: 'check', t, open: checking, onToggle: setChecking },
             h(CheckPanel, { key: 'check', t, call, version, active: checking && tab === 'usage', onDone: () => { void k.check(); void models.refresh(); } }),
             h(UpdateSettings, { key: 'updates', t, call, allowed: updateAllowed }))]],
@@ -6505,8 +6668,26 @@ window.__ModuleLoader__.load({
           })) : null);
     }
 
+    /**
+     * The way to a first conversation: one button that opens it with a model that works, named on it (lib/first-chat.js),
+     * and beside it the way to another. The user's own default is used as it is; a session opened with it needs no choice.
+     */
+    function FirstChat({ t, counted, connected, start, newSession, startWith, onModels, busy, onRefresh }) {
+      const { yours, model, instead, off } = (connected && start?.value) || {};
+      const [name, open, hint] = yours && newSession ? [yours.name, newSession, yours.mine ? t.startReady : t.startYours]
+        : model && startWith ? [model.name, () => startWith(model.id), instead ? t.startInstead(model.name, instead) : t.startPicked] : [];
+      const finding = connected && !open && Boolean(start?.busy);
+      return [
+        connected ? h('p', { key: 'hint' }, open ? hint : off ? t.startOff : start?.value && !finding ? t.startNone : t.startHint) : null,
+        h('div', { key: 'go', className: 'mgo-row' },
+          open || finding ? h('button', { key: 'start', type: 'button', className: 'mgo-btn primary mgo-first-chat', disabled: finding, title: finding ? undefined : t.firstWith(name), 'aria-label': finding ? undefined : t.firstWith(name), onClick: () => open?.() }, h('span', null, finding ? t.startFinding : t.firstWith(name))) : null,
+          h('button', { key: 'choose', type: 'button', className: `mgo-btn${connected && !open && !finding ? ' primary' : ''}`, onClick: onModels }, open || finding ? t.startOther : t.choose, glyph(15, 'M2 8h12M9 3l5 5-5 5')),
+          h('button', { key: 'refresh', type: 'button', className: 'mgo-btn quiet', disabled: busy, onClick: onRefresh }, t.usageRefresh)),
+        counted ? h('p', { key: 'help' }, t.usageHelp) : null];
+    }
+
     const RECENT_PREVIEW = 15;
-    function UsageBoard({ t, call, newSession, onCleared, onModels, connected, spent }) {
+    function UsageBoard({ t, call, start, newSession, startWith, onEmpty, onCleared, onModels, connected, spent }) {
       const [recentExpanded, setRecentExpanded] = useState(false);
       const [range, setRange] = useState('7d');
       const [groupBy, setGroupBy] = useState('family');
@@ -6532,6 +6713,9 @@ window.__ModuleLoader__.load({
         return () => { turn.current += 1; };
       }, [range, span.from, span.to, version, spent, Boolean(call)]);
       const data = state.value;
+      // With estimates off nothing is recorded; the Host says whether there was a call at all.
+      const empty = data ? (data.enabled ? !data.kept : data.called === false) : state.busy ? undefined : false;
+      useEffect(() => { if (empty !== undefined) onEmpty?.(empty); }, [empty]);
       const currency = data?.currency ?? 'USD';
       const ranges = [['today', t.rangeToday], ['7d', t.range7d], ['30d', t.range30d], ['all', t.rangeAll], ['custom', t.rangeCustom]];
       const retention = data?.retentionDays ?? RETENTION_DAYS;
@@ -6565,7 +6749,13 @@ window.__ModuleLoader__.load({
         data?.unwritten ? h('p', { key: 'unwritten', className: 'mgo-notice', role: 'status' }, t.usageUnwritten(data.unwritten)) : null];
       const saving = h('p', { key: 'saving', className: 'mgo-note' }, t.costSaving);
       if (!data) return [head, customRow, note, h(Pending, { key: 'wait', t, state })];
-      if (!data.enabled) return [head, h('p', { key: 'off', className: 'mgo-notice' }, t.usageOff)];
+      const welcome = (words, more) => h('div', { className: 'mgo-welcome' },
+        h('h3', { role: 'status' }, words),
+        h(FirstChat, { t, counted: data.enabled, connected, start, newSession, startWith, onModels, busy: state.busy, onRefresh: () => setVersion((n) => n + 1) }), more, h(Scene));
+      if (!data.enabled) {
+        const off = h('p', { key: 'off', className: 'mgo-notice' }, t.usageOff);
+        return connected && empty ? welcome(t.welcome, off) : [head, off];
+      }
 
       const est = h('span', { className: 'mgo-est' }, t.usageEst);
       const box = (key, title, extra, ...body) => h('section', { key, className: `mgo-box mgo-box-${key}` }, h('div', { className: 'mgo-section-head' }, h('h3', { className: 'mgo-box-title mgo-grow' }, title), extra), ...body);
@@ -6583,14 +6773,7 @@ window.__ModuleLoader__.load({
             : h('button', { type: 'button', className: 'mgo-btn danger', onClick: () => { setCleared(false); setConfirming(true); } }, t.usageClear)) : null);
 
       // No history differs from an empty date range: only the former needs onboarding.
-      if (!data.kept) return h('div', { className: 'mgo-welcome' },
-        h(Scene), h('h3', { role: 'status' }, cleared ? t.usageCleared : connected ? t.welcome : t.usageNone),
-        h('p', null, connected ? [t.startHint, h('br', { key: 'break' })] : null, t.usageHelp),
-        h('div', { className: 'mgo-row' },
-          connected && typeof newSession === 'function' ? h('button', { type: 'button', className: 'mgo-btn primary', onClick: () => newSession() }, t.usageNewSession) : null,
-          h('button', { type: 'button', className: 'mgo-btn', onClick: onModels }, t.choose, glyph(15, 'M2 8h12M9 3l5 5-5 5')),
-          h('button', { type: 'button', className: 'mgo-btn quiet', disabled: state.busy, onClick: () => setVersion((n) => n + 1) }, t.usageRefresh)),
-        data.unwritten ? h('p', { role: 'status' }, t.usageUnwritten(data.unwritten)) : null);
+      if (!data.kept) return welcome(cleared ? t.usageCleared : connected ? t.welcome : t.usageNone, data.unwritten ? h('p', { role: 'status' }, t.usageUnwritten(data.unwritten)) : null);
 
       const sum = data.total;
       const unpriced = noPrice(sum);
@@ -8060,6 +8243,10 @@ window.__ModuleLoader__.load({
       /** Shows a session in the conversation view, on hosts that offer it. */
       openSession: () => (typeof hostNav.workspace?.openSession === 'function' ? (id) => { try { hostNav.workspace.openSession(id); } catch { /* the host shows its own notice */ } } : undefined),
       pendingModel: undefined,
+      pendingKey: false,
+      followKey: undefined,
+      /** The page with the key field open. */
+      openKey: () => { const open = hostNav.openPage(); return open && (() => { hostNav.pendingKey = true; open(); hostNav.followKey?.(); }); },
       followOffer: undefined,
       openPage: () => (typeof hostNav.layout?.selectPanel === 'function' ? (id) => {
         hostNav.pendingModel = id;
@@ -8627,19 +8814,46 @@ window.__ModuleLoader__.load({
     }
 
     // ------------------------------------------- a new conversation with a model
-    // "New chat" on a model row opens a new conversation through the host's own
-    // New Session (uiWorkspace.startSession), then sets its model with the public
-    // Session call once the conversation's input row appears for it. Without both
-    // host calls the button is not shown.
+    // "New chat" on a model row opens a new conversation through the host's own calls, then sets its model with the public
+    // Session call once the conversation's input row appears for it. Without both host calls the button is not shown.
+    // Where the workspace is known (`uiWorkspace.openWorkspace`) the host names the conversation it opens, and tells when it
+    // does not open one after all. Elsewhere (`startSession`) it does not: one drawn meanwhile is told by the host's own list,
+    // where the one opened has nothing in it yet.
     let startSessionCall;
+    let openWorkspaceCall;
     let selectModelCall;
     // The host's public "send a message" call, for "Retry" under a call the balance or a limit stopped.
     let promptCall;
+    let workspacesSource;
     let pendingStart;
     const START_WINDOW_MS = 20_000;
+    /** The conversation in the main view, by the host's own list. */
+    const mainSession = () => {
+      try { return Object.entries(sessionsSource.list.getSnapshot().byId).find(([, row]) => row?.retainedBy?.mainView > 0)?.[0]; } catch { return undefined; }
+    };
+    /** The workspace a new conversation belongs to: the one in view's, or the only one there is. Else the host chooses. */
+    const workspaceNow = (main) => {
+      try {
+        const { items, phase } = workspacesSource.list.getSnapshot();
+        if (phase !== 'ready') return undefined;
+        return (items.find((item) => main !== undefined && item.sessionIds.includes(main)) ?? (items.length === 1 ? items[0] : undefined))?.workspaceId;
+      } catch { return undefined; }
+    };
+    // The input rows on screen: one may be the very conversation the host opens again.
+    const startRows = new Set();
     const sessionStarter = () => (startSessionCall && selectModelCall ? (model) => {
-      pendingStart = { model, at: Date.now() };
-      try { startSessionCall(); return true; } catch { pendingStart = undefined; return false; }
+      const main = mainSession();
+      const workspace = openWorkspaceCall ? workspaceNow(main) : undefined;
+      const want = { model, at: Date.now(), main, named: workspace !== undefined };
+      const drop = () => { if (pendingStart === want) pendingStart = undefined; };
+      pendingStart = want;
+      try {
+        if (!want.named) { startSessionCall(); return true; }
+        // Settled without a name: something else was opened in between.
+        Promise.resolve(openWorkspaceCall(workspace, (id) => { want.sessionId = id; for (const look of [...startRows]) look(); }))
+          .then(() => { if (want.sessionId === undefined) drop(); }, drop);
+        return true;
+      } catch { drop(); return false; }
     } : undefined);
 
     /** Sits in the input row; applies a model chosen on the Models tab to the conversation just opened for it. */
@@ -8649,13 +8863,32 @@ window.__ModuleLoader__.load({
       // for new sessions, so a success says so, as the peak hint does.
       const [outcome, setOutcome] = useState(undefined);
       useEffect(() => {
-        const want = pendingStart;
-        if (!sessionId || !want || Date.now() - want.at > START_WINDOW_MS || !selectModelCall) return;
-        pendingStart = undefined;
-        Promise.resolve().then(() => selectModelCall({ sessionId, provider: ROUTE, model: want.model })).then(
-          (result) => setOutcome({ ok: result?.ok !== false, model: want.model }),
-          () => setOutcome({ ok: false, model: want.model }),
-        );
+        const list = sessionsSource?.list;
+        const row = () => { try { return list?.getSnapshot?.()?.byId?.[sessionId]; } catch { return undefined; } };
+        let off;
+        /** @returns whether there is nothing to wait for in the host's list. */
+        const apply = () => {
+          const want = pendingStart;
+          if (!sessionId || !want || Date.now() - want.at > START_WINDOW_MS || !selectModelCall) return true;
+          if (want.named) { if (want.sessionId !== sessionId) return true; } else {
+            const blank = row()?.blank;
+            // Another conversation was opened instead: the model was not meant for what is opened after it.
+            if (blank === false) { if (sessionId !== want.main && mainSession() === sessionId) pendingStart = undefined; return true; }
+            // Not in the list yet: it says so in a moment.
+            if (blank === undefined && typeof list?.subscribe === 'function' && !row()) return false;
+            // An empty one beside the conversation in view, where the host tells them apart: not the one opened.
+            if (row()?.retainedBy && !(row().retainedBy.mainView > 0)) return false;
+          }
+          pendingStart = undefined;
+          Promise.resolve().then(() => selectModelCall({ sessionId, provider: ROUTE, model: want.model })).then(
+            (result) => setOutcome({ ok: result?.ok !== false, model: want.model }),
+            () => setOutcome({ ok: false, model: want.model }),
+          );
+          return true;
+        };
+        if (!apply()) try { off = list.subscribe(() => { if (apply()) { off?.(); off = undefined; } }); } catch { /* no word of changes */ }
+        startRows.add(apply);
+        return () => { startRows.delete(apply); off?.(); };
       }, [sessionId]);
       if (!outcome) return null;
       return h(DockNotice, { t, ok: outcome.ok, onClose: () => setOutcome(undefined) },
@@ -8780,7 +9013,7 @@ window.__ModuleLoader__.load({
       match: (event) => (event.type === 'turn/end' && event.data?.reason?.kind === 'error' ? { id: String(event.data.turn), role: 'start' } : null),
       start(_context, { event }) {
         const { message, status } = event.data.reason.error ?? {};
-        return { turn: event.data.turn, seq: event.seq, text: typeof message === 'string' && (status === undefined || status === 402) ? message : undefined };
+        return { turn: event.data.turn, seq: event.seq, text: typeof message === 'string' && (status === undefined || status === 402 || status === 401) ? message : undefined };
       },
       update: ({ state }) => state,
       buildLocationData({ state }, scope, previous) {
@@ -8789,7 +9022,9 @@ window.__ModuleLoader__.load({
         return { kind: 'turn', turn: state.turn, key: TURN_BLOCKED, value: state };
       },
     };
-    const REASONS = [...TOPUP, 'temporary_hold', 'api_key_limit_reached', 'key_budget_limit_reached', 'workspace_budget_limit_reached', 'member_budget_limit_reached'];
+    /** Not money: the key was not taken (lib/refusal.js `KEY_REFUSED`). */
+    const KEY_REFUSED = 'key_refused';
+    const REASONS = [KEY_REFUSED, ...TOPUP, 'temporary_hold', 'api_key_limit_reached', 'key_budget_limit_reached', 'workspace_budget_limit_reached', 'member_budget_limit_reached'];
     /** Asks the plugin about one failure. @param where - `{ sessionId }` or `{ callId }`. @returns `{ by, retry }`, or undefined: not one of those. */
     function useRefusal(where, text) {
       const [n, setN] = useState(0);
@@ -9270,6 +9505,15 @@ window.__ModuleLoader__.load({
         state === 'failed' ? h('p', { key: 'failed', className: 'mgo-msg bad', role: 'alert' }, t.blockedRetryFailed) : null);
     }
 
+    /** Under a turn that failed because the key was not taken: why, and the way to replace it (the page opens with the field there). */
+    function KeyNotice({ t }) {
+      const open = hostNav.openKey();
+      return h('div', { className: 'mgo-notice bad mgo-blocked' },
+        h('p', { className: 'mgo-grow', role: 'status' }, t.keyRefused),
+        open ? h('button', { type: 'button', className: 'mgo-btn primary', onClick: () => open() }, t.replaceKey) : null,
+        h(ConsoleLink, { t, place: 'setupKey', className: 'mgo-btn' }, t.console));
+    }
+
     /** The pictures programs made in one turn. */
     function useProgramImages(sessionId, turn) {
       const [, setTick] = useState(0);
@@ -9309,7 +9553,7 @@ window.__ModuleLoader__.load({
       return h('div', { className: 'mgo-tool' },
         images.length ? h(Gallery, { t, images, openFile }) : null,
         action,
-        refusal ? h(BlockedNotice, { key: 'blocked', t, by: refusal.by, retry: refusal.retry, turn: blocked.turn, seq: blocked.seq, sessionId }) : null);
+        refusal?.by === KEY_REFUSED ? h(KeyNotice, { key: 'key', t }) : refusal ? h(BlockedNotice, { key: 'blocked', t, by: refusal.by, retry: refusal.retry, turn: blocked.turn, seq: blocked.seq, sessionId }) : null);
     }
 
     /** One call of the image tool. The files are read from the result's text, which every kind of call records. */
@@ -9720,14 +9964,14 @@ window.__ModuleLoader__.load({
         name: '语音通话',
         about: '用说话来操作电脑，随时可以打断。通话时，你的声音会发给 ModelGo 的实时语音模型，按用量计费；要办的事会交给当前会话选定的主模型去操作电脑，主模型的用量另计。运行命令、改文件、点按钮这类操作，要你在 DSH 里点了允许才会执行；对一个应用，可以一次允许整个通话，其中看得出是发送、删除、付款这类的仍会每次都问，但不保证都认得出。',
         quick: '小事直接做', quickAbout: '打开应用和网站、搜索、调音量：说完就做，不经过主模型，也不用点允许。',
-        bar: '切到别的应用时显示悬浮条', barAbout: '通话时离开 DSH，屏幕右上角会有一个小条：显示做到第几步，可以停止任务。',
+        bar: '切到别的应用时显示悬浮条', barAbout: '通话时离开 DSH，屏幕右上角会有一个小条：显示做到第几步，可以停止任务、开关麦克风。',
         hint: '可以用说话来操作电脑，随时打断。', hintGo: '去开启语音通话',
         tips: '建议戴耳机：外放时，它可能把自己的声音当成你在说话。只有点了开始才会打开麦克风，安静一会儿会自动断开。',
         turnOn: '开启语音通话', today: (usd, n) => `今天的语音费用约 ${usd}（${n} 次通话）`, estimate: '按公开价和用量估算，以账单为准。', uncounted: (n) => `另有 ${n} 次回答被打断，服务端没有给出用量，未计入估算。`,
         start: '开始通话', startIn: '开始语音通话', noSession: '先打开一个会话，再开始通话。', where: '通话会用你最近打开的会话。',
         needNew: '需要更新的 DSH 才能使用语音通话。', needSecure: '浏览器只允许在 https 或本机地址上使用麦克风，请换个地址打开 DSH。',
         asking: '等待麦克风权限', connecting: '正在连接', listening: '正在听', hearing: '正在听你说', speaking: '正在回答', working: '正在操作电脑', needsYou: '等你确认', reconnecting: '连接断了，正在重连', announcing: '正在播报结果', paused: '已停止收音',
-        micOn: '麦克风已打开', micOff: '麦克风已关闭', you: '你', ai: '语音', cost: (usd) => `约 ${usd}`,
+        micOn: '麦克风已打开', micOff: '麦克风已关闭', micStop: '关闭麦克风', closing: '正在关闭麦克风', micStart: '打开麦克风', you: '你', ai: '语音', cost: (usd) => `约 ${usd}`,
         sending: '正在交给主模型', queued: '在排队，主模型还在忙别的事', running: '主模型正在做', step: (n) => `第 ${n} 步`, waiting: '主模型在等你点击确认，口头同意不算。', finished: '主模型已结束，它说：', partly: '这一步做完了，还有后台任务在跑。主模型说：', partlyMute: '这一步做完了，还有后台任务在跑。', minutesLeft: (n) => `通话最长 60 分钟，大约 ${n} 分钟后自动结束。任务会照常继续。`, finishedMute: '主模型已结束，没有留下说明，请到会话里看结果。', failed: '任务失败，没有做完', notTaken: '任务没有交出去', stopped: '任务已停止，没有做完',
         doubt: '语音的说法和实际状态不一致，以这里的任务状态为准。',
         did: { app: (name) => `已打开“${name}”`, site: (name) => `已打开网站 ${name}`, search: (name) => `已搜索“${name}”`, volume: (level) => `音量现在是 ${level}%`, muted: '已静音', unknown: (name) => `没有找到应用“${name}”`, which: (name) => `“${name}”有几个相近的应用，请说是哪一个`, first: (name) => `“${name}”还没有打开过，请先自己打开一次`, address: (name) => `没有打开 ${name}：这里只能直接打开公开网站的首页`, ending: (name) => `没有打开 ${name}：不能确认这个网址的后缀是真的，请再说一遍网址`, slow: (name) => `没有打开 ${name}：查找网站地址太久没有结果`, device: '音量没有变：当前播放设备不支持在电脑上调', failed: (name) => `没有做成${name ? `：${name}` : ''}` },
@@ -9739,14 +9983,14 @@ window.__ModuleLoader__.load({
         name: 'Voice call',
         about: 'Talk to your computer and interrupt at any time. During a call your voice goes to ModelGo\'s realtime voice model, charged by use. Tasks are handed to the main model selected in the conversation, which operates the computer; its use is charged separately. Commands, file changes and button presses run only after you click to allow them in DSH. You can allow one app for the whole call; what looks like sending, deleting or paying there is still asked about each time, but not all of it can be recognised.',
         quick: 'Do small things at once', quickAbout: 'Open apps and websites, search, change the volume: done as soon as you say so, without the main model or a click.',
-        bar: 'Show a floating bar in other apps', barAbout: 'When you leave DSH during a call, a small bar at the top right of the screen shows the current step. You can stop the task there.',
+        bar: 'Show a floating bar in other apps', barAbout: 'When you leave DSH during a call, a small bar at the top right of the screen shows the current step. You can stop the task and turn the microphone on or off there.',
         hint: 'You can operate your computer by talking, and interrupt at any time.', hintGo: 'Turn on voice calls',
         tips: 'Headphones are recommended: over loudspeakers it may take its own voice for yours. The microphone is on only after you click start, and the call ends by itself after some silence.',
         turnOn: 'Turn on voice calls', today: (usd, n) => `Voice today: about ${usd} (${n} ${n === 1 ? 'call' : 'calls'})`, estimate: 'Estimated from usage at public prices; your bill is what counts.', uncounted: (n) => `${n} interrupted ${n === 1 ? 'answer' : 'answers'} came without usage from the server and ${n === 1 ? 'is' : 'are'} not in the estimate.`,
         start: 'Start call', startIn: 'Start a voice call', noSession: 'Open a conversation first, then start the call.', where: 'The call uses the conversation you opened last.',
         needNew: 'Voice calls need a newer DSH.', needSecure: 'Browsers allow the microphone only over https or on this computer\'s own address. Open DSH there.',
         asking: 'Waiting for microphone access', connecting: 'Connecting', listening: 'Listening', hearing: 'Hearing you', speaking: 'Answering', working: 'Using the computer', needsYou: 'Waiting for your click', reconnecting: 'Connection lost, reconnecting', announcing: 'Telling the result', paused: 'Not listening',
-        micOn: 'Microphone on', micOff: 'Microphone off', you: 'You', ai: 'Voice', cost: (usd) => `about ${usd}`,
+        micOn: 'Microphone on', micOff: 'Microphone off', micStop: 'Turn the microphone off', closing: 'Turning the microphone off', micStart: 'Turn the microphone on', you: 'You', ai: 'Voice', cost: (usd) => `about ${usd}`,
         sending: 'Handing over to the main model', queued: 'Queued, the main model is still busy', running: 'The main model is working', step: (n) => `Step ${n}`, waiting: 'The main model is waiting for your click. Saying yes does not count.', finished: 'The main model has ended. It says:', partly: 'This step is done; something is still running in the background. The main model says:', partlyMute: 'This step is done; something is still running in the background.', minutesLeft: (n) => `A call lasts 60 minutes at most. This one ends in about ${n} ${n === 1 ? 'minute' : 'minutes'}; the task goes on.`, finishedMute: 'The main model has ended without a word. See the conversation for the result.', failed: 'The task failed and is not done', notTaken: 'The task was not handed over', stopped: 'The task was stopped and is not done',
         doubt: 'What the voice says does not match. The task state here is what counts.',
         did: { app: (name) => `Opened "${name}"`, site: (name) => `Opened the website ${name}`, search: (name) => `Searched for "${name}"`, volume: (level) => `The volume is now ${level}%`, muted: 'Muted', unknown: (name) => `No app called "${name}" was found`, which: (name) => `Several apps are close to "${name}". Say which one`, first: (name) => `"${name}" has never been opened. Open it once yourself first`, address: (name) => `${name} was not opened: only front pages of public websites are opened directly`, ending: (name) => `${name} was not opened: its ending could not be confirmed as a real one. Please say the address again`, slow: (name) => `${name} was not opened: looking up its address took too long`, device: 'The volume did not change: this playback device does not allow it', failed: (name) => `That did not work${name ? `: ${name}` : ''}` },
@@ -9758,7 +10002,7 @@ window.__ModuleLoader__.load({
         name: '音声通話',
         start: '通話を開始', startIn: '音声通話を開始',
         asking: 'マイクの許可を待っています', connecting: '接続中', listening: '聞いています', hearing: 'お話を聞いています', speaking: '回答中', working: 'パソコンを操作中', needsYou: '確認待ち', reconnecting: '接続が切れました。再接続中', announcing: '結果をお知らせ中', paused: 'マイクは停止中',
-        micOn: 'マイクはオン', micOff: 'マイクはオフ', you: 'あなた', ai: '音声', cost: (usd) => `約 ${usd}`,
+        micOn: 'マイクはオン', micOff: 'マイクはオフ', micStop: 'マイクをオフにする', closing: 'マイクをオフにしています', micStart: 'マイクをオンにする', you: 'あなた', ai: '音声', cost: (usd) => `約 ${usd}`,
         sending: 'メインモデルに渡しています', queued: '順番待ちです。メインモデルは別の作業中です', running: 'メインモデルが作業中', step: (n) => `ステップ ${n}`, waiting: 'メインモデルがクリックでの確認を待っています。声での同意は無効です。', finished: 'メインモデルが終了しました。その報告：', partly: 'この手順は終わりましたが、バックグラウンドの処理がまだ動いています。メインモデルの説明：', partlyMute: 'この手順は終わりましたが、バックグラウンドの処理がまだ動いています。', minutesLeft: (n) => `通話は最長 60 分です。あと約 ${n} 分で自動的に終了します。タスクはそのまま続きます。`, finishedMute: 'メインモデルは報告なしで終了しました。会話で結果を確認してください。', failed: '失敗しました。完了していません', notTaken: 'タスクを渡せませんでした', stopped: '停止しました。完了していません',
         doubt: '音声の内容が実際の状態と一致していません。ここのタスク状態が正しい情報です。',
         did: { app: (name) => `「${name}」を開きました`, site: (name) => `サイト ${name} を開きました`, search: (name) => `「${name}」を検索しました`, volume: (level) => `音量は ${level}% になりました`, muted: 'ミュートしました', unknown: (name) => `「${name}」というアプリは見つかりませんでした`, which: (name) => `「${name}」に近いアプリが複数あります。どれか言ってください`, first: (name) => `「${name}」はまだ一度も開かれていません。最初はご自身で開いてください`, address: (name) => `${name} は開いていません。直接開けるのは公開サイトのトップページだけです`, ending: (name) => `${name} は開いていません。アドレスの末尾が実在するか確認できませんでした。もう一度言ってください`, slow: (name) => `${name} は開いていません。サイトのアドレスの確認に時間がかかりすぎました`, device: '音量は変わっていません。この再生機器では変更できません', failed: (name) => `できませんでした${name ? `：${name}` : ''}` },
@@ -9770,7 +10014,7 @@ window.__ModuleLoader__.load({
         name: '음성 통화',
         start: '통화 시작', startIn: '음성 통화 시작',
         asking: '마이크 권한을 기다리는 중', connecting: '연결 중', listening: '듣는 중', hearing: '말씀을 듣는 중', speaking: '답변 중', working: '컴퓨터를 조작하는 중', needsYou: '확인 대기 중', reconnecting: '연결이 끊겨 다시 연결하는 중', announcing: '결과를 알리는 중', paused: '마이크 중지됨',
-        micOn: '마이크 켜짐', micOff: '마이크 꺼짐', you: '나', ai: '음성', cost: (usd) => `약 ${usd}`,
+        micOn: '마이크 켜짐', micOff: '마이크 꺼짐', micStop: '마이크 끄기', closing: '마이크를 끄는 중', micStart: '마이크 켜기', you: '나', ai: '음성', cost: (usd) => `약 ${usd}`,
         sending: '메인 모델에 전달하는 중', queued: '대기 중입니다. 메인 모델이 다른 일을 하고 있습니다', running: '메인 모델이 작업 중', step: (n) => `${n}단계`, waiting: '메인 모델이 클릭 확인을 기다립니다. 말로 한 동의는 인정되지 않습니다.', finished: '메인 모델이 끝냈습니다. 보고 내용:', partly: '이 단계는 끝났지만 백그라운드 작업이 아직 실행 중입니다. 메인 모델의 설명:', partlyMute: '이 단계는 끝났지만 백그라운드 작업이 아직 실행 중입니다.', minutesLeft: (n) => `통화는 최대 60분입니다. 약 ${n}분 뒤 자동으로 끝나며, 작업은 계속됩니다.`, finishedMute: '메인 모델이 설명 없이 끝났습니다. 대화에서 결과를 확인하세요.', failed: '작업이 실패해 완료되지 않았습니다', notTaken: '작업을 전달하지 못했습니다', stopped: '작업이 중지되어 완료되지 않았습니다',
         doubt: '음성 내용이 실제 상태와 다릅니다. 여기 표시된 작업 상태가 맞습니다.',
         did: { app: (name) => `"${name}" 앱을 열었습니다`, site: (name) => `${name} 사이트를 열었습니다`, search: (name) => `"${name}" 검색을 열었습니다`, volume: (level) => `현재 음량은 ${level}%입니다`, muted: '음소거했습니다', unknown: (name) => `"${name}" 앱을 찾지 못했습니다`, which: (name) => `"${name}"와 비슷한 앱이 여러 개입니다. 어느 것인지 말해 주세요`, first: (name) => `"${name}" 앱은 아직 연 적이 없습니다. 처음에는 직접 열어 주세요`, address: (name) => `${name} 사이트를 열지 않았습니다. 공개 사이트의 첫 페이지만 바로 열 수 있습니다`, ending: (name) => `${name} 사이트를 열지 않았습니다. 주소 끝부분이 실제로 있는지 확인하지 못했습니다. 주소를 다시 말해 주세요`, slow: (name) => `${name} 사이트를 열지 않았습니다. 주소를 찾는 데 너무 오래 걸렸습니다`, device: '음량이 바뀌지 않았습니다. 현재 재생 장치에서는 조절할 수 없습니다', failed: (name) => `하지 못했습니다${name ? `: ${name}` : ''}` },
@@ -9805,7 +10049,7 @@ window.__ModuleLoader__.load({
       let at = 0;
       let frame = new Int16Array(FRAME);
       let filled = 0;
-      return (piece) => {
+      const take = (piece) => {
         const all = new Float32Array(rest.length + piece.length);
         all.set(rest); all.set(piece, rest.length);
         // Each sample is the mean of the ones it stands for: enough of a filter for speech.
@@ -9822,9 +10066,12 @@ window.__ModuleLoader__.load({
         rest = all.slice(used);
         at -= used;
       };
+      /** What has come so far and is not a whole frame yet is no part of the next one. */
+      take.clear = () => { rest = new Float32Array(0); at = 0; filled = 0; };
+      return take;
     }
 
-    const TAP = 'registerProcessor("modelgo-voice-tap",class extends AudioWorkletProcessor{process(i){const c=i[0]&&i[0][0];if(c&&c.length)this.port.postMessage(c.slice());return true}})';
+    const TAP = 'registerProcessor("modelgo-voice-tap",class extends AudioWorkletProcessor{constructor(){super();this.n=0;this.port.onmessage=e=>{this.n=e.data}}process(i){const c=i[0]&&i[0][0];if(c&&c.length)this.port.postMessage({n:this.n,c:c.slice()});return true}})';
     /** The microphone. It listens on whatever window is in front; only `stop` ends it. @returns `{ stop }` */
     async function openMic({ onFrame, onLost }) {
       let stream;
@@ -9835,6 +10082,11 @@ window.__ModuleLoader__.load({
       }
       let stopped = false;
       let context;
+      let clear;
+      // Each piece says after how many turns of the switch it was heard: one that waited while it was turned counts no more.
+      let turned = 0;
+      let since = 0;
+      let tell = () => {};
       const stop = () => { stopped = true; for (const track of stream.getTracks()) track.stop(); if (context && context.state !== 'closed') void context.close().catch(() => {}); };
       try {
         try { context = new AudioContext({ sampleRate: VOICE_IN }); } catch { context = new AudioContext(); }
@@ -9843,6 +10095,7 @@ window.__ModuleLoader__.load({
         // Firefox takes no microphone into a context of another rate.
         try { source = context.createMediaStreamSource(stream); } catch { void context.close(); context = new AudioContext(); source = context.createMediaStreamSource(stream); }
         const give = context.sampleRate === VOICE_IN ? take : framer(context.sampleRate, (frame) => { if (!stopped) onFrame(frame); });
+        clear = give.clear;
         const mute = context.createGain();
         mute.gain.value = 0;
         mute.connect(context.destination);
@@ -9851,18 +10104,21 @@ window.__ModuleLoader__.load({
           const url = URL.createObjectURL(new Blob([TAP], { type: 'text/javascript' }));
           try { await context.audioWorklet.addModule(url); } finally { URL.revokeObjectURL(url); }
           tap = new AudioWorkletNode(context, 'modelgo-voice-tap', { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1, channelCountMode: 'explicit' });
-          tap.port.onmessage = ({ data }) => give(data);
+          tap.port.onmessage = ({ data }) => { if (data.n === turned) give(data.c); };
+          tell = () => tap.port.postMessage(turned);
         } catch {
           // No worklet here (a content policy, an old engine): the older way does the same.
           tap = context.createScriptProcessor(1024, 1, 1);
-          tap.onaudioprocess = ({ inputBuffer }) => give(inputBuffer.getChannelData(0).slice());
+          // What it gives was heard up to two buffers before the time it names.
+          const behind = 2048 / context.sampleRate;
+          tap.onaudioprocess = ({ inputBuffer, playbackTime }) => { if (!(playbackTime - behind < since)) give(inputBuffer.getChannelData(0).slice()); };
         }
         source.connect(tap); tap.connect(mute);
         context.onstatechange = () => { if (!stopped && context.state !== 'running' && context.state !== 'closed') void context.resume().catch(() => {}); };
         void context.resume().catch(() => {});
         for (const track of stream.getTracks()) track.onended = () => { if (!stopped) onLost(); };
       } catch (error) { stop(); throw Object.assign(error, { code: 'MIC_NONE' }); }
-      return { stop };
+      return { stop, mute: (on) => { for (const track of stream.getTracks()) track.enabled = !on; turned += 1; since = context.currentTime; tell(); clear(); } };
     }
     /** The loudspeaker: pieces one after the other, and silence at once. */
     function openSpeaker() {
@@ -9910,7 +10166,7 @@ window.__ModuleLoader__.load({
 
     /**
      * The page's side of a call. What touches the machine is given, so a test has a file for a microphone.
-     * @param io - `mic({ onFrame, onLost })`, `speaker()`, `open(payload, onMessage, signal)` (settles when the call's
+     * @param io - `mic({ onFrame, onLost })` (gives `{ stop, mute }`), `speaker()`, `open(payload, onMessage, signal)` (settles when the call's
      *   answer ends), `call(name, payload)`, `prompt(request)`, `cancel(request)`, `lang()`.
      * @param onChange - after every change of `state`.
      */
@@ -9929,7 +10185,113 @@ window.__ModuleLoader__.load({
         return true;
       };
       const gone = (call) => call.over || live !== call;
-      const closeMic = (call) => { call.mic?.stop(); call.mic = undefined; call.fresh = false; call.frames = []; };
+      /** To the Host, about this call. That it is over there may be known from this before its last line is here. */
+      const ask = (call, name, payload) => io.call(name, { callId: call.id, ...payload }).catch((error) => {
+        if (error?.answered && error.code === 'NO_CALL' && !call.ended && !gone(call)) {
+          call.ended = true; call.turning = undefined; call.host = { ...call.host, mic: false }; closeMic(call); show(call);
+          // Its last line says why. Where that does not come, it is over all the same.
+          setTimeout(() => finish(call, { reason: 'lost', code: 'HOST' }), 2000);
+        }
+        throw error;
+      });
+
+      // The microphone's switch. Off happens here at once, whoever asked, and the Host is told until it knows: only then does
+      // it say "off" (`closing` until then), for the Host still has sound from before. On is only for this window: from the
+      // user's own click here or on the floating bar, with the word `pass` that only the call's own answer has, and only on
+      // the switch as it was shown when it was clicked. `host` is the Host's last word on it, by its `turn`: older ones do not count.
+      const shut = (call) => {
+        if (call.muted) return;
+        call.muted = true;
+        // What was heard before is said to nobody any more, here and in what is still on its way (`era`).
+        call.era += 1;
+        call.frames = [];
+        call.mic?.mute?.(true);
+      };
+      /** @returns whether it was not older than what is known. */
+      const learn = (call, word) => {
+        if (call.ended || !Number.isInteger(word?.turn) || word.turn < call.host.turn) return false;
+        call.host = { turn: word.turn, mic: word.mic === true, muted: word.muted === true };
+        if (call.host.muted) shut(call);
+        // Turned off, or paused, by anybody since it was asked to turn it on: that is not waited for any more.
+        if ((call.host.muted || !call.host.mic) && word.turn > call.turning?.from) call.turning = undefined;
+        // A pause closes it at once, whichever answer tells of it first; opened to go on, only one from after that does.
+        if (!call.host.mic && word.turn > call.from) closeMic(call);
+        return true;
+      };
+      const show = (call) => {
+        if (gone(call) || !call.view) return;
+        const { host, muted, turning } = call;
+        // As long as this microphone may give sound, it is shown as on and can be turned off, whatever else is known.
+        const on = Boolean(call.mic) && !muted;
+        const { phase } = call.view;
+        set({ phase: 'open', view: { ...call.view, phase: on && ['paused', 'announcing'].includes(phase) ? 'connecting' : phase, mic: host.mic || on, turn: host.turn, muted, closing: host.mic && muted && !host.muted && !turning, opening: Boolean(turning) } });
+      };
+      /** The Host's answer about the switch, whatever it was asked. */
+      const heed = (call, word) => {
+        if (gone(call)) return;
+        const { turn, muted } = call.host;
+        if (learn(call, word) && (turn !== call.host.turn || muted !== call.host.muted)) show(call);
+        agree(call);
+      };
+      /**
+       * How long an answer about the switch is waited for. The Host gives it at once, without the voice model or any other
+       * service: this is for the way there and back alone, on a bad line with a lost packet or two sent again (1 s, then
+       * 2 s more). The browser's own question for the microphone comes before it and is not counted.
+       */
+      const TURN_MS = 5000;
+      const within = (promise) => new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('no answer')), TURN_MS);
+        promise.then(resolve, reject).finally(() => clearTimeout(timer));
+      });
+      /** Whether nothing is left to be said about a microphone that is off here: it is closed, or the Host has it off too. */
+      const settled = (call) => !call.mic || (call.host.mic && call.host.muted);
+      const tellOff = (call) => {
+        const mine = {};
+        call.telling = mine;
+        // Whatever came of it: as long as the Host is not known to have it off, again in a second, never at once.
+        const over = (done) => {
+          if (gone(call)) return;
+          if (learn(call, done)) show(call);
+          if (settled(call) && call.unsaid) { const problem = call.unsaid; call.unsaid = undefined; if (!call.host.mic) set({ problem }); }
+          const next = () => { if (call.telling === mine) call.telling = undefined; agree(call); };
+          if (settled(call)) next(); else setTimeout(next, 1000);
+        };
+        within(ask(call, 'voiceAct', { action: 'mute', turn: call.host.turn })).then(over, () => over());
+      };
+      /** The Host still thinks that this microphone is on, or has not said how it stands since it was to be opened. */
+      const agree = (call) => { if (!gone(call) && !call.ended && call.id && call.mic && call.muted && !settled(call) && !call.telling && !call.turning) tellOff(call); };
+      /** Off, also while it is being turned on: then it was not. */
+      engine.mute = () => {
+        const call = live;
+        if (!call?.id || (!call.mic && !call.turning)) return;
+        call.turning = undefined;
+        shut(call);
+        tellOff(call);
+        show(call);
+      };
+      /** @param turn - the switch as it was shown when it was pressed. Off that the Host does not know of yet is not to be turned on: it could not be told which of the two was last. */
+      engine.unmute = async (turn) => {
+        const call = live;
+        if (!call?.id || call.turning) return;
+        if (!call.mic) { await engine.resume(turn, true); return; }
+        const { mic, host } = call;
+        if (!call.muted || !host.mic || !host.muted || turn !== host.turn) return;
+        // One go at it. Turned off, or not answered in time, it is over, and what still comes of it opens nothing.
+        const mine = { from: turn };
+        call.turning = mine;
+        show(call);
+        let done;
+        try { done = await within(ask(call, 'voiceAct', { action: 'unmute', pass: call.pass, turn })); } catch { /* it stays off, and the Host is told so */ }
+        if (gone(call)) return;
+        if (call.turning !== mine) { heed(call, done); return; }
+        call.turning = undefined;
+        const news = learn(call, done);
+        if (news && done.mic === true && done.muted === false && mic === call.mic) open(call); else if (!done) tellOff(call);
+        show(call);
+        agree(call);
+      };
+      const open = (call) => { call.muted = false; call.era += 1; call.frames = []; call.mic.mute?.(false); };
+      const closeMic = (call) => { call.mic?.stop(); call.mic = undefined; call.frames = []; };
       const finish = (call, ended) => { if (teardown(call)) set({ phase: 'idle', view: undefined, ended: ended ? { sessionId: call.sessionId, ...ended } : undefined }); };
 
       /** Sound goes up one request at a time, all there is each time: order is kept, and a slow moment is caught up on. */
@@ -9937,21 +10299,31 @@ window.__ModuleLoader__.load({
         if (call.sending || call.over || !call.id || call.frames.length < 5) return;
         call.sending = true;
         const frames = call.frames.splice(0, 450);
+        const { era } = call;
+        // Off is what the user wants. While it is being turned on there is silence too, but that says nothing about the switch:
+        // the Host may have turned it on already, and would turn it off again.
+        const off = call.muted && !call.turning;
+        let failed = false;
         const samples = new Int16Array(frames.length * FRAME);
         frames.forEach((frame, i) => samples.set(frame, i * FRAME));
-        try { await io.call('voiceSound', { callId: call.id, data: toBase64(samples) }); } catch (error) {
-          // The Host answered that the call is over: its last line says why. Not reached at all: said again.
-          if (!error?.code) call.frames.unshift(...frames);
+        // Off goes along with the silence too, in case the word on it got lost; and on with the sound, for the floating bar.
+        try { heed(call, await ask(call, 'voiceSound', { turn: call.host.turn, ...(off ? { muted: true } : call.muted ? {} : { on: true }), data: toBase64(samples) })); } catch (error) {
+          // The Host answered that the call is over: its last line says why. Not reached at all: said again, unless the microphone was turned off since.
+          if (!error?.answered && era === call.era) call.frames.unshift(...frames);
+          failed = true;
         }
         call.sending = false;
         if (call.frames.length > 500) call.frames.splice(0, call.frames.length - 500);
-        void pump(call);
+        // After a failure not at once, but with the next piece of sound.
+        if (!failed) void pump(call);
       };
       const hearFor = (call) => {
         const gate = speechGate();
         return {
           onFrame: (frame) => {
-            if (call.over) return;
+            if (call.over || !call.shown) return;
+            // Turned off, silence goes out instead: the voice model hears that nobody speaks.
+            if (call.muted) frame.fill(0);
             if (gate(frame) && call.speaker.active() && !call.cutting) engine.interrupt();
             if (!call.id) return;
             call.frames.push(frame);
@@ -9964,12 +10336,15 @@ window.__ModuleLoader__.load({
       const message = (call, line) => {
         if (call.over) return;
         switch (line.t) {
-          case 'hello': call.id = line.callId; break;
+          case 'hello': call.id = line.callId; call.pass = line.pass; break;
           case 'view':
-            // The Host turns the microphone off, never on: that takes the user's click.
-            // A line from before the user's click still says "off"; that the Host has turned it on is seen when it says so.
-            if (line.view.mic) call.fresh = false; else if (!call.fresh) closeMic(call);
-            set({ phase: 'open', view: line.view });
+            // The state turns the microphone off, never on: that takes the user's click. A line from before that click changes nothing.
+            learn(call, { turn: 0, ...line.view });
+            call.view = line.view;
+            show(call);
+            // Only now is the switch in sight and can be used: until then the microphone was silent, and nothing of it was kept.
+            if (!call.shown) { call.shown = true; if (!call.muted) call.mic?.mute?.(false); }
+            agree(call);
             break;
           case 'audio':
             call.latest = Math.max(call.latest, line.n);
@@ -9982,8 +10357,13 @@ window.__ModuleLoader__.load({
             break;
           // The floating bar (lib/voice-bar.js) is there, or gone: only while it is there does this window say whether it is in front.
           case 'bar': call.told = undefined; set({ floats: line.on === true }); break;
-          // Stopped there. The Host has done all but this, for which it had no agent.
-          case 'cancel': Promise.resolve().then(() => io.cancel({ sessionId: call.sessionId })).catch(() => {}); break;
+          // Stopped, here or there. The Host has done all but this, for which it had no agent.
+          case 'cancel': void stopByDsh(call, line.id); break;
+          // Turned on there: this window is the one that can.
+          case 'mic-on': void engine.unmute(line.turn); break;
+          // Sound from before is about to be said again: not without this window's word that it is still on, as of now.
+          // While it is being turned on it is not on yet, and not turned off either: then without `turn`, which decides nothing about the switch.
+          case 'check': ask(call, 'voiceAct', { action: 'checked', n: line.n, pass: call.pass, ...(call.turning ? {} : { turn: call.host.turn }), muted: call.muted }).catch(() => {}); break;
           case 'do': {
             const say = (ok) => io.call('voiceAct', { callId: call.id, action: 'handed', requestId: line.requestId, ok }).catch(() => {});
             Promise.resolve().then(() => io.prompt({ requestId: line.requestId, sessionId: call.sessionId, mode: line.mode, content: [{ type: 'text', text: line.text }] })).then((result) => say(result?.ok !== false), () => say(false));
@@ -10034,21 +10414,32 @@ window.__ModuleLoader__.load({
         });
       };
       engine.interrupt = () => { void hush('interrupt')?.catch(() => {}); };
-      /** The stop key. The Host stops the main model; where it cannot, DSH's own stop does. */
+      /** The voice task that DSH's own stop would end, as this page knows it: not one that still waits behind something else. */
+      const running = (call) => { const task = gone(call) ? undefined : engine.state.view?.task; return task?.open === true && task.state !== 'queued' ? { of: task.startedAt } : undefined; };
+      /**
+       * DSH's own stop ends whatever is under way in the conversation. So just before it the Host is asked whether that is
+       * still the voice task the stop was for; only where it cannot say so does what this page knows count. @param id - as the Host named it.
+       */
+      const stopByDsh = async (call, id) => {
+        const known = running(call);
+        call.stops += 1;
+        let still;
+        try { ({ still } = await within(ask(call, 'voiceAct', { action: 'cancelling', ...(id === undefined ? {} : { id }) }))); } catch { const now = running(call); still = Boolean(known && now && now.of === known.of); }
+        if (still !== true || gone(call)) return;
+        try { await io.cancel({ sessionId: call.sessionId }); } catch { /* it goes on, and the page shows it */ }
+      };
+      /** The stop key. The Host stops the main model; where it cannot, it says so in the call's own lines (`cancel`). Not reached at all, DSH's own stop does it. */
       engine.stop = () => {
         const call = live;
-        const { sessionId } = call ?? {};
-        // DSH's own stop ends whatever is under way, which is not the voice task while that one still waits.
-        const waits = engine.state.view?.task?.state === 'queued';
-        const byDsh = () => { if (sessionId && !waits && (!live || live === call)) return Promise.resolve().then(() => io.cancel({ sessionId })).catch(() => {}); return undefined; };
-        void hush('stop')?.then((done) => (done?.reached === false ? byDsh() : undefined), byDsh);
+        const { stops } = call ?? {};
+        void hush('stop')?.catch(() => { if (call.stops === stops && running(call)) void stopByDsh(call); });
       };
       /** Whether the stop key has something to stop. */
       engine.busy = () => Boolean(live && (live.speaker?.active() || engine.state.view?.task?.open));
 
       engine.start = async (sessionId) => {
         if (live) return;
-        const call = { sessionId, stop: new AbortController(), frames: [], marks: 0, dead: 0, latest: 0, over: false };
+        const call = { sessionId, stop: new AbortController(), frames: [], marks: 0, stops: 0, dead: 0, latest: 0, over: false, muted: false, host: { turn: 0, mic: true, muted: false }, from: -1, era: 0 };
         live = call;
         set({ phase: 'asking', view: undefined, ended: undefined, sessionId, floats: false });
         try {
@@ -10058,26 +10449,57 @@ window.__ModuleLoader__.load({
           const mic = await io.mic(hearFor(call));
           if (call.over) { mic.stop(); return; }
           call.mic = mic;
+          // Silent until the call shows its switch.
+          mic.mute?.(true);
           set({ phase: 'connecting' });
-          await io.open({ sessionId, lang: io.lang() }, (line) => message(call, line), call.stop.signal);
+          // `mic`: this page has the switch, and says how it stands. One without it is told to reload (lib/voice.js).
+          await io.open({ sessionId, lang: io.lang(), mic: true }, (line) => message(call, line), call.stop.signal);
           // It ended without a last word: the Host is gone.
           finish(call, { reason: 'lost', code: 'HOST' });
         } catch (error) { finish(call, { reason: 'refused', code: error?.code ?? 'HOST' }); }
       };
-      engine.resume = async () => {
+      /**
+       * Go on after a pause. @param turn - as for {@link engine.unmute}. @param on - with the microphone on in any case;
+       * without it, one that was turned off before the pause stays off.
+       */
+      engine.resume = async (turn, on = false) => {
         const call = live;
-        if (!call || call.mic || call.resuming) return;
-        call.resuming = true;
+        if (!call || call.ended || call.mic || call.turning || call.host.mic || (turn ?? call.host.turn) !== call.host.turn) return;
+        const known = call.host.turn;
+        const was = call.muted;
+        // One go at it, as with `unmute`. Silent until the Host agrees: turned off by somebody meanwhile, it stays off.
+        const mine = { from: known };
+        Object.assign(call, { turning: mine, muted: true, era: call.era + 1, unsaid: undefined });
         set({ problem: undefined });
+        show(call);
+        let done;
+        let problem;
         try {
           const mic = await io.mic(hearFor(call));
-          if (call.over) { mic.stop(); return; }
-          // On the call from the first moment, so that whatever ends or pauses it closes the microphone too.
-          Object.assign(call, { mic, fresh: true, frames: [] });
-          const { mic: on } = await io.call('voiceAct', { callId: call.id, action: 'resume' }) ?? {};
-          // The Host's own word on how it stands now, also where its lines have not come yet.
-          if (on === false) closeMic(call);
-        } catch (error) { closeMic(call); if (!call.over) set({ problem: error?.code ?? 'HOST' }); } finally { call.resuming = false; }
+          if (gone(call) || call.turning !== mine) { mic.stop(); return; }
+          // On the call from the first moment, so that whatever ends it closes the microphone too.
+          Object.assign(call, { mic, frames: [], from: known });
+          mic.mute?.(true);
+          done = await within(ask(call, 'voiceAct', { action: 'resume', pass: call.pass, turn: known, on: on || !was }));
+        } catch (error) {
+          problem = error?.code ?? 'HOST';
+          // With a microphone it was the request that failed: refused by the Host, or lost on its way, whatever code that has.
+          // Whether a lost one arrived nobody knows: the Host is told "off", which also makes a late one harmless.
+          if (!gone(call) && call.turning === mine && call.mic && !error?.answered) {
+            call.turning = undefined;
+            call.unsaid = 'HOST';
+            tellOff(call);
+            show(call);
+            return;
+          }
+        }
+        if (gone(call)) return;
+        if (call.turning !== mine) { heed(call, done); return; }
+        call.turning = undefined;
+        const news = learn(call, done);
+        if (!call.host.mic) { closeMic(call); call.muted = was || call.host.muted; if (problem) set({ problem }); } else if (news && done.muted === false && call.mic) open(call);
+        show(call);
+        agree(call);
       };
       engine.end = () => {
         const call = live;
@@ -10106,7 +10528,9 @@ window.__ModuleLoader__.load({
         if (typeof navigator.mediaDevices?.getUserMedia !== 'function' || typeof AudioContext !== 'function') return 'needNew';
         return undefined;
       },
-      start(sessionId) {
+      /** @param event - the click: a call opens the microphone, so one made by a script in the page starts none. */
+      start(sessionId, event) {
+        if (!byUser(event)) return;
         voice.engine ??= createVoiceEngine({
           mic: openMic, speaker: openSpeaker, open: openVoice, lang: voiceLang,
           call: (...args) => voice.call(...args), prompt: (request) => voice.prompt(request), cancel: (request) => voice.cancel?.(request),
@@ -10146,7 +10570,7 @@ window.__ModuleLoader__.load({
       return voice.engine?.state ?? { phase: 'idle' };
     }
 
-    const micGlyph = (size) => glyph(size, 'M8 1.5a2 2 0 0 0-2 2v4a2 2 0 0 0 4 0v-4a2 2 0 0 0-2-2zM3.5 7.5a4.5 4.5 0 0 0 9 0M8 12v2.5M5.5 14.5h5');
+    const micGlyph = (size, off = false) => glyph(size, `M8 1.5a2 2 0 0 0-2 2v4a2 2 0 0 0 4 0v-4a2 2 0 0 0-2-2zM3.5 7.5a4.5 4.5 0 0 0 9 0M8 12v2.5M5.5 14.5h5${off ? 'M2.5 2l11 12' : ''}`);
 
     /** In the header of a conversation, while voice calls are on: a click starts a call that works in it. */
     function VoiceButton({ sessionId }) {
@@ -10155,7 +10579,7 @@ window.__ModuleLoader__.load({
       if (!sessionId || !voice.info?.enabled || voice.missing()) return null;
       const w = VOICE[voiceLang()];
       const on = state.phase !== 'idle';
-      return h('button', { type: 'button', className: `mgo-voice-button${on ? ' on' : ''}`, title: on ? w.name : w.startIn, 'aria-label': on ? w.name : w.startIn, disabled: on, onClick: () => voice.start(sessionId) }, micGlyph(16));
+      return h('button', { type: 'button', className: `mgo-voice-button${on ? ' on' : ''}`, title: on ? w.name : w.startIn, 'aria-label': on ? w.name : w.startIn, disabled: on, onClick: (event) => voice.start(sessionId, event) }, micGlyph(16));
     }
 
     /** What the bar says first: one of the four states, or why none of them holds. */
@@ -10165,10 +10589,13 @@ window.__ModuleLoader__.load({
       if (!view) return ['connecting', 'wait'];
       if (view.phase === 'reconnecting' || view.phase === 'connecting') return [view.phase, 'wait'];
       if (view.task.state === 'waiting') return ['needsYou', 'ask'];
+      if (view.closing) return ['closing', 'wait'];
       if (view.phase === 'speaking' || view.phase === 'announcing') return [view.phase, 'say'];
-      if (view.phase === 'hearing') return ['hearing', 'hear'];
+      const off = !view.mic || view.muted;
+      // With the microphone off nobody is heard, though the voice model may still think that a sentence goes on.
+      if (view.phase === 'hearing' && !off) return ['hearing', 'hear'];
       if (view.task.open) return ['working', 'work'];
-      return view.phase === 'paused' ? ['paused', 'wait'] : ['listening', 'hear'];
+      return off ? ['paused', 'wait'] : ['listening', 'hear'];
     };
     /** DSH's own titles for its tools, in the words of its conversation (zh, en, ja, ko); where DSH says only "Bash" or "Grep", in plain words. And this plugin's image tool. */
     const TOOL_WORDS = Object.freeze({
@@ -10241,6 +10668,8 @@ window.__ModuleLoader__.load({
         task.stopping ? h('p', { className: 'mgo-voice-stopping', role: 'alert' }, task.stopping === 'stuck' ? w.stuck : w.stopping) : null);
     }
 
+    /** Whether a click was the user's and not made by a script in the page: only that opens or turns on the microphone. What the system or a tool that drives the browser puts in looks the same as the user's. */
+    const byUser = (event) => (event?.nativeEvent ?? event)?.isTrusted === true;
     /** The call, in sight on every page of the window. All it shows is the Host's `view`. */
     function VoiceBar() {
       const state = useVoice();
@@ -10284,13 +10713,14 @@ window.__ModuleLoader__.load({
       }
       const { view } = state;
       const [head, tone] = voiceHead(state);
+      const hears = Boolean(view?.mic && !view.muted);
       const problem = state.problem ?? view?.problem;
       const task = view?.task;
       return h('section', { ref: box, className: `mgo-voice${tone === 'ask' ? ' ask' : ''}`, 'aria-label': w.name },
         h('div', { className: 'mgo-voice-head' },
           h('i', { className: `mgo-voice-dot ${tone}`, 'aria-hidden': true }),
           h('strong', { role: 'status' }, w[head]),
-          h('span', { className: `mgo-voice-mic${view?.mic ? ' on' : ''}`, role: 'img', title: view?.mic ? w.micOn : w.micOff, 'aria-label': view?.mic ? w.micOn : w.micOff }, micGlyph(14)),
+          h('button', { type: 'button', className: `mgo-voice-mic${hears ? ' on' : ''}`, role: 'switch', 'aria-checked': hears, title: hears ? w.micStop : w.micStart, 'aria-label': hears ? w.micOn : view?.closing ? w.closing : w.micOff, 'aria-busy': Boolean(view?.closing || view?.opening), disabled: !view || (!view.mic && !view.opening && !['paused', 'announcing'].includes(view.phase)), onClick: (event) => { if (hears || view.opening) engine.mute(); else if (byUser(event)) void engine.unmute(view.turn); } }, micGlyph(14, !hears)),
           view?.cost.usd ? h('span', { className: 'mgo-voice-cost' }, w.cost(voiceUsd(view.cost.usd))) : null,
           h('button', { type: 'button', className: 'mgo-voice-end', onClick: () => engine.end() }, w.end)),
         h('div', { className: 'mgo-voice-body' }, problem ? h('p', { className: 'mgo-voice-why', role: 'alert' }, w.why[problem] ?? w.why.HOST) : null,
@@ -10302,7 +10732,7 @@ window.__ModuleLoader__.load({
         view && !view.heard.text && !view.said.text && !task?.open ? h('p', { className: 'mgo-voice-tip' }, w.headphones) : null,
         h(VoiceTaskView, { w, task })),
         task?.open || view?.phase === 'paused' ? h('div', { className: 'mgo-voice-actions' },
-          view.phase === 'paused' ? h('button', { type: 'button', className: 'mgo-btn', onClick: () => void engine.resume() }, w.resume) : null,
+          view.phase === 'paused' ? h('button', { type: 'button', className: 'mgo-btn', onClick: (event) => { if (byUser(event)) void engine.resume(view.turn); } }, w.resume) : null,
           task.open && go ? h('button', { type: 'button', className: `mgo-btn${task.state === 'waiting' ? ' primary' : ''}`, onClick: () => go(state.sessionId) }, task.state === 'waiting' ? w.goSession : w.open) : null,
           task.open ? h('button', { type: 'button', className: 'mgo-btn danger mgo-voice-stop', onClick: () => engine.stop() }, w.stop) : null) : null);
     }
@@ -10351,7 +10781,7 @@ window.__ModuleLoader__.load({
         // During a call there is nothing to start, and the bar needs the room.
         info.enabled && !missing && state.phase === 'idle' ? h('p', { className: 'mgo-note' }, w.tips) : null,
         info.enabled && !missing && state.phase === 'idle' ? h('div', { className: 'mgo-row mgo-voice-row' },
-          h('button', { type: 'button', className: 'mgo-btn primary', disabled: !voice.session, onClick: () => voice.start(voice.session) }, w.start),
+          h('button', { type: 'button', className: 'mgo-btn primary', disabled: !voice.session, onClick: (event) => voice.start(voice.session, event) }, w.start),
           h('p', { className: 'mgo-note mgo-grow' }, voice.session ? w.where : w.noSession)) : null,
         // Where DSH and this window may be on two computers there is nothing to switch.
         info.enabled && !missing && info.quick?.possible ? h('div', { className: 'mgo-row mgo-voice-quick' },
@@ -10422,7 +10852,8 @@ window.__ModuleLoader__.load({
           if (typeof workspace?.startSession !== 'function') return;
           hostNav.workspace = workspace;
           startSessionCall = () => workspace.startSession();
-          scope.effect(() => () => { hostNav.workspace = undefined; startSessionCall = undefined; });
+          if (typeof workspace.openWorkspace === 'function') openWorkspaceCall = (id, beforeOpen) => workspace.openWorkspace(id, beforeOpen);
+          scope.effect(() => () => { hostNav.workspace = undefined; startSessionCall = undefined; openWorkspaceCall = undefined; });
         });
         ctx.inject(['layout'], (scope) => {
           if (typeof scope.layout?.selectPanel !== 'function') return;
@@ -10439,6 +10870,8 @@ window.__ModuleLoader__.load({
           if (typeof scope.connection?.rpc?.call !== 'function') return;
           connection = scope.connection;
           pageConnection = connection;
+          // For a key saved before this version, or by other means.
+          void setFirstModel(caller(connection), { opened: true });
           // The call bar over the whole window and the button in a conversation's header. A host without the
           // overlay has neither: a call whose state cannot be seen everywhere is not offered.
           voice.call = caller(connection);
@@ -10527,6 +10960,12 @@ window.__ModuleLoader__.load({
           if (typeof scope.sessions?.list?.getSnapshot !== 'function') return;
           sessionsSource = scope.sessions;
           scope.effect(() => () => { sessionsSource = undefined; });
+        });
+        // Optional: which workspace a new conversation belongs to. Without it the host chooses, and does not say which it opened.
+        ctx.inject(['workspaces'], (scope) => {
+          if (typeof scope.workspaces?.list?.getSnapshot !== 'function') return;
+          workspacesSource = scope.workspaces;
+          scope.effect(() => () => { workspacesSource = undefined; });
         });
         ctx.inject(['uiConversation'], (scope) => {
           if (typeof scope.uiConversation?.events?.register !== 'function') return;

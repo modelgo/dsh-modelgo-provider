@@ -146,12 +146,13 @@ export const REFUSALS = {
  * @param options.gemini - the whole answer to a Gemini image request, instead of one with a picture.
  * @param options.unlisted - `{ id: protocols }`: models it answers for that its list does not name.
  * @param options.chat - `(body) => undefined | { text } | { call: { name, args } }`, or a promise of it: what a Chat Completions request gets, instead of the usual reply.
+ * @param options.onList - called as the model list is asked for; an HTTP status it answers with is the refusal sent instead.
  * @param options.refuse - () => why to refuse chats (402), a name in {@link REFUSALS}, or undefined.
  * @param options.image - `(body, model) => undefined | { status, body } | { hangUp: true } | { usage, width, height }`, or a promise of it: how one image request
  *   ends, instead of the usual picture; the last kind is a picture of that size, with the tokens it took.
  * @returns the origin, every request seen so far, a close function, and one that also ends what is still being answered (`drop`).
  */
-export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-sonnet-5'], imageDelayMs = 0, catalog = CATALOG, catalogDelayMs = 0, hidden = [], hiddenDelayMs = 0, usage = { input: 5, cached: 0, output: 3 }, thinkMs = 0, listing = {}, keyInfo, refuse, gemini, unlisted = {}, chat, image } = {}) {
+export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-sonnet-5'], imageDelayMs = 0, catalog = CATALOG, catalogDelayMs = 0, hidden = [], hiddenDelayMs = 0, usage = { input: 5, cached: 0, output: 3 }, thinkMs = 0, listing = {}, onList, keyInfo, refuse, gemini, unlisted = {}, chat, image } = {}) {
   const offered = (id) => unlisted[id] ?? protocolsOf(id);
   const seen = [];
   const server = http.createServer(async (req, res) => {
@@ -195,6 +196,8 @@ export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-so
         : { error: { type: 'insufficient_quota', param: null, ...error }, trace_id: 'mock' });
     }
     if (req.method === 'GET' && route === '/v1/models') {
+      const status = await onList?.();
+      if (status) return json(res, status, { error: { code: status, message: 'refused' } });
       return json(res, 200, { object: 'list', data: [...models.map((id) => ({ ...item(id), ...listing[id] })), ...Object.keys(IMAGE_PROTOCOL).map(imageItem), { ...item('text-embedding-3-large'), output_modalities: ['embedding'] }] });
     }
     const endpoints = route.match(/^\/v1\/models\/([^/]+)\/endpoints$/);
