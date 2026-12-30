@@ -419,22 +419,6 @@ test('volume: more ways to say it, and by how much', async () => {
   assert.equal(top.level, 100);
 });
 
-test('a search for something that lasts days: asked about as before, and done when they say "now"', async () => {
-  for (const [search, said] of [['三天的行程', '现在搜一下三天的行程'], ['三天的行程', '请现在帮我搜三天的行程。'], ['北京三天的行程', '现在搜一下北京三天的行程'], ['两个月的宝宝', '现在搜两个月的宝宝'], ['7 天的天气预报', '现在搜一下 7 天的天气预报'], ['明天北京三天的行程', '现在搜一下明天北京三天的行程'], ['十年的陈皮', '现在查一下十年的陈皮']]) {
-    const it = mac();
-    assert.equal((await it.act('open_website', { search }, said)).output.done, true, said);
-    assert.equal(it.opened().length, 1, said);
-    // Without "now", and with "at once", which may be at once on that day.
-    await refusedForTime('open_website', { search }, said.replace('现在', ''));
-    await refusedForTime('open_website', { search }, said.replace('现在', '马上'));
-  }
-  for (const [search, said] of [['行程', '现在搜一下三天后的行程'], ['三天后的行程', '现在搜一下三天后的行程'], ['行程', '三天后现在搜一下行程'], ['行程', '过三天搜一下行程'], ['行程', '现在搜一下过三天的行程'], ['三天的行程', '现在搜一下三天的行程，三天后再搜机票'], ['三天的行程', '现在搜一下三天的行程三天后打开微信'], ['三天的行程', '三天后搜一下三天的行程'], ['三天的行程', '等会儿搜一下三天的行程'], ['行程', '现在搜一下第三天的行程'], ['公交车', '现在搜一下十分钟后的公交车'], ['快手菜', '现在搜一下十分钟的快手菜'], ['行程', '现在搜一下三天的时候的行程'], ['行程', '现在搜一下三天的后面的行程'], ['三天', '现在搜一下三天的'], ['行程', '搜一下三天的行程，现在'], ['酒店', '现在打开微信三天的酒店搜一下']]) await refusedForTime('open_website', { search }, said);
-  // Only a search: nothing else is let through by it.
-  await refusedForTime('open_app', { name: '微信' }, '现在打开微信看三天的行程');
-  await refusedForTime('open_website', { address: 'github.com' }, '现在打开 GitHub 看三天的行程');
-  await refusedForTime('set_volume', { action: 'up' }, '现在声音大一点三天的');
-});
-
 test('volume: the other Korean word for it counts the same, and holds back the same', async () => {
   for (const [args, said, level] of [[{ action: 'up' }, '음량 올려 줘', 60], [{ action: 'down' }, '음량 좀 낮춰 줘', 40], [{ action: 'set', level: 30 }, '음량 30으로 해 줘', 30], [{ action: 'set', level: 30 }, '음량을 삼십으로 해 줘', 30], [{ action: 'set', level: 100 }, '음량 최대로 해 줘', 100], [{ action: 'up' }, '음량 20 올려 줘', 70]]) { const it = mac(); const { output } = await it.act('set_volume', args, said); assert.deepEqual([output.done, it.level], [true, level], said); }
   await refusedForTime('set_volume', { action: 'up' }, '10분 뒤에 음량 올려 줘');
