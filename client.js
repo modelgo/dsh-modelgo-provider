@@ -2014,6 +2014,7 @@ window.__ModuleLoader__.load({
       @media (prefers-reduced-motion:reduce){.mgo-voice-dot:not(.wait){animation:none}}
       .mgo-voice .mgo-voice-mic{display:grid;place-items:center;width:26px;height:26px;padding:0;border:0;border-radius:8px;background:none;color:var(--mgo-ink3);cursor:pointer}
       .mgo-voice .mgo-voice-mic:disabled{cursor:default;opacity:.6}
+      .mgo-voice .mgo-voice-mic[aria-busy=true]{opacity:.6}
       .mgo-voice .mgo-voice-mic:hover:not(:disabled){background:var(--mgo-hover)}
       .mgo-voice .mgo-voice-mic.on{color:var(--mgo-bad)}
       .mgo-voice-cost{color:var(--mgo-ink2);font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums}

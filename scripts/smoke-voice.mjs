@@ -8,7 +8,7 @@
  * under its own reply.
  *
  *   node scripts/smoke-voice.mjs
- *   DSH_BIN=/path/to/dsh SHOTS=/tmp/shots node scripts/smoke-voice.mjs
+ *   DSH_BIN=/path/to/dsh SHOTS=/tmp/shots node scripts/smoke-voice.mjs      DARK=1: in DSH's dark colours
  */
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
@@ -81,7 +81,7 @@ try {
   // 0.8 s of a hum every 5 s: somebody who speaks up now and then, which rightly cuts off any answer.
   const microphone = path.join(root, 'mic.wav');
   writeWav(microphone, [[0.8, 0.8], [4.2, 0]]);
-  page = await openPage(url, { microphone });
+  page = await openPage(url, { microphone, dark: process.env.DARK === '1' });
   const { evaluate, until } = page;
   // The plugin page is 280 px narrower than the window: 895 and 1100.
   const shot = async (name, widths = [[1280, 860]]) => { if (SHOTS) for (const [w, h] of widths) { await page.resize(w, h); await new Promise((r) => { setTimeout(r, 250); }); await page.shot(path.join(SHOTS, `${name}-${w}.png`)); } await page.resize(1280, 860); };
@@ -187,6 +187,12 @@ try {
   await new Promise((r) => { setTimeout(r, 5500); });
   assert.ok(seconds(soundSince(from)) > 3 && loudest(soundSince(from)) === 0, `muted: ${seconds(soundSince(from))} s, the loudest ${loudest(soundSince(from))}`);
   await apart('chat-muted');
+  // The line breaks while it is off: the new one hears silence and nothing from before.
+  const cutOff = voice.connections.length;
+  voice.last.drop();
+  await waitFor(() => voice.connections.length > cutOff && seconds(soundSince(0)) > 1.5, 'silence on the new connection');
+  assert.equal(loudest(soundSince(0)), 0, 'sound from before on the new connection');
+  await barSays(/已停止收音/);
   await press('麦克风已关闭');
   await new Promise((r) => { setTimeout(r, 500); });
   assert.match(await bar(), /已停止收音/, 'a script in the page turned the microphone on');
@@ -194,7 +200,7 @@ try {
   await barSays(/正在听/);
   from = voice.last.received.length;
   await waitFor(() => loudest(soundSince(from)) > 3000, 'the microphone\'s sound again');
-  step('the microphone\'s switch: silence goes out while it is off, and sound again after it');
+  step('the microphone\'s switch: silence goes out while it is off, also on a new connection, and sound again after it');
 
   // ------------------------------------------------------------ another tab in front of the page
   const back = await page.hide();
