@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { UNWRITTEN_MAX, UsageLog, callOf, customRange, dayOf, rangeBounds, summarize, timingOf, usageRow } from '../lib/usage.js';
+import { CLOCK_DAYS, inZone } from './support/zone.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mgo-usage-'));
@@ -641,4 +642,56 @@ test('the activity grid keeps today after a DST spring-forward', () => {
     if (tz === undefined) delete process.env.TZ;
     else process.env.TZ = tz;
   }
+});
+
+/** A call every quarter of an hour, from the start of one local day to `to`. */
+const everyQuarter = (from, to) => { const rows = []; for (let t = from; t < to; t += 900_000) rows.push(row(t)); return rows; };
+const inChart = (s) => s.series.points.reduce((n, p) => n + p.calls, 0);
+
+test('a day by the hour has every hour and every call of it, also when the clocks change', () => {
+  for (const [zone, y, m, d, hours] of CLOCK_DAYS) inZone(zone, () => {
+    const start = new Date(y, m - 1, d).getTime(), end = new Date(y, m - 1, d + 1).getTime();
+    const rows = everyQuarter(start, end);
+    const day = dayOf(start);
+    for (const options of [{ range: 'today', now: end - 60_000 }, { range: 'custom', from: day, to: day, now: end + 3 * 86_400_000 }]) {
+      const at = `${zone} ${day} ${options.range}`;
+      const s = summarize(rows, options);
+      assert.deepEqual(s.series.points.map((p) => new Date(p.start).getHours()), hours, at);
+      assert.deepEqual([...new Set(s.series.points.map((p) => dayOf(p.start)))], [day], at);
+      assert.equal(inChart(s), rows.length, at);
+      assert.equal(s.total.calls, rows.length, at);
+      assert.deepEqual(summarize([], options).series.points.map((p) => p.start), s.series.points.map((p) => p.start), `${at}, no calls`);
+    }
+  });
+});
+
+test('the hour that comes twice is two points, each with its own calls', () => {
+  inZone('America/New_York', () => {
+    const now = Date.parse('2026-11-01T23:30:00-05:00');
+    const { points } = summarize([row(Date.parse('2026-11-01T01:30:00-04:00')), row(Date.parse('2026-11-01T01:30:00-05:00'), 'a', { i: 7 }), row(now)], { now, range: 'today' }).series;
+    assert.deepEqual(points.filter((p) => p.calls).map((p) => [new Date(p.start).toISOString(), p.calls]), [['2026-11-01T05:00:00.000Z', 1], ['2026-11-01T06:00:00.000Z', 1], ['2026-11-02T04:00:00.000Z', 1]]);
+  });
+});
+
+test('days are whole where the clocks go forward at midnight', () => {
+  // Santiago, 2026-09-06: the day starts at 01:00.
+  inZone('America/Santiago', () => {
+    const rows = everyQuarter(new Date(2026, 7, 1).getTime(), new Date(2026, 8, 12).getTime());
+    for (let d = 5; d <= 11; d += 1) {
+      const now = new Date(2026, 8, d, 23, 50).getTime();
+      const kept = rows.filter((r) => r.t <= now);
+      const dayBack = (n) => dayOf(new Date(2026, 8, d - n, 12).getTime());
+      for (const [options, days] of [[{ range: '7d' }, 7], [{ range: '30d' }, 30], [{ range: 'all' }, 31 + d], [{ range: 'custom', from: '2026-09-04', to: '2026-09-08' }, Math.min(d, 8) - 3], [{ range: 'custom', from: '2026-09-06', to: '2026-09-09' }, Math.min(d, 9) - 5]]) {
+        if (days < 2) continue;
+        const at = `${dayOf(now)} ${JSON.stringify(options)}`;
+        const s = summarize(kept, { now, ...options });
+        assert.equal(inChart(s), s.total.calls, at);
+        assert.equal(s.series.points.length, days, at);
+        assert.equal(new Set(s.series.points.map((p) => p.day)).size, days, at);
+        if (options.range !== 'custom') assert.deepEqual(s.series.points.map((p) => p.day), Array.from({ length: days }, (_, k) => dayBack(days - 1 - k)), at);
+        // Every day is there whole: 96 quarters, 92 on the short one.
+        for (const p of s.series.points) if (p.day !== dayOf(now)) assert.equal(p.calls, p.day === '2026-09-06' ? 92 : 96, `${at} ${p.day}`);
+      }
+    }
+  });
 });
