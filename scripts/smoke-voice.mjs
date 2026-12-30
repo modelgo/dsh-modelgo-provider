@@ -8,7 +8,7 @@
  * under its own reply.
  *
  *   node scripts/smoke-voice.mjs
- *   DSH_BIN=/path/to/dsh SHOTS=/tmp/shots node scripts/smoke-voice.mjs
+ *   DSH_BIN=/path/to/dsh SHOTS=/tmp/shots node scripts/smoke-voice.mjs      DARK=1: in DSH's dark colours
  */
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
@@ -81,7 +81,7 @@ try {
   // 0.8 s of a hum every 5 s: somebody who speaks up now and then, which rightly cuts off any answer.
   const microphone = path.join(root, 'mic.wav');
   writeWav(microphone, [[0.8, 0.8], [4.2, 0]]);
-  page = await openPage(url, { microphone });
+  page = await openPage(url, { microphone, dark: process.env.DARK === '1' });
   const { evaluate, until } = page;
   // The plugin page is 280 px narrower than the window: 895 and 1100.
   const shot = async (name, widths = [[1280, 860]]) => { if (SHOTS) for (const [w, h] of widths) { await page.resize(w, h); await new Promise((r) => { setTimeout(r, 250); }); await page.shot(path.join(SHOTS, `${name}-${w}.png`)); } await page.resize(1280, 860); };
@@ -109,6 +109,11 @@ try {
     await page.resize(1280, 860);
   };
   const press = (words, scope = 'document', ms = 8000) => until(`(() => { const b = [...${scope}.querySelectorAll('button,[role=button],[role=radio],[role=option],label')].find((b) => !b.disabled && ((b.getAttribute('aria-label') ?? '') === ${JSON.stringify(words)} || b.innerText?.trim() === ${JSON.stringify(words)})); if (!b) return false; b.click(); return true; })()`, `a button "${words}"`, ms);
+  /** With the mouse, as the user does it: what turns the microphone on takes no click made by a script in the page. */
+  const pressByHand = async (words) => {
+    const at = JSON.parse(await until(`(() => { const b = [...document.querySelectorAll('button')].find((b) => !b.disabled && ((b.getAttribute('aria-label') ?? '') === ${JSON.stringify(words)} || b.innerText?.trim() === ${JSON.stringify(words)})); if (!b) return false; const { x, y, width, height } = b.getBoundingClientRect(); const at = [x + width / 2, y + height / 2]; return b.contains(document.elementFromPoint(...at)) && JSON.stringify(at); })()`, `a button "${words}" in reach`));
+    await page.click(...at);
+  };
   const showPlugin = async () => { await press('ModelGo'); await until('document.querySelector(".mgo-main")?.checkVisibility()', 'the plugin\'s page'); };
   const bar = () => evaluate('document.querySelector(".mgo-voice")?.innerText ?? ""');
   const barSays = (pattern, what = String(pattern), ms) => waitFor(async () => { const text = await bar(); return pattern.test(text) && text; }, `${what} on the bar`, ms).catch(async (error) => { throw new Error(`${error.message}\nit says: ${await bar()}`); });
@@ -149,7 +154,10 @@ try {
   // ------------------------------------------------------------ a call from the panel
   await until('!document.querySelector(".mgo-voice-card .mgo-btn.primary").disabled', 'the start button');
   voice.script = () => ({ say: '嗯。', pieces: 1 });
-  await evaluate('document.querySelector(".mgo-voice-card .mgo-btn.primary").click()');
+  await press('开始通话');
+  await new Promise((r) => { setTimeout(r, 500); });
+  assert.deepEqual([await bar(), voice.connections.length], ['', 0], 'a script in the page started a call');
+  await pressByHand('开始通话');
   await barSays(/正在听/);
   const peak = () => voice.last.received.reduce((most, event) => (event.type === 'input_audio_buffer.append' ? new Int16Array(Uint8Array.from(Buffer.from(event.audio, 'base64')).buffer).reduce((a, b) => Math.max(a, Math.abs(b)), most) : most), 0);
   await waitFor(() => peak() > 3000, 'the microphone\'s sound at the voice model').catch((error) => { throw new Error(`${error.message}; the loudest was ${peak()} in ${voice.last.received.length} messages`); });
@@ -172,13 +180,49 @@ try {
   await until('!document.querySelector(".mgo-main") && [...document.querySelectorAll("textarea,[contenteditable=true]")].some((el) => el.checkVisibility())', 'the conversation from the sidebar');
   await apart('chat-call');
 
-  // ------------------------------------------------------------ another tab in front of the page
+  // ------------------------------------------------------------ the microphone's switch
   const soundSince = (from) => voice.last.received.slice(from).filter((event) => event.type === 'input_audio_buffer.append').map((event) => new Int16Array(Uint8Array.from(Buffer.from(event.audio, 'base64')).buffer));
   const loudest = (pieces) => pieces.reduce((most, piece) => piece.reduce((a, b) => Math.max(a, Math.abs(b)), most), 0);
   const seconds = (pieces) => pieces.reduce((sum, piece) => sum + piece.length, 0) / 16_000;
+  await pressByHand('麦克风已打开');
+  await barSays(/已停止收音/);
+  let from = voice.last.received.length + 5;
+  await new Promise((r) => { setTimeout(r, 5500); });
+  assert.ok(seconds(soundSince(from)) > 3 && loudest(soundSince(from)) === 0, `muted: ${seconds(soundSince(from))} s, the loudest ${loudest(soundSince(from))}`);
+  await apart('chat-muted');
+  // The line breaks while it is off: the new one hears silence and nothing from before.
+  const cutOff = voice.connections.length;
+  voice.last.drop();
+  await waitFor(() => voice.connections.length > cutOff && seconds(soundSince(0)) > 1.5, 'silence on the new connection');
+  assert.equal(loudest(soundSince(0)), 0, 'sound from before on the new connection');
+  await barSays(/已停止收音/);
+  await press('麦克风已关闭');
+  await new Promise((r) => { setTimeout(r, 500); });
+  assert.match(await bar(), /已停止收音/, 'a script in the page turned the microphone on');
+  await pressByHand('麦克风已关闭');
+  await barSays(/正在听/);
+  from = voice.last.received.length;
+  await waitFor(() => loudest(soundSince(from)) > 3000, 'the microphone\'s sound again');
+  step('the microphone\'s switch: silence goes out while it is off, also on a new connection, and sound again after it');
+  // The answer to "on" comes 450 ms after the call's own line about it, with silence going out in between.
+  await evaluate(`(() => { const read = Response.prototype.json; Response.prototype.json = async function () { const answer = await read.call(this); const value = answer?.result?.value; if (window.mgoLate && value?.mic === true && value.muted === false) { window.mgoWaited = (window.mgoWaited ?? 0) + 1; await new Promise((r) => { setTimeout(r, 450); }); } return answer; }; })()`);
+  const onLate = async (words) => {
+    await evaluate('window.mgoLate = true; window.mgoWaited = 0;');
+    await pressByHand(words);
+    await new Promise((r) => { setTimeout(r, 1500); });
+    await evaluate('window.mgoLate = false');
+    assert.ok(await evaluate('window.mgoWaited') > 0, 'no answer was late');
+    await until('document.querySelector(".mgo-voice-mic")?.getAttribute("aria-checked") === "true"', `the microphone on after "${words}", answered late`);
+    const since = voice.last.received.length;
+    await waitFor(() => loudest(soundSince(since)) > 3000, 'the microphone\'s sound after a late answer');
+  };
+  for (let i = 0; i < 3; i += 1) { await pressByHand('麦克风已打开'); await barSays(/已停止收音/); await onLate('麦克风已关闭'); }
+  step('turned on three times with the answer 450 ms late: it is on, and the sound arrives');
+
+  // ------------------------------------------------------------ another tab in front of the page
   const back = await page.hide();
   if (await evaluate('document.visibilityState') === 'hidden') {
-    const from = voice.last.received.length;
+    from = voice.last.received.length;
     const at = Date.now();
     voice.script = (last) => (last?.heard === '你还在吗' ? { say: '我在。', pieces: 3 } : { say: '嗯。', pieces: 1 });
     await hear('你还在吗');
@@ -348,6 +392,13 @@ try {
   await hear('再检查一遍文件');
   await waitFor(() => asked.length === typed + 3, 'the next task');
   await barSays(/主模型正在做/);
+  // The connection is lost for good: a pause, and on again with a late answer.
+  voice.refuse = { status: 401, type: 'authentication_error', code: 'invalid_api_key' };
+  voice.last.drop();
+  await until('[...document.querySelectorAll(".mgo-voice button")].some((b) => b.innerText.trim() === "继续通话")', 'the pause', 20_000);
+  voice.refuse = undefined;
+  await onLate('继续通话');
+  step('gone on after a pause with the answer 450 ms late: the microphone is on');
   release(use('bash', { command: 'ls', description: 'Look' }));
   await waitFor(() => asked.length === typed + 4, 'the step after a command that only reads');
   await barSays(/运行命令/, 'the step in plain words');

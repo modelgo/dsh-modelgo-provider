@@ -152,7 +152,7 @@ export const Config = z.object({
   voice: z.object({
     enabled: z.boolean().default(false).description('Voice calls in the DSH window: talk, interrupt, and hand tasks to the conversation\'s main model. While a call is open your voice goes to ModelGo\'s realtime voice model, charged by use.'),
     quick: z.boolean().default(true).description('During a call, open applications and websites, search the web and change the volume at once when you ask for it, without the main model and without a click. Only on a Mac, with DSH and its window on the same computer.'),
-    bar: z.boolean().default(true).description('During a call, while another application is in front, show a small floating bar with what the call is doing and a stop button. Only on a Mac, with DSH and its window on the same computer.'),
+    bar: z.boolean().default(true).description('During a call, while another application is in front, show a small floating bar with what the call is doing, a stop button and a microphone switch. Only on a Mac, with DSH and its window on the same computer.'),
     idleSeconds: z.number().step(1).min(IDLE_SECONDS.min).max(IDLE_SECONDS.max).default(IDLE_SECONDS.default).description('Silence after which the microphone and the connection are turned off, in seconds.'),
   }).description('Voice calls.'),
   catalogTtlMs: z.number().min(10_000).default(DEFAULT_TTL_MS).description('How long a fetched model list is reused before the site is asked again.'),
