@@ -58,11 +58,11 @@ The usage DSH shows by itself counts tokens, not money (DSH's `TokenUsage` has n
 
 ## Which model a first conversation uses
 
-**Chat with …** uses your current default model if it is in the model list now and can chat. If that cannot be confirmed, it uses a recommended one: the best scored of those that set little aside for a usual first question in a new session. The page then says that clicking changes your default model. If no recommended model can be used, the button is **Choose models** instead.
+**Chat with …** uses your current default model if it is in the model list now and can chat. If that cannot be confirmed, it uses a recommended one: the best scored of those that set little aside for a usual first question in a new session. Where a small balance can be read, those it covers come first; if it covers none, the cheapest is used, a line beside the button says that the balance may not cover it, and it is not made the default by itself. The page then says that clicking changes your default model. If no recommended model can be used, the button is **Choose models** instead.
 
 The plugin makes that recommended model the default for new sessions by itself, at most once per profile, when all of this is true:
 
-- You just saved a key on the page, or just opened DSH’s chat page. Starting DSH alone, the SDK and command-line calls never do it.
+- You just saved a key on the page, just opened DSH’s chat page, or came back from **Top up** and the page has just seen your available balance go up. Starting DSH alone, the SDK and command-line calls never do it.
 - The default model is still the one DSH ships with, and the plugin has not seen you change it.
 - The model list was just read with the current key, and ModelGo is not switched off.
 - Besides ModelGo, DSH has only its own providers, none with a key or signed in. If another plugin brings a provider, whether or not it works now, nothing is set. If one of DSH’s own cannot be checked, it is checked again a few seconds later, and then left alone.
