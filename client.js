@@ -8477,10 +8477,18 @@ window.__ModuleLoader__.load({
       const rows = value?.getSnapshot() ?? EMPTY_TURNS;
       // DSH folds the target for its first subscriber and tells only those there by then. After a reload every reply is drawn before
       // any of them subscribes, so each one but the first has to look again.
+      // It also tells of every change to the session: only other pictures than those read last are worth a redraw.
       useEffect(() => {
         if (!value) return undefined;
-        const undo = value.subscribe(() => setTick((n) => n + 1));
-        if ((value.getSnapshot() ?? EMPTY_TURNS) !== rows) setTick((n) => n + 1);
+        let last = rows;
+        const look = () => {
+          const next = value.getSnapshot() ?? EMPTY_TURNS;
+          if (next === last) return;
+          last = next;
+          setTick((n) => n + 1);
+        };
+        const undo = value.subscribe(look);
+        look();
         return undo;
       }, [value]);
       return rows.filter((row) => row.turn === turn).flatMap((row) => row.images);

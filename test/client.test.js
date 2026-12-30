@@ -915,19 +915,40 @@ test('a conversation opened with several replies that have pictures shows each o
   assert.deepEqual(replies.map((reply) => reply.find((n) => n.type === 'img').map((n) => n.props.alt)), files.map((file) => [file]));
 });
 
+test('a reply is drawn again when there are other pictures, not at every change to the conversation', async () => {
+  const made = (seq, file) => ({ seq, type: 'tool/ptc-dispatch', data: { rootCallId: 'p', parentCallId: 'p', subCallId: `p:ptc:${seq}`, name: 'modelgo_generate_image', arguments: {}, isError: false, content: result(SAVED.replaceAll(FILE, file)).content } });
+  const other = FILE.replace('a1b2c3', 'd4e5f6');
+  const client = loadClient({ events: { s1: [{ seq: 1, type: 'turn/start', data: { turn: 1 } }, { seq: 2, type: 'tool/call', data: { turn: 1, callId: 'p', name: 'run_code' } }, made(3, FILE)] } });
+  const reply = client.mount(TAIL, { sessionId: 's1', turn: { turn: 1, data: new Map() } });
+  const shown = () => reply.find((n) => n.type === 'img').map((n) => n.props.alt);
+  reply.render();
+  reply.commit();
+  await reply.react();
+  assert.deepEqual(shown(), [FILE]);
+  const before = reply.draws();
+  for (const event of [{ seq: 4, type: 'step/start', data: { turn: 1 } }, { seq: 5, type: 'step/end', data: { turn: 1 } }, { seq: 6, type: 'tool/call', data: { turn: 1, callId: 'q', name: 'read' } }]) {
+    client.append('s1', event);
+    await reply.react();
+  }
+  assert.equal(reply.draws(), before, 'the pictures are the same');
+  client.append('s1', made(7, other));
+  await reply.react();
+  assert.deepEqual([shown(), reply.draws()], [[FILE, other], before + 1], 'a new picture');
+});
+
 // Some models number their calls anew in every reply, and DSH takes the same id again.
 test('a program id used again: each picture stays under the reply of the turn that made it', async () => {
   const files = ['a1b2c3', 'd4e5f6', '0a0b0c', '1a1b1c', '2a2b2c'].map((part) => FILE.replace('a1b2c3', part));
   const [first, second, third, fourth, lost] = files;
-  let seq = 0;
-  const at = (type, data, more) => ({ seq: (seq += 1), type, ...more, data });
+  const at = (type, data, more) => ({ type, ...more, data });
   const call = (turn, callId, name = 'run_code') => at('tool/call', { turn, callId, name });
   const made = (root, file, n = 1) => at('tool/ptc-dispatch', { rootCallId: root, parentCallId: root, subCallId: `${root}:ptc:${n}`, name: 'modelgo_generate_image', arguments: {}, isError: !file, content: result(file ? SAVED.replaceAll(FILE, file) : 'Error: refused').content });
   const ended = (turn, callId, file, isError = false) => at('tool/result', { turn, message: { source: { callId }, isError, content: result(file ? SAVED.replaceAll(FILE, file) : 'Error: refused').content } }, { surfaceOp: 'append' });
   const turn = (n, ...rest) => [at('turn/start', { turn: n }), ...rest];
   const program = (n, id, ...made) => [call(n, id), ...made, ended(n, id)];
   /** The files under the reply of each turn, from both sources: what programs made and what the model called itself. */
-  const drawn = async (events, turns) => {
+  const drawn = async (list, turns) => {
+    const events = list.map((event, i) => ({ seq: i + 1, ...event }));
     const client = loadClient({ events: { s1: events } });
     const [definition] = client.definitions;
     const out = [];
