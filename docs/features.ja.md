@@ -6,7 +6,7 @@
 
 ## キーと接続
 
-左サイドバーの **ModelGo** ページの上部に、使用中のキー（`mgk_ab…a3f9` のように先頭と末尾の数文字のみ）、接続状態、**Replace key**、**Console** を、どのタブでも常に表示します。キーが未設定のときは **Get started** タブが開きます。
+左サイドバーの **ModelGo** ページの上部に、使用中のキー（`mgk_ab…a3f9` のように先頭と末尾の数文字のみ）、接続状態、**Replace key**、**Console** を、どのタブでも常に表示します。キーが未設定のときは **Get started** タブが開きます。会話中にキーが使えなくなると、返信の下に理由と **Replace key** ボタンを表示します。
 
 同じ入力欄は **Settings → Models** の [ModelGo](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin) の行にもあります。保存済みのキーは一部だけ表示されます。**Replace key** で新しいキーを入力できます。
 

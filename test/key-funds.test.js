@@ -823,12 +823,12 @@ test('a key refused for a while and accepted again: the message, the state and t
     const at = { figures: true, models: true };
     const { look, form, page } = await revocable(at);
     Object.assign(at, { figures: false, refused: true, models: false });
-    assert.match(await look(), /连接状态 异常.*这个密钥无效/);
+    assert.match(await look(), /连接状态 异常.*已保存的密钥不能用了/);
     assert.equal(form(), true);
     // The figures may still be refused, or not be there: the key works for models.
     Object.assign(at, { figures, models: true });
     const text = await look();
-    assert.doesNotMatch(text, /无效|异常/);
+    assert.doesNotMatch(text, /无效|不能用了|异常/);
     assert.match(text, /连接状态 已连接/);
     assert.equal(form(), false);
     assert.equal(/\$88\.10/.test(page.text()), figures);

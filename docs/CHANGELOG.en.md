@@ -4,6 +4,15 @@
 
 🆕 New · ⚡ Changed · 🐞 Fixed · 👉 For you to do after updating
 
+## Unreleased
+
+- 🆕 With a key saved, one click on **Chat with …** is enough: the new session has a model selected, and **Choose another model** is beside it. If your default model already works, yours is used.
+- 🆕 If you never chose a default model and no other provider works, new sessions start with a recommended ModelGo model, also from DSH’s own **New session** and for keys saved before this update. A default you chose is never changed.
+- ⚡ The key field is now at the top of the page, in view without scrolling. The result or the error appears right under it, and screen readers announce it.
+- ⚡ When a key cannot be saved, the page says why and what to do: not copied in full or deleted (with a console link), a server problem, or no connection, and that it is not saved. If the model list fails, technical text is under **Details**.
+- 🆕 When the key stops working in a conversation, a note under the reply says why and takes you to **Replace key**.
+- ⚡ With no usage recorded yet, the **Voice call** card is below the button that starts a conversation.
+
 ## 0.15.1
 
 `2026-12-30`

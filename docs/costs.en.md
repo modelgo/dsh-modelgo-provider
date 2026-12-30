@@ -31,7 +31,7 @@ The usage DSH shows by itself counts tokens, not money (DSH's `TokenUsage` has n
 
 ## The usage dashboard
 
-**ModelGo** in the left sidebar opens on the **Usage** tab once a key is set. It adds up every call this computer made through ModelGo. With nothing recorded yet, it shows how to start and a **New session** button. Once there are records it looks like this:
+**ModelGo** in the left sidebar opens on the **Usage** tab once a key is set. It adds up every call this computer made through ModelGo. With nothing recorded yet, it shows two buttons, **Chat with …** and **Choose another model**. Once there are records it looks like this:
 
 <img alt="The Usage tab of the ModelGo page, last 7 days: the Voice call card at the top, switched off; then the saving against official prices, then estimated cost, tokens, calls, cache hits and what the cache saved; below, the Token Activity cells, laid out over 12 months with records for the last 13 weeks, then the usage trend and the split by model" src="images/screenshot-usage-en.png" width="100%">
 

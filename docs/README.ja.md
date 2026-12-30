@@ -37,7 +37,7 @@ DSH 0.2.1-rc.1 以降、0.5.0 未満が必要です（0.5.0 とそのプレリ�
 
 1. 左サイドバーの **ModelGo** をクリックします（**Plugins → [ModelGo](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin)** からも同じページを開けます）。
 2. API キーを貼り付け、**Verify and save** をクリックします。キーは `mgk_` で始まり、[modelgo.ai](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin) のコンソールで作成します。
-3. 会話に戻り、入力欄の右下にあるモデル名をクリックして、ModelGo グループからモデルを選びます。再起動は不要です。
+3. **Chat with …** をクリックして、そのままメッセージを送ります。開いた新しいセッションではモデルが選択済みです。変えるときは、隣の **Choose another model** か、入力欄の右下にあるモデル名をクリックします。再起動は不要です。
 
 <table>
 <tr>
@@ -53,12 +53,12 @@ DSH 0.2.1-rc.1 以降、0.5.0 未満が必要です（0.5.0 とそのプレリ�
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-picker-en-dark.png">
   <img alt="開いた状態の DSH モデルピッカー。ModelGo グループに、ベンダーのロゴ付きで利用できるモデルが並ぶ" src="images/screenshot-picker-en-light.png" width="100%">
 </picture>
-<br><sub>③ モデルピッカーで ModelGo のモデルを選択（一覧はキーによって異なります）</sub>
+<br><sub>③ モデルを変えるときはモデルピッカーで選択（一覧はキーによって異なります）</sub>
 </td>
 </tr>
 </table>
 
-キーは保存前に検証され、DSH の資格情報ストアにだけ保存されます。プラグインの画面は中国語と英語のみで、本ページのボタン名は英語画面の表記です。
+キーは保存前に検証され、DSH の資格情報ストアにだけ保存されます。既定のモデルを選んだことがなく、ほかに使えるプロバイダーもない場合は、おすすめのモデルを新しいセッションの既定にします。自分で選んだモデルは変更しません。プラグインの画面は中国語と英語のみで、本ページのボタン名は英語画面の表記です。
 
 ヘッドレス環境やスクリプトで使う場合は、DSH を起動する環境に設定することもできます。
 
@@ -121,7 +121,7 @@ export MODELGO_API_KEY=mgk_...
 | 症状 | 対処 |
 |---|---|
 | モデルピッカーに ModelGo グループがない | キーがまだ保存されていません。**ModelGo** ページで設定してください。 |
-| キーが無効と表示される | キーの入力ミスか、キーが削除されています。 |
+| キーが無効と表示される | キーが最後までコピーされていないか、削除されています。コンソールで確認するか新しく作成し、**Replace key** をクリックしてください。 |
 | あるはずのモデルがない | **Models** タブの「Hidden」または「Not in marketplace」フィルターで探し、オンにしてください。 |
 | 頼んでも画像が生成されない | **Images** タブで画像生成をオンにし、画像モデルを選んでください。 |
 | 更新中に ModelGo が消えた | 通常は 1〜2 分で戻ります。途中で DSH を終了した場合は、**Add plugin** で再度インストールしてください。キーと設定は残っています。 |
