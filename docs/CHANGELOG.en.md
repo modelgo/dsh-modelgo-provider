@@ -9,6 +9,8 @@
 - 🆕 The logos, “New” and discount labels in the chat model picker and on the model button can be turned off, for DSH’s own look: **Logos and discounts in the model picker**, at the foot of the **Models** tab. It works at once; still shown by default.
 - 🐞 For about 12 weeks after clocks go forward for daylight saving time, **Token Activity** on the **Usage** tab is no longer a day out: weeks run Monday to Sunday again and Sunday’s usage is included. Total usage and cost were always right.
 - 🐞 On the day clocks change, the hourly charts on the **Usage** and **Insight** tabs no longer miss the last hour or show midnight of the following day. Where they change at midnight (such as Chile), daily charts and totals by day are right too.
+- 🐞 After moving to a time zone 30 or 45 minutes off the hour (such as India or Nepal), the **Insight** tab no longer fails to load for some dates, and a call’s cost is always counted on the same day as the call.
+- 🐞 With **All** selected on the **Usage** tab, the chart no longer leaves out the earliest day, so it adds up to the total.
 
 ## 0.15.0
 

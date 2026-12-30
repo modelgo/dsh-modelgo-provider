@@ -5,11 +5,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pairCosts } from '../lib/insight-cost.js';
-import { Fold, brief } from '../lib/insight-fold.js';
+import { FOLD_VERSION, Fold, brief } from '../lib/insight-fold.js';
 import { foldFile, parseKept } from '../lib/insight-job.js';
 import { sessionInsight, summarizeInsight } from '../lib/insight-summary.js';
 import { estimateCall } from '../lib/pricing.js';
-import { usageRow } from '../lib/usage.js';
+import { dayOf, usageRow } from '../lib/usage.js';
 import { Log, random, randomLog } from './support/session-log.js';
 import { inZone } from './support/zone.js';
 
@@ -194,8 +194,9 @@ test('records as they are really written, with failures among them: every range 
 
 test('many calls alike are paired in little time', () => {
   const calls = Array.from({ length: 20_000 }, (_, k) => ['gpt-5', at(1) + k * 1000, at(1) + k * 1000 + 900, 100, 20, 0, 0]);
+  const hours = Object.fromEntries([0, 1, 2, 3, 4, 5].map((k) => [JSON.stringify([at(1 + k), 'modelgo', 'gpt-5']), { n: Math.min(3600, 20_000 - k * 3600) }]));
   const before = performance.now();
-  const { calls: found, left } = pairCosts([{ id: 's', sum: { calls } }], [...Array(20_000).keys()].map((k) => row(at(1) + k * 1000, 1)));
+  const { calls: found, left } = pairCosts([{ id: 's', sum: { calls, hours } }], [...Array(20_000).keys()].map((k) => row(at(1) + k * 1000, 1)));
   assert.ok(performance.now() - before < 3000);
   assert.deepEqual([found.filter((call) => call.row).length, left.length], [20_000, 0]);
 });
@@ -267,4 +268,71 @@ test('a call counted in another time zone than the page is in: its cost is where
   const one = inZone('Asia/Shanghai', () => session([[t]]));
   const { series } = inZone('America/New_York', () => summarizeInsight([one], { now: t + HOUR, usage: [row(t, 3)], range: 'today' }));
   assert.deepEqual(series.points.filter((p) => p.calls || p.cost.priced).map((p) => [p.start, p.calls, p.cost.priced, money(p.cost)]), [[t - 20 * 60_000, 1, 1, 3]]);
+});
+
+/** Every range there is to pick around `now`: each day by itself, and the wider ones. */
+const ranges = (now, days) => [...Array.from({ length: days }, (_, k) => { const day = dayOf(now - k * 24 * HOUR); return { range: 'custom', from: day, to: day }; }), { range: 'custom', from: dayOf(now - 2 * 24 * HOUR), to: dayOf(now - 24 * HOUR) }, { range: 'today' }, { range: '7d' }, { range: '30d' }, { range: 'all' }];
+/** What 0.15.0 and before kept: calls without their hour. */
+const older = ({ id, sum }) => ({ id, sum: { ...sum, calls: sum.calls.map((call) => call.slice(0, 8)) } });
+/** Total, chart and list hold the same calls and the same money, in every range; the ranges' amounts by their name. */
+const agree = (sessions, usage, now, days, name) => Object.fromEntries(ranges(now, days).map((options) => {
+  const at = `${name} ${options.from ?? options.range}`;
+  const s = summarizeInsight(sessions, { now, usage, ...options });
+  for (const parts of [s.series.points, s.sessions]) {
+    assert.equal(parts.reduce((n, part) => n + part.calls, 0), s.total.calls, at);
+    assert.equal(parts.reduce((n, part) => n + part.cost.priced, 0), s.total.cost.priced, at);
+    assert.equal(cents(parts.reduce((n, part) => n + money(part.cost), 0)), cents(money(s.total.cost)), at);
+  }
+  for (const cost of [s.total.cost, ...s.series.points.map((p) => p.cost), ...s.sessions.map((r) => r.cost)]) assert.ok(cost.priced <= cost.calls, at);
+  assert.deepEqual([s.modelgo.calls - s.modelgo.unpriced, cents(money(s.modelgo))], [s.total.cost.priced, cents(money(s.total.cost))], at);
+  return [`${options.from ?? options.range}${options.to && options.to !== options.from ? '+' : ''}`, s];
+}));
+
+test('sessions counted in one time zone and looked at in another: every range opens, and a cost is where its call is', () => {
+  // The one call of an evening, half an hour from midnight there: its own hour began the day before.
+  const t = Date.parse('2026-11-01T18:40:00Z');
+  const one = older(inZone('UTC', () => session([[t]])));
+  inZone('Asia/Kolkata', () => {
+    const s = agree([one], [row(t, 1)], t + HOUR, 3, 'one call');
+    assert.deepEqual(['2026-11-01', '2026-11-02', 'all'].map((range) => [s[range].total.calls, money(s[range].total.cost)]), [[1, 1], [0, 0], [1, 1]]);
+  });
+  // A few days of calls, a subagent's among them, each of an amount of its own.
+  const start = Date.parse('2026-10-30T00:05:00Z'), now = start + 5 * 24 * HOUR;
+  const zones = ['UTC', 'Asia/Shanghai', 'Asia/Kolkata', 'Asia/Kathmandu', 'America/New_York', 'Australia/Lord_Howe'];
+  for (const from of zones) for (const to of zones) for (const as of [(kept) => kept, older]) {
+    const usage = [];
+    const sessions = inZone(from, () => ['lead', 'helper'].map((id, k) => {
+      const log = new Log(id, { at: start, ...(k ? { origin: 'subagent', parentSession: 'lead' } : {}) }).use('modelgo', 'gpt-5').begin();
+      for (let time = start + k * 7 * 60_000; time < now; time += 25 * 60_000) { log.time = time; usage.push(row(time, usage.length + 1, { s: id })); log.reply({ wait: 0 }); }
+      const fold = new Fold({ now });
+      for (const event of [log.head, ...log.events]) fold.take(event);
+      return as({ id, sum: JSON.parse(JSON.stringify(brief(fold))) });
+    }));
+    inZone(to, () => {
+      const name = `${from} to ${to}${as === older ? ', older' : ''}`;
+      const s = agree(sessions, usage, now, 7, name);
+      assert.deepEqual([s.all.total.cost.calls, s.all.total.cost.priced, money(s.all.total.cost), s.all.unmatched], [usage.length, usage.length, usage.length * (usage.length + 1) / 2, undefined], name);
+      for (const range of Object.values(s)) for (const part of [range.total, ...range.series.points, ...range.sessions]) assert.equal(part.cost.priced, part.calls, name);
+    });
+  }
+});
+
+test('a kept summary with its hours damaged: every range still opens, and what is in no hour is said to be left over', () => {
+  const t = at(9, 10);
+  const whole = session([[t], [t + 5 * HOUR]]);
+  const usage = [row(t, 1), row(t + 5 * HOUR, 2)];
+  const damaged = (change) => { const one = structuredClone(whole); change(one.sum); const kept = parseKept(`${JSON.stringify({ format: 1, fold: FOLD_VERSION, id: 's', key: {}, sum: one.sum })}\n{}`); assert.ok(kept, 'taken as sound'); return kept; };
+  const first = (sum) => Object.keys(sum.hours)[0];
+  const rekey = (sum, hour) => { const [, ...rest] = JSON.parse(first(sum)); sum.hours[JSON.stringify([hour, ...rest])] = sum.hours[first(sum)]; delete sum.hours[first(sum)]; };
+  const cases = {
+    'the hour of a call': [0, 1, -1, 1e300, t, t + 24 * HOUR, t - 24 * HOUR].map((hour) => [(sum) => { sum.calls[0][8] = hour; }, [2, 2, 3, undefined]]),
+    'an hour of tokens': [t - 48 * HOUR, t + 24 * HOUR, t + 1234, 8.6e15].map((hour) => [(sum) => rekey(sum, hour), [2, 2, 3, undefined]]),
+    'an hour gone': [[(sum) => { delete sum.hours[first(sum)]; }, [1, 1, 2, 1]]],
+    'no hours at all': [[(sum) => { sum.hours = {}; }, [0, 0, 0, 2]]],
+    'the time of a call': [[(sum) => { sum.calls[0][1] = sum.calls[0][2] = 1e300; }, [2, 1, 2, 1]]],
+  };
+  for (const [name, list] of Object.entries(cases)) for (const [change, [calls, priced, amount, left]] of list) {
+    const { all } = agree([damaged(change)], usage, NOW, 4, name);
+    assert.deepEqual([all.total.calls, all.total.cost.priced, money(all.total.cost), all.unmatched], [calls, priced, amount, left], name);
+  }
 });

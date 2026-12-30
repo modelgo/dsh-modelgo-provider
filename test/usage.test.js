@@ -695,3 +695,27 @@ test('days are whole where the clocks go forward at midnight', () => {
     }
   });
 });
+
+test('all the kept calls are in the chart of the whole time, from the day of the first one', async () => {
+  // Calls are kept for 90 × 24 hours: from the middle of a day on, that reaches into a 91st day, and over a change of the clocks into the one before.
+  const own = process.env.TZ;
+  try {
+    for (const [zone, y, m, d, hour, days] of [['Asia/Shanghai', 2026, 4, 30, 12, 91], ['Asia/Kolkata', 2026, 4, 30, 12, 91], ['America/New_York', 2026, 4, 30, 12, 91], ['America/New_York', 2026, 4, 30, 0, 92], ['America/New_York', 2026, 12, 1, 12, 91], ['Asia/Shanghai', 2026, 4, 30, 0, 91]]) {
+      process.env.TZ = zone;
+      const now = new Date(y, m - 1, d, hour, 30).getTime();
+      const rows = [];
+      for (let t = now - 91 * 86_400_000; t <= now; t += 900_000) rows.push(row(t));
+      const file = fileFor();
+      fs.writeFileSync(file, `${rows.map((one) => JSON.stringify(one)).join('\n')}\n`);
+      const kept = await new UsageLog({ file, now: () => now }).rows();
+      const s = summarize(kept, { now, range: 'all' });
+      const at = `${zone} ${dayOf(now)} ${hour}:30`;
+      assert.equal(kept.length, 90 * 96 + 1, at);
+      assert.deepEqual([s.series.points[0].day, s.series.points.at(-1).day, s.series.points.length], [dayOf(kept[0].t), dayOf(now), days], at);
+      assert.deepEqual([s.total.calls, inChart(s)], [kept.length, kept.length], at);
+      assert.equal(new Set(s.series.points.map((p) => p.day)).size, days, at);
+    }
+  } finally {
+    if (own === undefined) delete process.env.TZ; else process.env.TZ = own;
+  }
+});
