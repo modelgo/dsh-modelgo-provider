@@ -1,73 +1,86 @@
 /**
- * The page's words, language by language: nothing left out, and nothing left in another language. The tests beside this
- * one (client.test.js) compare the names at the top of each block; these look at every word below them, and at the words
- * of a voice call, which come in four languages.
+ * The page's words, language by language: nothing left out, nothing empty, and nothing left in another language. The
+ * tests in client.test.js compare the names at the top of each block; these look at every word below them, in the tables
+ * as the page has them once it runs, and at the words of a voice call, which come in four languages.
  */
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import test from 'node:test';
+import { loadClient } from './support/browser.js';
 import { page } from './support/voice-page.js';
 
-const source = fs.readFileSync(new URL('../client.js', import.meta.url), 'utf8');
-/** A table of words as client.js writes it. The names it uses from around it stand for themselves: only the words matter here. */
-const read = (literal) => new Function('around', `with (around) return (${literal})`)(new Proxy({}, {
-  has: (_, name) => typeof name === 'string' && !(name in globalThis),
-  get: (_, name) => (name === Symbol.unscopables ? undefined : name),
-}));
-/** `const NAME = {…}` and every `Object.assign(NAME, {…})`, as one table. */
-const table = (name) => {
-  const parts = [...source.matchAll(new RegExp(`(?:const ${name} = |Object\\.assign\\(${name}, )(\\{\\n[\\s\\S]*?\\n    \\})\\)?;`, 'g'))].map(([, literal]) => read(literal));
-  assert.ok(parts.length, `client.js has no table ${name} any more`);
-  return Object.assign({}, ...parts);
-};
-const kind = (value) => (Array.isArray(value) ? 'list' : typeof value);
-/** Every word of a table by its place in it: a text, or the source of what writes one. */
-const words = (value, at = []) => (['object', 'list'].includes(kind(value)) && value ? Object.entries(value).flatMap(([name, one]) => words(one, [...at, name])) : [[at.join('.'), value]]);
+const { ZH, EN, VOICE, CHECKS } = loadClient({ expose: ['ZH', 'EN', 'VOICE', 'CHECKS'] }).exposed;
 const FOREIGN = { zh: /[ぁ-んァ-ヶ가-힣]/, en: /[ぁ-んァ-ヶ가-힣一-龥]/, ja: /[가-힣]/, ko: /[ぁ-んァ-ヶ一-龥]/ };
-const VOICE = table('VOICE');
 
-test('every word of the page is there in Chinese and in English, however deep in its table, and none is left in the other language', () => {
-  const [zh, en] = [new Map(words(table('ZH'))), new Map(words(table('EN')))];
-  assert.ok(zh.size > 900, `only ${zh.size} words were found`);
-  assert.deepEqual([...zh.keys()].filter((name) => !en.has(name)), [], 'missing in English');
-  assert.deepEqual([...en.keys()].filter((name) => !zh.has(name)), [], 'missing in Chinese');
-  for (const [name, word] of zh) assert.equal(kind(en.get(name)), kind(word), name);
-  for (const [name, word] of en) assert.doesNotMatch(String(word), FOREIGN.en, name);
+const kind = (value) => (Array.isArray(value) ? 'list' : value === null ? 'null' : typeof value);
+/** Every word of a table by its place in it. An element of the page inside a text (a link) counts as its own kind. */
+const words = (value, at = []) => (['object', 'list'].includes(kind(value)) && !value.props ? Object.entries(value).flatMap(([name, one]) => words(one, [...at, name])) : [[at.join('.'), value]]);
+/** Stands for whatever a text is made from: every field of it is itself, and as a number it is `n`. */
+const anything = (n) => { const it = new Proxy(() => it, { get: (_, name) => (name === Symbol.toPrimitive ? () => n : name === Symbol.iterator ? function* () { yield it; } : it), apply: () => it }); return it; };
+/** What a word says: itself, or what it writes about one thing, several and none; not every such call makes sense to it. */
+const says = (word) => {
+  if (kind(word) !== 'function') return [word];
+  const said = [];
+  for (const n of [2, 1, 0]) for (const one of [anything(n), n]) {
+    try { said.push(...words(word(...Array.from({ length: Math.max(1, word.length) }, () => one))).map(([, text]) => text)); } catch { /* it wants something else */ }
+  }
+  return said.filter((text) => kind(text) === 'string');
+};
+/** The same words in both, each with something to say and none in another language. `left`: names `other` may do without. */
+const compare = (all, other, lang, left = []) => {
+  const [first, second] = [new Map(words(all)), new Map(words(other))];
+  assert.deepEqual([...first.keys()].filter((name) => !second.has(name) && !left.includes(name)), [], `missing in ${lang}`);
+  assert.deepEqual([...second.keys()].filter((name) => !first.has(name)), [], `only in ${lang}`);
+  for (const [name, word] of second) assert.equal(kind(word), kind(first.get(name)), `${lang} ${name}`);
+};
+const whole = (table, lang) => {
+  for (const [name, word] of words(table)) {
+    assert.ok(!['undefined', 'null'].includes(kind(word)), `${lang} ${name} is ${word}`);
+    if (kind(word) === 'string') assert.ok(word.trim(), `${lang} ${name} is empty`);
+    for (const text of says(word)) if (kind(text) === 'string') assert.doesNotMatch(text, FOREIGN[lang], `${lang} ${name}`);
+  }
+};
+
+test('every word of the page is there in Chinese and in English, however deep in its table; none is empty or left in the other language', () => {
+  assert.ok(words(ZH).length > 900, `only ${words(ZH).length} words were found`);
+  compare(ZH, EN, 'en');
+  whole(ZH, 'zh');
+  whole(EN, 'en');
+});
+
+test('the self-check says every result in Chinese and in English', () => {
+  assert.ok(words(CHECKS.zh).length > 25);
+  compare(CHECKS.zh, CHECKS.en, 'en');
+  for (const lang of ['zh', 'en']) whole(CHECKS[lang], lang);
 });
 
 test('a voice call has every word it shows in four languages; Japanese and Korean may leave out only what the page shows in Chinese or English', () => {
   // The section on the plugin's page (VoiceSection) and the line that leads to it, never on the bar of a call.
   const section = ['about', 'quick', 'quickAbout', 'bar', 'barAbout', 'hint', 'hintGo', 'tips', 'turnOn', 'today', 'estimate', 'uncounted', 'noSession', 'where', 'needNew', 'needSecure'];
-  const all = new Map(words(VOICE.zh));
-  assert.ok(all.size > 60, `only ${all.size} words were found`);
-  for (const [lang, left] of [['en', []], ['ja', section], ['ko', section]]) {
-    const own = new Map(words(VOICE[lang]));
-    assert.deepEqual([...all.keys()].filter((name) => !own.has(name)), left, `missing in ${lang}`);
-    assert.deepEqual([...own.keys()].filter((name) => !all.has(name)), [], `only in ${lang}`);
-    for (const [name, word] of own) {
-      assert.equal(kind(word), kind(all.get(name)), `${lang} ${name}`);
-      assert.ok(String(word).trim() && !FOREIGN[lang].test(String(word)), `${lang} ${name}: ${word}`);
-    }
+  assert.ok(words(VOICE.zh).length > 60);
+  for (const lang of ['zh', 'en', 'ja', 'ko']) {
+    compare(VOICE.zh, VOICE[lang], lang, ['ja', 'ko'].includes(lang) ? section : []);
+    whole(VOICE[lang], lang);
   }
 });
 
-test('why a call did not start is said in the page\'s language, each reason in words of its own', async () => {
+test('why a call did not start or stopped working: every reason is shown in the page\'s language with its own words, and no two say the same', async () => {
   const codes = Object.keys(VOICE.zh.why);
   assert.ok(codes.includes('NO_FUNDS') && codes.includes('HOST'));
   for (const lang of ['zh', 'en', 'ja', 'ko']) {
-    const said = new Map();
+    const { why, startIn } = VOICE[lang];
+    const by = new Map();
+    for (const code of codes) by.set(why[code], [...by.get(why[code]) ?? [], code]);
+    assert.deepEqual([...by.values()].filter((same) => same.length > 1), [], `${lang}: reasons that read the same`);
     for (const code of codes) {
-      const it = await page({ lang });
+      const [it, open] = [await page({ lang }), await page({ lang })];
+      const shown = ({ bar }) => bar.find((node) => node.props.className === 'mgo-voice-why').map((node) => node.children.flat(Infinity).join(''));
       it.refuse = code;
       await it.start();
-      const [line] = it.bar.find((node) => node.props.className === 'mgo-voice-why').map((node) => node.children.flat(Infinity).join(''));
-      assert.ok(line?.trim() && !FOREIGN[lang].test(line), `${lang} ${code}: ${line}`);
-      said.set(code, line);
+      assert.deepEqual(shown(it), [why[code]], `${lang} ${code}: refused`);
+      await open.open({ problem: code });
+      assert.deepEqual(shown(open), [why[code]], `${lang} ${code}: during a call`);
     }
-    // A reason without words falls back to the general one, which tells the user nothing they can act on.
-    for (const [code, line] of said) if (code !== 'HOST') assert.equal(line === said.get('HOST'), VOICE.zh.why[code] === VOICE.zh.why.HOST, `${lang} ${code}: ${line}`);
-    const button = (await page({ lang })).button.find((node) => node.type === 'button')[0];
-    assert.equal(button.props.title, VOICE[lang].startIn, lang);
-    assert.equal(button.props['aria-label'], button.props.title, lang);
+    const [button] = (await page({ lang })).button.find((node) => node.type === 'button');
+    assert.deepEqual([button.props.title, button.props['aria-label']], [startIn, startIn], lang);
   }
 });

@@ -494,5 +494,8 @@ test('every button and tab says what it says on one line, and the plugin\'s name
   const headers = areas.filter(({ header }) => header);
   assert.equal(headers.length, 2 * 6, 'the usage page has the header');
   // Narrower than this the buttons go below the name, together.
-  for (const { case: name, width, header } of headers) if (width >= 700) assert.ok(header.length >= 2 && header.every((apart) => apart <= 6), `${name} ${width}px: ${header.join(', ')} px apart`);
+  for (const { case: name, width, header } of headers) {
+    assert.equal(header.lines, 1, `${name} ${width}px: the name itself`);
+    if (width >= 700) assert.ok(header.apart.length >= 2 && header.apart.every((px) => px <= 6), `${name} ${width}px: ${header.apart.join(', ')} px apart`);
+  }
 });

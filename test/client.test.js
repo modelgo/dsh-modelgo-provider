@@ -1398,17 +1398,24 @@ test('Token activity spans the row above trend and model mix, grouping only reta
   assert.equal(cells().length, 86, 'no zero usage inferred from missing history');
   assert.match(cells().at(-1), /2027-01-05 · 160 Token · 1 次调用/);
   assert.ok(cells().some((s) => s.startsWith('2026-12-31 · 20 Token')));
-  const chosen = () => page.find((n) => n.type === 'button' && /^(每天|每周|13 周累计)$/.test(textOf(n))).map((n) => [textOf(n), n.props['aria-pressed']]);
-  assert.deepEqual(chosen(), [['每天', true], ['每周', false], ['13 周累计', false]], 'which of the three is shown is marked');
+  /** Which of the three ways to look at it is marked as chosen, read as a page has it: true or "true". */
+  const chosen = () => {
+    const modes = page.find((n) => n.props.role === 'group' && n.props.className === 'mgo-activity-modes')[0].children.flat(Infinity);
+    assert.equal(modes.length, 3);
+    for (const mode of modes) assert.match(String(mode.props['aria-pressed']), /^(true|false)$/, `${textOf(mode)} says whether it is chosen`);
+    return modes.filter((mode) => String(mode.props['aria-pressed']) === 'true').map(textOf);
+  };
+  assert.deepEqual(chosen(), ['每天']);
   button(page, /^每周$/).props.onClick();
   await page.settle();
-  assert.deepEqual(chosen(), [['每天', false], ['每周', true], ['13 周累计', false]]);
+  assert.deepEqual(chosen(), ['每周']);
   assert.equal(cells().length, 13, 'weekly totals exclude the unavailable months');
   assert.match(cells().at(-2), /2026-12-28 – 2027-01-03 · 60 Token · 2 次调用/);
   assert.match(cells().at(-1), /2027-01-04 – 2027-01-05 · 240 Token · 2 次调用/);
   assert.equal(button(page, /^累计总量$/), undefined, 'not a total of all time');
   button(page, /^13 周累计$/).props.onClick();
   await page.settle();
+  assert.deepEqual(chosen(), ['13 周累计']);
   assert.match(cells().at(-1), /2027-01-05 · 300 Token · 4 次调用/);
   assert.match(cells().at(-2), /2027-01-04 · 140 Token · 3 次调用/);
   assert.equal(calls.filter((c) => c.method === 'modelgo.usage').length, 1);
@@ -2365,15 +2372,17 @@ test('with no newer price a hidden model\'s price and discount go, for a reason 
   }
 });
 
-test('while no newer price can be read, the page asks for one about once a minute, not at every look at the clock', async () => {
-  const { at, host: plugin, drawn, asked } = await leftOpen('zh');
-  Object.assign(plugin, { fail: true });
+test('while no newer price can be read, the page asks for one a minute after the last time, each time', async () => {
+  const { at, id, host: plugin, drawn } = await leftOpen('zh');
+  const asked = [];
+  const none = without(plugin.pricing, id);
+  plugin.pricing = () => { asked.push(at.now()); return none; };
   at.sleep(CALM + DAY_MS - 30_000);
-  await at.until(CALM + DAY_MS + 30_000, drawn);
-  const before = asked();
-  await at.until(CALM + DAY_MS + 30_000 + 10 * 60_000, drawn);
-  const times = asked() - before;
-  assert.ok(times >= 6 && times <= 11, `${times} times in ten minutes`);
+  await at.until(CALM + DAY_MS + 10 * 60_000, drawn);
+  assert.ok(asked.length >= 7, `${asked.length} times in ten minutes`);
+  // The page looks at the clock every 20 seconds, so it can be that much late.
+  const waits = asked.slice(1).map((time, i) => (time - asked[i]) / 1000);
+  assert.ok(waits.every((s) => s >= 60 && s <= 80), `seconds between: ${waits.join(', ')}`);
 });
 
 test('a hidden model\'s price runs out also when no model in the catalog has peak hours', async () => {
