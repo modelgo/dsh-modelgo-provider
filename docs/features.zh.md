@@ -6,7 +6,7 @@
 
 ## 密钥和连接
 
-左侧栏 **ModelGo** 页面的顶部常驻显示正在用的密钥（只露开头和末尾几位，如 `mgk_ab…a3f9`）、连接状态，以及**更换密钥**和**控制台**。切到哪个页签都在。还没有密钥时，页面打开在**开始使用**页签。
+左侧栏 **ModelGo** 页面的顶部常驻显示正在用的密钥（只露开头和末尾几位，如 `mgk_ab…a3f9`）、连接状态，以及**更换密钥**和**控制台**。切到哪个页签都在。还没有密钥时，页面打开在**开始使用**页签。对话里密钥失效时，回复下面会说明原因，并给出**更换密钥**按钮。
 
 同一个输入框也在**设置 → 模型**的 [ModelGo](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin) 一行里。已保存的密钥仅显示首尾字符。点击**更换密钥**可输入新密钥。
 

@@ -301,6 +301,21 @@ const noteShows = (el) => `(() => { const tip = ${el}.querySelector('.mgo-hover-
 /** In the page: the middle of an element, scrolled into view. */
 const middle = (el) => `(() => { const el = ${el}; el.scrollIntoView({ block: 'center' }); const box = el.getBoundingClientRect(); return [box.left + box.width / 2, box.top + box.height / 2]; })()`;
 
+/** How far down a page some elements end, one case at a time: [{ name, width, bottoms: { [selector]: px } }]. `selectors`: by case. */
+export const measureFirstView = (chrome, { css, cases, widths, selectors }) => withPage(chrome, {
+  css, width: Math.max(...widths), body: Object.entries(cases).map(([name, html]) => `<div data-case="${esc(name)}" hidden>${html}</div>`).join(''),
+}, async ({ evaluate }) => {
+  const out = [];
+  for (const name of Object.keys(cases)) for (const width of widths) {
+    out.push({ name, width, bottoms: await evaluate(`(() => {
+      for (const one of document.querySelectorAll('[data-case]')) { one.hidden = one.dataset.case !== ${JSON.stringify(name)}; one.style.width = '${width}px'; }
+      const root = document.querySelector('[data-case]:not([hidden])');
+      return Object.fromEntries(${JSON.stringify(selectors[name])}.map((selector) => { const box = root.querySelector(selector)?.getBoundingClientRect(); return [selector, box?.height ? Math.round(box.bottom - root.getBoundingClientRect().top) : -1]; }));
+    })()`) });
+  }
+  return out;
+});
+
 /** Which notes a reader gets to see, pointing at each element of `selector`, reaching it with Tab and tapping it: [{ text, before, hover, key, tap }]. */
 export const measureTips = (chrome, { selector, ...page }) => withPage(chrome, page, async ({ evaluate, move, tap, tab, rested }) => {
   const out = [];

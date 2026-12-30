@@ -69,6 +69,8 @@ export async function page({ enabled = true, lang = 'zh', deny, session = {}, un
       if (name === 'voiceInfo') return { ok: true, value: { available: true, supported: true, writable: true, enabled, idleSeconds: 90, today: { usd: 0, uncounted: 0, calls: 0 }, ...info } };
       if (host && ['voiceAct', 'voiceSound'].includes(name)) return host.answer(name, payload);
       if (name === 'voiceAct' && acts[payload.action]) return acts[payload.action]();
+      // Where the card goes depends on whether anything was called yet.
+      if (name === 'usage') return { ok: true, value: { enabled: false } };
       // The rest of the page is still being read: this test is not about it.
       if (!/voice/i.test(name)) return new Promise(() => {});
       return { ok: true, value: name === 'voiceAct' && payload.action === 'stop' ? { reached: true } : {} };

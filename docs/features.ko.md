@@ -6,7 +6,7 @@
 
 ## 키와 연결
 
-왼쪽 사이드바 **ModelGo** 페이지 상단에는 어느 탭에서든 사용 중인 키(`mgk_ab…a3f9`처럼 앞뒤 몇 글자만), 연결 상태, **Replace key**, **Console**이 항상 표시됩니다. 키가 없으면 **Get started** 탭이 열립니다.
+왼쪽 사이드바 **ModelGo** 페이지 상단에는 어느 탭에서든 사용 중인 키(`mgk_ab…a3f9`처럼 앞뒤 몇 글자만), 연결 상태, **Replace key**, **Console**이 항상 표시됩니다. 키가 없으면 **Get started** 탭이 열립니다. 대화 중 키를 더 이상 쓸 수 없게 되면 답변 아래에 이유와 **Replace key** 버튼을 표시합니다.
 
 같은 입력란이 **Settings → Models**의 [ModelGo](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin) 행에도 있습니다. 저장한 키는 일부만 표시됩니다. **Replace key**를 선택하면 새 키를 입력할 수 있습니다.
 

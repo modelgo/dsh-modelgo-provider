@@ -117,7 +117,8 @@ test('"saved" takes the place of the connection\'s state and gives it back, so n
   assert.doesNotMatch(page.text(), /已保存/);
   assert.deepEqual([parts(), marks()], [before, 1]);
   await save('short');
-  assert.ok(parts().includes('mgo-notice bad'));
+  assert.ok(parts().includes('mgo-glass mgo-key'));
+  assert.match(textOf(within(hero(), (n) => n.props.className === 'mgo-key-form')[0]), /密钥以 mgk_ 开头/, 'right under the field');
 });
 
 test('where the key goes cannot be told: nothing is stored or removed, and the page says so, whatever the error', async () => {
@@ -1459,7 +1460,8 @@ test('the usage page in English, empty, and with estimates off', async () => {
 });
 
 test('no records yet: show first-use actions instead of an empty dashboard', async () => {
-  const none = { usage: { enabled: true, currency: 'USD', file: '/x/usage-modelgo.jsonl', ...summarize([], { now: NOW }) } };
+  const picked = { model: { id: 'gpt-6.2-sol', name: 'gpt-6.2-sol' } };
+  const none = { firstChat: { yours: { mine: true, id: 'gpt-6.2-sol', name: 'gpt-6.2-sol' } }, usage: { enabled: true, currency: 'USD', file: '/x/usage-modelgo.jsonl', ...summarize([], { now: NOW }) } };
   const { page, nav } = await openUsage({ lang: 'zh', answer: usageHost(none), services: ['connection', 'uiConversation', 'uiWorkspace'] });
   // The usage tab only: the price tab, mounted behind it, lists real models.
   let text = '';
@@ -1467,17 +1469,17 @@ test('no records yet: show first-use actions instead of an empty dashboard', asy
   // Under it only the folded self-check.
   text = text.split('连接自检与更新')[0];
   assert.match(text, /已连接，开始第一次对话吧/);
-  assert.match(text, /选择一个 ModelGo 模型并发送消息/);
+  assert.match(text, /模型已经选好，直接发消息/);
   assert.equal(page.find((n) => n.props.className === 'mgo-chart').length, 0);
   assert.doesNotMatch(text, /估算费用 \$0|Token 0|NaN|undefined/);
-  button(page, /^选择模型$/).props.onClick();
+  button(page, /^换一个模型$/).props.onClick();
   await page.settle();
   assert.equal(panel(page, 'models').props.hidden, false);
   button(page, /^用量统计$/).props.onClick();
   await page.settle();
   assert.doesNotMatch(text, /gpt-5|claude|deepseek|示例/i, 'no sample data');
   assert.doesNotMatch(text, /0\.7\.0/, 'no talk of older versions on a fresh start');
-  const start = button(page, /^新建会话$/);
+  const start = button(page, /^用 gpt-6\.2-sol 开始对话$/);
   assert.ok(start);
   start.props.onClick();
   assert.deepEqual(nav, [['startSession']]);
@@ -1487,7 +1489,11 @@ test('no records yet: show first-use actions instead of an empty dashboard', asy
   assert.doesNotMatch(textOf(panel(failed.page, 'usage')), /已连接/);
   const plain = await openUsage({ lang: 'en', answer: usageHost(none) });
   assert.match(plain.page.text(), /Send a message to get started/);
-  assert.equal(button(plain.page, /^New session$/), undefined);
+  assert.equal(button(plain.page, /^Chat with/), undefined);
+  // A host that cannot open a session with a model: the way to the models is the main button.
+  const other = await openUsage({ lang: 'en', answer: usageHost({ ...none, firstChat: picked }) });
+  assert.equal(button(other.page, /^Chat with/), undefined);
+  assert.match(button(other.page, /^Choose models$/).props.className, /primary/);
 });
 
 const VIEW = 'conversation.view#modelgo-session';
@@ -1626,7 +1632,7 @@ test('no session tab while estimates are off, or on a host without session views
   assert.equal(old.slots.has(VIEW), false, 'silently absent');
   assert.ok(old.slots.has(ENTRY), 'the sidebar entry is still there');
   const failing = await openSession({ lang: 'en', answer: async (method) => (method === 'modelgo.pricing' || method === 'pricing' ? { ok: true, value: TABLE } : { ok: false, error: { code: 'boom', message: 'down' } }) });
-  assert.match(failing.view.text(), /Could not load: down Try again/, 'a failed read says so and offers to try again');
+  assert.match(failing.view.text(), /Could not load\. Please try again shortly\. Details down Try again/, 'a failed read says so, with the host\'s words folded, and offers to try again');
 });
 
 test('ranges ask again, and clearing asks first', async () => {

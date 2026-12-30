@@ -31,7 +31,7 @@ The usage DSH shows by itself counts tokens, not money (DSH's `TokenUsage` has n
 
 ## The usage dashboard
 
-**ModelGo** in the left sidebar opens on the **Usage** tab once a key is set. It adds up every call this computer made through ModelGo. With nothing recorded yet, it shows how to start and a **New session** button. Once there are records it looks like this:
+**ModelGo** in the left sidebar opens on the **Usage** tab once a key is set. It adds up every call this computer made through ModelGo. With nothing recorded yet, it shows two buttons, **Chat with …** and **Choose another model** (see [Which model a first conversation uses](#which-model-a-first-conversation-uses)). Once there are records it looks like this:
 
 <img alt="The Usage tab of the ModelGo page, last 7 days: the Voice call card at the top, switched off; then the saving against official prices, then estimated cost, tokens, calls, cache hits and what the cache saved; below, the Token Activity cells, laid out over 12 months with records for the last 13 weeks, then the usage trend and the split by model" src="images/screenshot-usage-en.png" width="100%">
 
@@ -54,6 +54,21 @@ The usage DSH shows by itself counts tokens, not money (DSH's `TokenUsage` has n
 <img alt="A custom range on the ModelGo usage dashboard: Custom is selected, with From and To date fields; under them, only the last 90 days can be chosen because older records are deleted; the totals and the chart cover the chosen days" src="images/screenshot-usage-range-en.png" width="100%">
 
 <img alt="Request performance: average first output, average duration, output speed and failure rate; a bar for the response time breakdown (first output wait, reasoning, text generation, tool arguments, other); then a table of each model with its average, P50 and P95 first output, output speed, failure rate and calls" src="images/screenshot-usage-timing-en.png" width="100%">
+
+## Which model a first conversation uses
+
+**Chat with …** uses your current default model if it is in the model list now and can chat. If that cannot be confirmed, it uses a recommended one: the best scored of those that set little aside for a usual first question in a new session. The page then says that clicking changes your default model. If no recommended model can be used, the button is **Choose models** instead.
+
+The plugin makes that recommended model the default for new sessions by itself, at most once per profile, when all of this is true:
+
+- You just saved a key on the page, or just opened DSH’s chat page. Starting DSH alone, the SDK and command-line calls never do it.
+- The default model is still the one DSH ships with, and the plugin has not seen you change it.
+- The model list was just read with the current key, and ModelGo is not switched off.
+- Besides ModelGo, DSH has only its own providers, none with a key or signed in. If another plugin brings a provider, whether or not it works now, nothing is set. If one of DSH’s own cannot be checked, it is checked again a few seconds later, and then left alone.
+
+It is usually set about a second after the page opens. In DSH’s **New session**, wait until the model name shows beside the message box before you send; a message sent earlier fails and is not sent again. Where nothing was set, start with the button on the ModelGo page.
+
+After that it is never set again, whether you change it or clear it. The plugin sees only the present settings: a model you chose and cleared before installing it cannot be noticed, nor can a provider that another plugin adds only after the check. When you remove the key or the plugin, this default stays in DSH; change it in the model picker.
 
 ## The session's ModelGo tab
 

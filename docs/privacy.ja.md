@@ -17,10 +17,11 @@
   - `plugin-data/dsh-modelgo-provider/models-modelgo.json`、モード `600`：モデル一覧と、キャッシュが現在のキーのものかを判定するためのキーの一方向ダイジェスト。キー自体は含みません。
   - `plugin-data/dsh-modelgo-provider/prices-modelgo.json`、モード `600`：ウェブサイトの価格カタログのコピー。
   - `plugin-data/dsh-modelgo-provider/seen-models-modelgo.json`、モード `600`：確認済みのモデルの ID（件数の表示中に Models タブを開いたもの、または初回実行時にすでにあったもの）。次回、何が新しいかを判断するために使います。
+  - `plugin-data/dsh-modelgo-provider/first-model-<profile>.json` と `called.json`、モード `600`：二つの目印。一つはこのプロファイルの既定のモデルが設定済みであること、もう一つは費用の推定がオフのときに ModelGo を使ったことを示します。モデル名、時刻、キーは含みません。
   - `plugin-data/dsh-modelgo-provider/usage-modelgo.jsonl` とそのアーカイブ `usage-modelgo.*.jsonl`、モード `600`：使用量の記録（時刻、セッション ID、モデル、トークン数、推定費用と通貨、比較できる場合は公式価格での費用、所要時間と失敗の分類、入力の分類ごとの推定トークン数。会話、エラーの本文、キーは含みません）。全体が 90 日を過ぎるか最新 50,000 件から外れたアーカイブは削除します。ダッシュボードから消去できます。
   - `plugin-data/dsh-modelgo-provider/images/`：画像ツールで作った画像。各ファイルのモードは `600` で、ご自身で削除するまで残ります。
   - `plugin-data/dsh-modelgo-provider/updates-<profile>.json`：プロファイルごとの更新記録（プロファイルが分からないときは `updates-_unknown.json`）。最後に確認した時刻、更新可能なバージョン、前回の更新の結果、失敗時に DSH が伝えた理由を含み、ユーザーに関する情報は含みません。その横に一時的に `updates-<profile>.<id>.receipt.json` が置かれることがあります。DSH に停止された旧バージョンの ModelGo が残した 1 回の更新への DSH の応答で、読み取ると削除します。
-  - プロファイルの `cordis.patch.yml`：プラグインページでの選択（表示するモデル、名前、画像ツール、ピーク料金の通知）。キーは含みません。
+  - プロファイルの `cordis.patch.yml`：プラグインページでの選択（表示するモデル、名前、画像ツール、ピーク料金の通知）。キーは含みません。既定のモデルを選んだことがなく、ほかのプロバイダーの追加や設定もない場合は、新しいセッションの既定のモデルも DSH を通じてここに記録します（[一度だけ](costs.ja.md#最初の会話で使うモデル)）。
 
 ## Insight が読み取る内容と保存する内容
 

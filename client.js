@@ -124,6 +124,16 @@ window.__ModuleLoader__.load({
       usageHelp: '调用后，你可以在这里查看 Token 用量和估算费用。',
       welcome: '已连接，开始第一次对话吧',
       startHint: '选择一个 ModelGo 模型并发送消息。',
+      startNone: '推荐的模型里没有这个密钥能用的。点“选择模型”，在列表里找一个，再点它的“开始会话”。',
+      startOff: 'ModelGo 在配置里被关掉了（sites.modelgo.enabled）。打开后才能用它的模型对话。',
+      startInstead: (name, was) => `没能确认现在的默认模型 ${was} 能用。点一下会打开新会话，并把默认模型换成 ${name}。`,
+      firstWith: (name) => `用 ${name} 开始对话`,
+      startFinding: '正在选模型…',
+      startOther: '换一个模型',
+      startPicked: '点一下就会打开新会话，模型已经选好。它也会成为新会话的默认模型。',
+      startReady: '模型已经选好，直接发消息就能聊。',
+      startYours: '这是你现在的默认模型，不会改动。',
+      savedDefault: (name) => `新会话默认用 ${name}。`,
       byTokens: '按 Token',
       byCost: '按费用',
       byCalls: '按调用次数',
@@ -142,7 +152,15 @@ window.__ModuleLoader__.load({
       getKey: '获取密钥',
       empty: '请先粘贴密钥。',
       badFormat: '密钥以 mgk_ 开头，且不含空格。请检查是否粘贴完整。',
-      auth: '这个密钥无效。请确认它没有被删除。',
+      auth: '这个密钥无效，可能没有复制完整，或者已经被删除。',
+      forbidden: 'ModelGo 认得这个密钥，但它没有读取模型列表的权限。请在控制台检查它的权限；用的是团队的密钥时，请联系管理员。',
+      savedLater: '后来又保存或移除过一次，以后一次为准。',
+      turnFailed: '没能联系上 DSH，请再试一次。',
+      server: 'ModelGo 暂时出错了，请稍后重试。',
+      listFailed: '没能读取 ModelGo 的模型列表，请稍后重试。',
+      details: '详细信息',
+      checkKeys: '去控制台核对或新建密钥',
+      storedRefused: '已保存的密钥不能用了：可能已经被删除或停用。换一个密钥就能继续用。',
       network: '无法连接 ModelGo，请检查网络后重试。',
       notSaved: (m) => `密钥没有保存：${m}`,
       notRemoved: (m) => `密钥没有移除：${m}`,
@@ -298,6 +316,7 @@ window.__ModuleLoader__.load({
         billing_insufficient: 'ModelGo 账户余额不足，这次调用没有成功。充值后，在输入框里再发一次消息继续；用的是团队的密钥时，请联系管理员充值。',
         reservation_exceeds_funds: '余额已用完，或不够预留这次请求：ModelGo 会先按最大输出预留费用。请充值后，在输入框里再发一次消息；还有余额时，也可以换一个便宜些的模型。用的是团队的密钥时，请联系管理员充值。',
       },
+      keyRefused: 'ModelGo 没有接受这个密钥：可能已经被删除或停用。换一个密钥，再发一次消息。',
       blockedRetry: '重试（发一条“继续”）',
       blockedQueued: '已有排队中的消息，这里不再发送。',
       blockedRetrySays: '继续',
@@ -308,7 +327,7 @@ window.__ModuleLoader__.load({
       imageTopup: '充值后，在对话里再说一次要画什么。',
       enterKey: '填写密钥',
       setupConsole: 'ModelGo 控制台',
-      setupSteps: (link) => [['在 ', link, ' 创建一个 API 密钥（以 mgk_ 开头）。'], '粘贴到下面，点“验证并保存”。', '回到对话，在模型选择器里选 ModelGo 的模型。'],
+      setupSteps: (link) => [['在 ', link, ' 创建一个 API 密钥（以 mgk_ 开头）。'], '粘贴到上面，点“验证并保存”。', '点“开始对话”，直接发消息。'],
       promo: ['最高省 70%（相对厂商官方价）', '一个 Key 用 100+ 模型', '兼容 OpenAI · Anthropic · Gemini 等协议', 'SLA 99.5%'],
       promoLabel: 'ModelGo 的优势',
       loading: '正在读取…',
@@ -316,6 +335,7 @@ window.__ModuleLoader__.load({
       needKey: '保存 API 密钥后可用。',
       saveFailed: (m) => `没有保存：${m}`,
       loadFailed: (m) => `读取失败：${m}`,
+      loadFailedPlain: '读取失败，请稍后重试。',
       readOnly: '当前 DSH 不允许在这里修改配置。',
 
       modelsCount: (a, b) => `显示 ${a} / ${b}`,
@@ -622,7 +642,6 @@ window.__ModuleLoader__.load({
       usageColTime: '时间',
       usageColModel: '模型',
       usageColCost: '估算',
-      usageNewSession: '新建会话',
       sessionTab: 'ModelGo',
       sessionTitle: '本会话用量',
       sessionSettings: '设置',
@@ -802,6 +821,16 @@ window.__ModuleLoader__.load({
       usageHelp: 'Token usage and cost estimates will appear here.',
       welcome: 'Send a message to get started',
       startHint: 'Pick a ModelGo model in a conversation.',
+      startNone: 'None of the recommended models can be used with this key. Open Choose models, find one in the list, then use its New chat button.',
+      startOff: 'ModelGo is switched off in the configuration (sites.modelgo.enabled). Switch it on to chat with its models.',
+      startInstead: (name, was) => `Your current default model, ${was}, could not be confirmed as usable. This opens a new session and makes ${name} the default instead.`,
+      firstWith: (name) => `Chat with ${name}`,
+      startFinding: 'Choosing a model…',
+      startOther: 'Choose another model',
+      startPicked: 'Opens a new session with this model selected. It also becomes the default for new sessions.',
+      startReady: 'The model is already selected. Just send a message.',
+      startYours: 'This is your current default model. It stays as it is.',
+      savedDefault: (name) => `New sessions use ${name} by default.`,
       byTokens: 'By tokens',
       byCost: 'By cost',
       byCalls: 'By calls',
@@ -820,7 +849,15 @@ window.__ModuleLoader__.load({
       getKey: 'Get a key',
       empty: 'Paste a key first.',
       badFormat: 'A key starts with mgk_ and has no spaces. Check that it was pasted completely.',
-      auth: 'This key is not valid. Check that it has not been deleted.',
+      auth: 'This key is not valid. It may not have been copied in full, or it may have been deleted.',
+      forbidden: 'ModelGo knows this key, but it has no permission to read the model list. Check its permissions in the console; with a team\'s key, ask your admin.',
+      savedLater: 'the key was saved or removed again since, and the later one holds.',
+      turnFailed: 'DSH could not be reached. Try again.',
+      server: 'ModelGo ran into a problem. Please try again shortly.',
+      listFailed: 'Could not read the ModelGo model list. Please try again shortly.',
+      details: 'Details',
+      checkKeys: 'Check or create keys in the console',
+      storedRefused: 'The saved key no longer works: it may have been deleted or disabled. Replace it to go on.',
       network: 'Could not reach ModelGo. Check your network and try again.',
       notSaved: (m) => `The key was not saved: ${m}`,
       notRemoved: (m) => `The key was not removed: ${m}`,
@@ -976,6 +1013,7 @@ window.__ModuleLoader__.load({
         billing_insufficient: 'The ModelGo account balance is too low, so this call did not go through. Top up, then send your message again from the message box. With a team\'s key, ask your admin to top up.',
         reservation_exceeds_funds: 'Your balance is used up, or cannot cover this request: the cost of the longest possible reply is set aside first. Top up, then send your message again from the message box; with balance left, a cheaper model may do. With a team\'s key, ask your admin to top up.',
       },
+      keyRefused: 'ModelGo did not accept this key: it may have been deleted or disabled. Replace the key, then send your message again.',
       blockedRetry: 'Try again (sends "Continue")',
       blockedQueued: 'A message is already waiting in the queue, so nothing more is sent here.',
       blockedRetrySays: 'Continue',
@@ -986,7 +1024,7 @@ window.__ModuleLoader__.load({
       imageTopup: 'After topping up, ask for the picture again in the conversation.',
       enterKey: 'Enter key',
       setupConsole: 'ModelGo console',
-      setupSteps: (link) => [['Create an API key in the ', link, ' (it starts with mgk_).'], 'Paste it below and choose “Verify and save”.', 'Back in a conversation, pick a ModelGo model in the model picker.'],
+      setupSteps: (link) => [['Create an API key in the ', link, ' (it starts with mgk_).'], 'Paste it above and choose “Verify and save”.', 'Choose “Chat with …” and send a message.'],
       promo: ['Save up to 70% (vs. vendors\' official prices)', '100+ models with one key', 'OpenAI, Anthropic, Gemini & more APIs', '99.5% SLA'],
       promoLabel: 'Why ModelGo',
       loading: 'Loading…',
@@ -994,6 +1032,7 @@ window.__ModuleLoader__.load({
       needKey: 'Available once an API key is saved.',
       saveFailed: (m) => `Not saved: ${m}`,
       loadFailed: (m) => `Could not load: ${m}`,
+      loadFailedPlain: 'Could not load. Please try again shortly.',
       readOnly: 'This DSH does not allow changing the configuration here.',
 
       modelsCount: (a, b) => `${a} of ${b} shown`,
@@ -1299,7 +1338,6 @@ window.__ModuleLoader__.load({
       usageColTime: 'Time',
       usageColModel: 'Model',
       usageColCost: 'Estimate',
-      usageNewSession: 'New session',
       sessionTab: 'ModelGo',
       sessionTitle: 'Session usage',
       sessionSettings: 'Settings',
@@ -2102,6 +2140,12 @@ window.__ModuleLoader__.load({
       .mgo-blocked .mgo-grow{flex:1 1 300px}
       .mgo-blocked .mgo-btn{height:28px;font-size:12px}
       .mgo-key{display:flex;flex-direction:column;gap:8px}
+      .mgo-key-form{display:flex;flex-direction:column;gap:8px;align-self:stretch;text-align:left}
+      .mgo-said{text-align:center;font-size:13px}
+      .mgo-said:empty{margin-bottom:-16px}
+      .mgo-said-detail{margin-top:4px;color:var(--mgo-ink2)}
+      .mgo-said-detail summary{cursor:pointer;width:max-content;max-width:100%}
+      .mgo-said-detail code{display:block;margin-top:4px;font-size:11px;overflow-wrap:anywhere;white-space:pre-wrap}
       .mgo-hero .mgo-notice{background:var(--mgo-glass)}
 
       .mgo-tabs{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;padding:4px;border-radius:12px;background:var(--mgo-soft)}
@@ -2593,18 +2637,23 @@ window.__ModuleLoader__.load({
       [data-mgo-panel] .mgo-tabs .mgo-tab:hover{color:var(--mgo-blue-text)}
       [data-mgo-panel] .mgo-tabs .mgo-tab[aria-selected=true]{color:var(--mgo-blue-text);background:none;border-bottom-color:var(--mgo-blue);font-weight:600}
       [data-mgo-panel] .mgo-panel{gap:16px;padding-top:6px}
-      [data-mgo-panel] .mgo-welcome,[data-mgo-panel] .mgo-setup{align-items:center;display:flex;flex-direction:column;justify-content:center;text-align:center;gap:10px;align-self:center;min-height:clamp(360px,58vh,640px);width:min(100%,500px);border:0;padding:22px 0}
+      [data-mgo-panel] .mgo-welcome,[data-mgo-panel] .mgo-setup{align-items:center;display:flex;flex-direction:column;justify-content:center;text-align:center;gap:10px;align-self:center;width:min(100%,560px);border:0;padding:4px 0 22px}
       [data-mgo-panel] .mgo-setup .mgo-row{width:100%}
       [data-mgo-panel] .mgo-setup :is(.mgo-steps,.mgo-label){text-align:left;align-self:stretch}
-      [data-mgo-panel] .mgo-welcome h3,[data-mgo-panel] .mgo-setup h3{font-size:22px;letter-spacing:-.4px;margin-top:8px;font-weight:600}
+      [data-mgo-panel] :is(.mgo-welcome,.mgo-setup) .mgo-scene{width:min(220px,100%);margin-top:14px}
+      [data-mgo-panel] .mgo-setup .mgo-scene{width:min(150px,100%)}
+      [data-mgo-panel] .mgo-welcome h3,[data-mgo-panel] .mgo-setup h3{font-size:22px;letter-spacing:-.4px;margin-top:0;font-weight:600}
       [data-mgo-panel] .mgo-welcome p{color:var(--mgo-ink2);font-size:14px;line-height:1.8}
-      [data-mgo-panel] .mgo-welcome .mgo-row{margin-top:14px;justify-content:center}
+      [data-mgo-panel] .mgo-welcome .mgo-row{margin-top:6px;justify-content:center;max-width:100%}
       [data-mgo-panel] .mgo-welcome .mgo-btn{font-size:14px;height:39px;padding-inline:17px}
+      [data-mgo-panel] .mgo-welcome .mgo-first-chat{max-width:100%;min-width:0}
+      .mgo-first-chat>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       [data-mgo-panel] .mgo-welcome .quiet{font-size:12px;padding:0 6px;border:0}
       .mgo-scene{width:min(340px,100%);position:relative;aspect-ratio:2;isolation:isolate}
       .mgo-scene::before,.mgo-scene::after{content:"";position:absolute;inset:7% 6%;border:1px solid color-mix(in srgb,var(--mgo-blue-text) 19%,transparent);border-radius:50%;transform:rotate(-14deg);z-index:-1}
       .mgo-scene::after{inset:18% 16%;border-style:dashed;background:radial-gradient(ellipse,color-mix(in srgb,var(--mgo-blue) 8%,transparent),transparent 70%)}
       .mgo-orb{position:absolute;width:14%;aspect-ratio:1;display:grid;place-items:center;border-radius:30%;background:white;border:1px solid #e7e9f0;box-shadow:0 6px 18px #3055ad10,0 2px 4px #30447c09}
+      .mgo-orb>*{width:67%!important;height:67%!important}
       .mgo-orb:nth-child(1){top:20%;left:12%;transform:rotate(-11deg)}
       .mgo-orb:nth-child(2){top:6%;right:12%;transform:rotate(10deg)}
       .mgo-orb:nth-child(3){bottom:0;left:23%;transform:rotate(8deg)}
@@ -2813,7 +2862,6 @@ window.__ModuleLoader__.load({
         [data-mgo-panel] .mgo-tabs .mgo-tab svg{display:none}
         [data-mgo-panel] .mgo-tabs .mgo-tab{font-size:13px}
         [data-mgo-panel] .mgo-brand{min-width:0;flex-wrap:wrap}
-        [data-mgo-panel] .mgo-scene{width:min(245px,100%)}
         [data-mgo-panel] .mgo-key-display{order:3}
         .mgo-x:nth-child(even){display:none}
         :is([data-mgo-panel],.mgo-session-view) :is(.mgo-usage-hero,.mgo-in-tiles) .mgo-tile{padding-inline:10px}
@@ -3270,17 +3318,67 @@ window.__ModuleLoader__.load({
     /** Turn a Host refusal into something a person can act on. */
     const explain = (t, message) => {
       const text = String(message ?? '');
+      if (/\bHTTP 403\b/.test(text)) return t.forbidden;
       if (/\b(401|403)\b|AUTH|unauthori[sz]ed/i.test(text)) return t.auth;
       if (/timed out|network error|UNREACHABLE|TIMEOUT|ENOTFOUND|ECONN/i.test(text)) return t.network;
+      if (/\bHTTP 5\d\d\b/.test(text)) return t.server;
       return text || t.refused;
+    };
+    /**
+     * The same for a model list that could not be read: always in the page's own words, with what was said (an HTTP status,
+     * an address) as `detail`, folded. `keys`: the way to the console's keys helps.
+     */
+    const explainList = (t, message) => {
+      const [raw, text] = [String(message ?? ''), explain(t, message)];
+      if (text === t.auth || text === t.forbidden) return { text, keys: true };
+      if (text === t.network) return { text };
+      return { text: text === t.server ? text : t.listFailed, ...(raw ? { detail: raw } : {}) };
     };
 
     /** Good news leaves by itself; a problem stays until something is done about it. */
     const useFading = (message, setMessage) => useEffect(() => {
-      if (message?.kind !== 'ok') return undefined;
+      if (message?.kind !== 'ok' || message.stay) return undefined;
       const timer = setTimeout(() => setMessage(undefined), 6000);
       return () => clearTimeout(timer);
     }, [message]);
+
+    /**
+     * A turn at saving or removing the key, taken when it is asked for. The Host keeps the order, over every page of it that
+     * is open (lib/panel.js `keyTurn`): `go()` says whether this is still the last one asked for, and `done()` lets the next on.
+     * Where the Host cannot be asked, or does not say so, nothing may be written: `go()` answers undefined.
+     * Without the plugin's own calls the order is kept within this page.
+     */
+    let localTurns = 0;
+    const keyTurn = async (call) => {
+      const local = localTurns += 1;
+      const ask = async (payload) => { try { return await call('keyTurn', payload); } catch { return undefined; } };
+      const turn = call ? (await ask({ step: 'take' }))?.turn : undefined;
+      let held = false;
+      return {
+        go: async () => {
+          if (!call) return local === localTurns;
+          if (!Number.isInteger(turn)) return undefined;
+          const go = (await ask({ step: 'store', turn }))?.go;
+          // No answer may still be a yes given: it is handed back too, so that the next one does not wait for it.
+          held = go !== false;
+          return typeof go === 'boolean' ? go : undefined;
+        },
+        done: () => { if (held) { held = false; void ask({ step: 'done', turn }); } },
+      };
+    };
+
+    /**
+     * Asks the Host to give new conversations a model where nobody ever chose one (index.js `setFirst`): once a key was saved
+     * here, and once when DSH's page opens (`opened`). Not certain yet: asked once more a little later, behind whatever goes on. Pages hear of it.
+     */
+    const FIRST_AGAIN_MS = 4000;
+    const firstSet = new Set();
+    const setFirstModel = async (call, { opened = false, again = true } = {}) => {
+      let answer;
+      try { answer = await call('firstModel', { opened }); } catch { /* the main button does without it */ }
+      if (answer?.set) for (const listener of [...firstSet]) listener();
+      if (answer?.later && again) setTimeout(() => void setFirstModel(call, { opened, again: false }), FIRST_AGAIN_MS);
+    };
 
     /**
      * The stored key as one place on screen sees it: whether there is one, whether
@@ -3339,14 +3437,16 @@ window.__ModuleLoader__.load({
         if (!told && /MISSING_CREDENTIAL|no key set/i.test(String(answer.message))) { setOverride(undefined); setProbed(false); setProblem(undefined); return false; }
         setProbed(true);
         setCount(undefined);
-        setProblem(explain(t, answer.message));
+        setProblem(explainList(t, answer.message));
         return false;
       };
 
       useEffect(() => {
         if (!mine || (result && result.kind !== 'bad') || (told ? !configured : override !== undefined || probed !== undefined)) return undefined;
         void check();
-        return () => { turn.current += 1; };
+        const own = turn.current;
+        // Only the check started here is given up. One asked for since took the number off the screen and is the one to put it back.
+        return () => { if (turn.current === own) turn.current += 1; };
       }, [configured, keyConfigured]);
 
       /** `keyRef()`, or undefined once the page says what was not done and why, whatever the error. */
@@ -3355,29 +3455,40 @@ window.__ModuleLoader__.load({
       const save = async () => {
         const value = key.trim();
         if (!value) { setResult({ kind: 'bad', text: t.empty }); return false; }
-        if (!looksLikeKey(value)) { setResult({ kind: 'bad', text: t.badFormat }); return false; }
+        if (!looksLikeKey(value)) { setResult({ kind: 'bad', text: t.notSaved(t.badFormat) }); return false; }
         setBusy(true);
         setResult(undefined);
-        const refused = (message) => { const text = explain(t, message); setResult({ kind: 'bad', text: text === t.network ? t.notSaved(text) : text }); return false; };
+        const refused = (message) => { const why = explainList(t, message); setResult({ kind: 'bad', ...why, text: t.notSaved(why.text) }); return false; };
+        const first = !configured;
+        const turnOf = await keyTurn(call);
         try {
           const answer = await listModels(value);
           if (!answer.ok) return refused(answer.message);
           const ref = await refOr(t.notSaved);
           if (!ref) return false;
+          const go = await turnOf.go();
+          if (!go) { setResult({ kind: 'bad', text: t.notSaved(go === false ? t.savedLater : t.turnFailed) }); return false; }
           const stored = await remote.credentials.set(ref, value);
-          if (!stored.ok) { setResult({ kind: 'bad', text: stored.error?.message ?? t.refused }); return false; }
+          if (!stored.ok) { setResult({ kind: 'bad', text: t.notSaved(stored.error?.message ?? t.refused) }); return false; }
+          turnOf.done();
           turn.current += 1;
           setKey('');
           setOverride(true);
           setProblem(undefined);
           const count = await usable(answer.count);
           setCount(count);
+          // New sessions have a ModelGo model from here on, unless the user has one of their own: said only when it is so.
+          let start;
+          if (count !== 0 && call) await setFirstModel(call);
+          if (count !== 0) try { start = (await call?.('firstChat'))?.yours; } catch { /* the main button asks again */ }
           onChange?.();
-          setResult(count !== 0 ? { kind: 'ok', text: t.saved(count) } : { kind: 'warn', text: t.savedEmpty });
+          // The first key's field gives way to the main button: what is said takes its place there, and stays.
+          setResult({ ...(count !== 0 ? { kind: 'ok', text: [t.saved(count), start?.mine ? t.savedDefault(start.name) : ''].filter(Boolean).join(t === ZH ? '' : ' ') } : { kind: 'warn', text: t.savedEmpty }), ...(first ? { stay: true } : {}) });
           return true;
         } catch (error) {
           return refused(error?.message);
         } finally {
+          turnOf.done();
           setBusy(false);
         }
       };
@@ -3385,9 +3496,12 @@ window.__ModuleLoader__.load({
       const remove = async () => {
         setBusy(true);
         setResult(undefined);
+        const turnOf = await keyTurn(call);
         try {
           const ref = await refOr(t.notRemoved);
           if (!ref) return false;
+          const go = await turnOf.go();
+          if (!go) { setResult({ kind: 'bad', text: t.notRemoved(go === false ? t.savedLater : t.turnFailed) }); return false; }
           const removed = await remote.credentials.unset(ref);
           if (removed && removed.ok === false) { setResult({ kind: 'bad', text: removed.error?.message ?? t.refused }); return false; }
           turn.current += 1;
@@ -3401,29 +3515,34 @@ window.__ModuleLoader__.load({
           setResult({ kind: 'bad', text: explain(t, error?.message) });
           return false;
         } finally {
+          turnOf.done();
           setBusy(false);
         }
       };
 
       return {
-        configured, known: told || override !== undefined || probed !== undefined, count, problem, result, busy, check, save, remove,
+        configured, known: told || override !== undefined || probed !== undefined, count, problem: problem?.text, trouble: problem, result, busy, check, save, remove,
         value: key, edit: (next) => { setKey(next); setResult(undefined); }, forget: () => { setKey(''); setResult(undefined); },
       };
     }
 
     /** The key field with its buttons. `onDone` hears about a saved or removed key; `onCancel` adds a way out. */
     function KeyForm({ t, k, id, autoFocus, onDone, onCancel, allowRemove = k.configured }) {
-      return h('form', {
+      const wrong = k.result && k.result.kind !== 'ok' && !k.result.stay ? k.result : undefined;
+      return h('div', { className: 'mgo-key-form' }, h('form', {
         className: 'mgo-row',
         onSubmit: (event) => { event.preventDefault(); if (!k.busy) void k.save().then((ok) => { if (ok) onDone?.(); }); },
       },
       h('input', {
         id, className: 'mgo-input', type: 'password', autoComplete: 'new-password', spellCheck: false, autoFocus,
         value: k.value, readOnly: k.busy, placeholder: k.configured ? t.placeholderReplace : t.placeholder,
+        'aria-invalid': wrong?.kind === 'bad' ? true : undefined, 'aria-describedby': wrong ? `${id}-said` : undefined,
         onChange: (event) => k.edit(event.target.value),
       }),
       h('button', { type: 'submit', className: 'mgo-btn primary', disabled: k.busy || k.value.trim() === '' }, k.busy ? t.saving : t.save),
-      h(KeyActions, { t, k, onDone, onCancel, allowRemove }));
+      h(KeyActions, { t, k, onDone, onCancel, allowRemove })),
+      // Right under the field, in view with it.
+      h(Message, { t, id: `${id}-said`, value: wrong }));
     }
 
     function KeyActions({ t, k, onDone, onCancel, onReplace, allowRemove }) {
@@ -3473,6 +3592,9 @@ window.__ModuleLoader__.load({
       return consoleHref(href, true) ? [h(TopupLink, { key: 'topup', t, href, className }), after] : null;
     }
 
+    /** Why the stored key does not work. */
+    const storedTrouble = (t, k) => ({ kind: 'bad', ...k.trouble, text: k.problem === t.auth ? t.storedRefused : t.storedBroken(k.problem) });
+
     /** The key field in Settings → Models. */
     function ModelGoCard(props) {
       const t = strings();
@@ -3490,7 +3612,7 @@ window.__ModuleLoader__.load({
       if (!mine) return null;
 
       if (k.configured && !editing) {
-        const message = k.result ?? (k.problem ? { kind: 'bad', text: t.storedBroken(k.problem) } : null);
+        const message = k.result ?? (k.problem ? storedTrouble(t, k) : null);
         return h('div', { className: 'mgo-card' },
           h('div', { className: 'mgo-row mgo-stored' },
             h('div', { className: 'mgo-row mgo-stored-info' },
@@ -3498,7 +3620,7 @@ window.__ModuleLoader__.load({
               !message && k.count !== null ? h('span', { className: 'mgo-stored-count', role: 'status' },
                 k.count === undefined ? t.checking : t.ready(k.count)) : null),
             h(KeyActions, { t, k, allowRemove: true, onReplace: () => { k.forget(); setEditing(true); } })),
-          h(Message, { value: message }));
+          h(Message, { t, value: message }));
       }
       return h('div', { className: 'mgo-card' },
         h('div', { className: 'mgo-head' },
@@ -3506,10 +3628,16 @@ window.__ModuleLoader__.load({
           h(ConsoleLink, { t, place: 'settingsKey', className: 'mgo-link' }, t.getKey)),
         h(KeyForm, { t, k, id: 'mgo-key-settings', autoFocus: editing, allowRemove: false,
           onCancel: editing ? () => { k.forget(); setEditing(false); } : undefined }),
-        h(Message, { value: k.result }));
+        k.result?.kind === 'ok' ? h(Message, { value: k.result }) : null);
     }
 
-    const Message = ({ value }) => (value ? h('div', { className: `mgo-msg ${value.kind}`, role: value.kind === 'bad' ? 'alert' : 'status' }, value.text) : null);
+    /** What was said, folded: an HTTP status or an address, for whoever is asked for help. */
+    const Detail = ({ t, text }) => (text ? h('details', { className: 'mgo-said-detail' }, h('summary', null, t.details), h('code', null, text)) : null);
+    /** One result. With `detail` or `keys` ({@link explainList}) it needs `t`. */
+    const Message = ({ t, id, value }) => (value ? h('div', { id, className: `mgo-msg ${value.kind}` },
+      h('span', { role: value.kind === 'bad' ? 'alert' : 'status' }, value.text),
+      value.keys ? [' ', h(ConsoleLink, { key: 'keys', t, place: 'setupKey', className: 'mgo-link' }, t.checkKeys)] : null,
+      h(Detail, { t, text: value.detail })) : null);
 
     // ------------------------------------------------------- the plugin's own calls
 
@@ -3573,8 +3701,10 @@ window.__ModuleLoader__.load({
     function Pending({ t, state }) {
       if (!state.error) return h('p', { className: 'mgo-empty', role: 'status' }, t.loading);
       if (noKey(state.error)) return h('p', { className: 'mgo-empty' }, t.needKey);
+      const said = describe(t, state.error);
+      const raw = String(state.error?.message ?? '');
       return h('div', { className: 'mgo-notice bad' },
-        h('span', { className: 'mgo-grow', role: 'alert' }, t.loadFailed(describe(t, state.error))),
+        h('div', { className: 'mgo-grow' }, h('span', { role: 'alert' }, said === raw || said === t.refused ? t.loadFailedPlain : t.loadFailed(said)), h(Detail, { t, text: said === raw || said === t.server ? raw : undefined })),
         h('button', { type: 'button', className: 'mgo-btn', onClick: () => void state.load() }, t.retry));
     }
 
@@ -4841,11 +4971,12 @@ window.__ModuleLoader__.load({
     function SetupPanel({ t, k }) {
       const consoleLink = h(ConsoleLink, { key: 'console', t, place: 'setupKey', className: 'mgo-link' }, t.setupConsole);
       return h('div', { className: 'mgo-glass mgo-setup' },
-        h(Scene, { setup: true }),
+        // The field first: under the host's own header it has to be in view without scrolling.
         h('h3', { className: 'mgo-hero-title' }, t.connect),
-        h('ol', { className: 'mgo-steps' }, t.setupSteps(consoleLink).map((step, i) => h('li', { key: i }, step))),
         h('label', { className: 'mgo-label', htmlFor: 'mgo-key' }, t.label),
-        h(KeyForm, { t, k, id: 'mgo-key' }));
+        h(KeyForm, { t, k, id: 'mgo-key' }),
+        h('ol', { className: 'mgo-steps' }, t.setupSteps(consoleLink).map((step, i) => h('li', { key: i }, step))),
+        h(Scene, { setup: true }));
     }
 
     function Announcements({ t, call, listed, onModel }) {
@@ -4966,17 +5097,19 @@ window.__ModuleLoader__.load({
     }
 
     /** Keep connection state and key controls in reach on every tab. */
-    function Hero({ t, k, account, models, image, onImageOn, onSetup, onCheck }) {
+    function Hero({ t, k, account, models, image, onImageOn, onSetup, onCheck, toKey }) {
       const [expanded, setExpanded] = useState(false);
       const [editing, setEditing] = useState(undefined);
       const opener = useRef(null);
       const before = useRef(undefined);
       useEffect(() => { if (before.current && !editing) opener.current?.focus(); before.current = editing; }, [editing]);
+      // Sent here to replace the key (under a conversation it failed in): the field is open.
+      useEffect(() => { if (toKey) setEditing(true); }, [toKey]);
       const setup = k.known && !k.configured;
       // A key the site refuses can only be replaced, so the field is already there.
       // Once the key works again that field goes, unless something was typed into it.
       // Without a key the field is the setup tab's, where there is one.
-      const open = (setup && !onSetup) || (editing ?? (k.configured && (k.problem === t.auth || k.value !== '')));
+      const open = (setup && !onSetup) || (editing ?? (k.configured && (k.problem === t.auth || k.problem === t.forbidden || k.value !== '')));
       const stat = (label, ...value) => h('div', { className: 'mgo-glass' }, h('div', { className: 'mgo-label' }, label), h('div', { className: 'mgo-big' }, ...value));
       const { data } = models;
       const families = data ? FAMILIES.filter((family) => LOGOS[family.key] && data.models.some((m) => familyOf(m.id) === family)) : [];
@@ -4986,7 +5119,7 @@ window.__ModuleLoader__.load({
           h('div', { className: 'mgo-brand mgo-grow' },
             h('img', { src: brandMark, alt: '', width: 38 }), h('h3', null, 'ModelGo'),
             // Good news leaves by itself, so it takes the place of the state: a block of its own would push the page down and let it back up.
-            k.result?.kind === 'ok' ? h('p', { className: 'mgo-msg ok mgo-hero-said', role: 'status' }, k.result.text)
+            k.result?.kind === 'ok' && !k.result.stay ? h('p', { className: 'mgo-msg ok mgo-hero-said', role: 'status' }, k.result.text)
               : !setup ? h('button', { type: 'button', className: `mgo-connection ${tone}`, title: t.connectionDetails, 'aria-expanded': expanded, onClick: () => setExpanded(!expanded) },
               h('span', { className: 'mgo-vh' }, t.connection), h('span', { className: `mgo-dot ${tone}` }), tone === 'ok' ? t.connected : word, glyph(12, expanded ? 'M3 10l5-5 5 5' : 'M3 6l5 5 5-5')) : null),
           h(KeyStat, { t, k, account }),
@@ -4998,9 +5131,10 @@ window.__ModuleLoader__.load({
         open ? h('div', { key: 'key', className: 'mgo-glass mgo-key' },
           h('label', { className: 'mgo-label', htmlFor: 'mgo-key' }, t.label),
           h(KeyForm, { t, k, id: 'mgo-key', autoFocus: editing === true, onDone: () => setEditing(false), onCancel: k.configured ? () => { k.forget(); setEditing(false); } : undefined })) : null,
-        k.result && k.result.kind !== 'ok' ? h('div', { className: `mgo-notice ${k.result.kind}`, role: k.result.kind === 'bad' ? 'alert' : 'status' }, k.result.text) : null,
+        // With the field on the page it is said there.
+        !open && !setup && k.result && k.result.kind !== 'ok' && !k.result.stay ? h('div', { className: `mgo-notice ${k.result.kind}` }, h(Message, { t, value: k.result })) : null,
         k.configured && k.problem ? h('div', { className: 'mgo-notice bad' },
-          h('span', { className: 'mgo-grow', role: 'alert' }, t.storedBroken(k.problem)), h('button', { type: 'button', className: 'mgo-btn', onClick: () => void k.check().then(() => models.retry()) }, t.retry),
+          h('div', { className: 'mgo-grow' }, h(Message, { t, value: storedTrouble(t, k) })), h('button', { type: 'button', className: 'mgo-btn', onClick: () => void k.check().then(() => models.retry()) }, t.retry),
           onCheck ? h('button', { type: 'button', className: 'mgo-btn', onClick: onCheck }, t.checkOpen) : null) : null,
         setup ? h('p', { className: 'mgo-vh' }, t.missing) :
           h('div', { className: 'mgo-extra', hidden: !expanded },
@@ -5219,7 +5353,26 @@ window.__ModuleLoader__.load({
         document.getElementById('mgo-voice-title')?.scrollIntoView?.({ block: 'center' });
         document.getElementById('mgo-voice-switch')?.focus({ preventScroll: true });
       }, [toVoice]);
-      const hero = h(Hero, {
+      // The way here from a conversation whose key was refused.
+      const [toKey, setToKey] = useState(0);
+      useEffect(() => {
+        if (!sidebar) return undefined;
+        const follow = () => { if (hostNav.pendingKey) { hostNav.pendingKey = false; setToKey((n) => n + 1); } };
+        follow();
+        hostNav.followKey = follow;
+        return () => { hostNav.followKey = undefined; };
+      }, [sidebar]);
+      const [firstAt, setFirstAt] = useState(0);
+      useEffect(() => { const listener = () => setFirstAt((n) => n + 1); firstSet.add(listener); return () => firstSet.delete(listener); }, []);
+      // What the main button starts with. Asked again when the models shown change: one hidden just now is not offered.
+      const shownModels = models.data?.models.filter((m) => m.shown).map((m) => m.id).join();
+      const start = useLoad(k.configured && shownModels !== undefined ? call : undefined, 'firstChat', `${version}|${shownModels}|${firstAt}`);
+      // After the first key the main button is what comes next: kept in view, also once the figures above it are in.
+      const first = Boolean(k.result?.stay);
+      useEffect(() => { if (first && start.value) document.querySelector?.('[data-mgo-panel] .mgo-first-chat')?.scrollIntoView?.({ block: 'nearest' }); }, [first, start.value, facts.at]);
+      // Whether the usage tab is the welcome of someone who has not called a model yet; undefined until known.
+      const [empty, setEmpty] = useState(undefined);
+      const hero = h(Hero, { toKey,
         key: 'hero', t, k, account, models: { ...models, retry: () => setVersion((n) => n + 1) }, image, onImageOn: () => setTab('image'), onCheck: call ? openCheck : undefined,
         onSetup: call ? () => { setTab('setup'); document.getElementById('mgo-key')?.focus(); } : undefined,
       });
@@ -5228,7 +5381,13 @@ window.__ModuleLoader__.load({
       // A DSH without a tool registry has nothing to switch on.
       const tabs = [
         setup ? ['setup', t.tabSetup, () => h(SetupPanel, { t, k })] : null,
-        ['usage', t.tabUsage, () => [h(VoiceSection, { key: 'voice', t }), h(UsageBoard, { key: 'board', t, call, connected: !k.problem && k.configured && k.count !== undefined, onModels: () => setTab('models'), newSession: hostNav.newSession(), onCleared: () => void models.refresh() }),
+        ['usage', t.tabUsage, () => [
+          // Always there, so that a screen reader hears what is put in it.
+          h('div', { key: 'said', className: `mgo-said mgo-msg ${k.result?.kind ?? ''}`, role: 'status' }, k.result?.stay ? k.result.text : null),
+          ...[empty === false ? h(VoiceSection, { key: 'voice', t }) : null,
+            h(UsageBoard, { key: 'board', t, call, connected: !k.problem && k.configured && k.count !== undefined, start, onModels: () => setTab('models'), newSession: hostNav.newSession(), startWith: sessionStarter(), onEmpty: setEmpty, onCleared: () => void models.refresh() }),
+            // The first conversation comes before anything else to try.
+            empty ? h(VoiceSection, { key: 'voice', t }) : null].filter(Boolean),
           h(CheckSection, { key: 'check', t, open: checking, onToggle: setChecking },
             h(CheckPanel, { key: 'check', t, call, version, active: checking && tab === 'usage', onDone: () => { void k.check(); void models.refresh(); } }),
             h(UpdateSettings, { key: 'updates', t, call, allowed: updateAllowed }))]],
@@ -5710,8 +5869,26 @@ window.__ModuleLoader__.load({
           })) : null);
     }
 
+    /**
+     * The way to a first conversation: one button that opens it with a model that works, named on it (lib/first-chat.js),
+     * and beside it the way to another. The user's own default is used as it is; a session opened with it needs no choice.
+     */
+    function FirstChat({ t, counted, connected, start, newSession, startWith, onModels, busy, onRefresh }) {
+      const { yours, model, instead, off } = (connected && start?.value) || {};
+      const [name, open, hint] = yours && newSession ? [yours.name, newSession, yours.mine ? t.startReady : t.startYours]
+        : model && startWith ? [model.name, () => startWith(model.id), instead ? t.startInstead(model.name, instead) : t.startPicked] : [];
+      const finding = connected && !open && Boolean(start?.busy);
+      return [
+        connected ? h('p', { key: 'hint' }, open ? hint : off ? t.startOff : start?.value && !finding ? t.startNone : t.startHint) : null,
+        h('div', { key: 'go', className: 'mgo-row' },
+          open || finding ? h('button', { key: 'start', type: 'button', className: 'mgo-btn primary mgo-first-chat', disabled: finding, title: finding ? undefined : t.firstWith(name), 'aria-label': finding ? undefined : t.firstWith(name), onClick: () => open?.() }, h('span', null, finding ? t.startFinding : t.firstWith(name))) : null,
+          h('button', { key: 'choose', type: 'button', className: `mgo-btn${connected && !open && !finding ? ' primary' : ''}`, onClick: onModels }, open || finding ? t.startOther : t.choose, glyph(15, 'M2 8h12M9 3l5 5-5 5')),
+          h('button', { key: 'refresh', type: 'button', className: 'mgo-btn quiet', disabled: busy, onClick: onRefresh }, t.usageRefresh)),
+        counted ? h('p', { key: 'help' }, t.usageHelp) : null];
+    }
+
     const RECENT_PREVIEW = 15;
-    function UsageBoard({ t, call, newSession, onCleared, onModels, connected }) {
+    function UsageBoard({ t, call, start, newSession, startWith, onEmpty, onCleared, onModels, connected }) {
       const [recentExpanded, setRecentExpanded] = useState(false);
       const [range, setRange] = useState('7d');
       const [groupBy, setGroupBy] = useState('family');
@@ -5737,6 +5914,9 @@ window.__ModuleLoader__.load({
         return () => { turn.current += 1; };
       }, [range, span.from, span.to, version, Boolean(call)]);
       const data = state.value;
+      // With estimates off nothing is recorded; the Host says whether there was a call at all.
+      const empty = data ? (data.enabled ? !data.kept : data.called === false) : state.busy ? undefined : false;
+      useEffect(() => { if (empty !== undefined) onEmpty?.(empty); }, [empty]);
       const currency = data?.currency ?? 'USD';
       const ranges = [['today', t.rangeToday], ['7d', t.range7d], ['30d', t.range30d], ['all', t.rangeAll], ['custom', t.rangeCustom]];
       const retention = data?.retentionDays ?? RETENTION_DAYS;
@@ -5769,7 +5949,13 @@ window.__ModuleLoader__.load({
         data?.unwritten ? h('p', { key: 'unwritten', className: 'mgo-notice', role: 'status' }, t.usageUnwritten(data.unwritten)) : null];
       const saving = h('p', { key: 'saving', className: 'mgo-note' }, t.costSaving);
       if (!data) return [head, customRow, note, h(Pending, { key: 'wait', t, state })];
-      if (!data.enabled) return [head, h('p', { key: 'off', className: 'mgo-notice' }, t.usageOff)];
+      const welcome = (words, more) => h('div', { className: 'mgo-welcome' },
+        h('h3', { role: 'status' }, words),
+        h(FirstChat, { t, counted: data.enabled, connected, start, newSession, startWith, onModels, busy: state.busy, onRefresh: () => setVersion((n) => n + 1) }), more, h(Scene));
+      if (!data.enabled) {
+        const off = h('p', { key: 'off', className: 'mgo-notice' }, t.usageOff);
+        return connected && empty ? welcome(t.welcome, off) : [head, off];
+      }
 
       const est = h('span', { className: 'mgo-est' }, t.usageEst);
       const box = (key, title, extra, ...body) => h('section', { key, className: `mgo-box mgo-box-${key}` }, h('div', { className: 'mgo-section-head' }, h('h3', { className: 'mgo-box-title mgo-grow' }, title), extra), ...body);
@@ -5787,14 +5973,7 @@ window.__ModuleLoader__.load({
             : h('button', { type: 'button', className: 'mgo-btn danger', onClick: () => { setCleared(false); setConfirming(true); } }, t.usageClear)) : null);
 
       // No history differs from an empty date range: only the former needs onboarding.
-      if (!data.kept) return h('div', { className: 'mgo-welcome' },
-        h(Scene), h('h3', { role: 'status' }, cleared ? t.usageCleared : connected ? t.welcome : t.usageNone),
-        h('p', null, connected ? [t.startHint, h('br', { key: 'break' })] : null, t.usageHelp),
-        h('div', { className: 'mgo-row' },
-          connected && typeof newSession === 'function' ? h('button', { type: 'button', className: 'mgo-btn primary', onClick: () => newSession() }, t.usageNewSession) : null,
-          h('button', { type: 'button', className: 'mgo-btn', onClick: onModels }, t.choose, glyph(15, 'M2 8h12M9 3l5 5-5 5')),
-          h('button', { type: 'button', className: 'mgo-btn quiet', disabled: state.busy, onClick: () => setVersion((n) => n + 1) }, t.usageRefresh)),
-        data.unwritten ? h('p', { role: 'status' }, t.usageUnwritten(data.unwritten)) : null);
+      if (!data.kept) return welcome(cleared ? t.usageCleared : connected ? t.welcome : t.usageNone, data.unwritten ? h('p', { role: 'status' }, t.usageUnwritten(data.unwritten)) : null);
 
       const sum = data.total;
       const unpriced = noPrice(sum);
@@ -7264,6 +7443,10 @@ window.__ModuleLoader__.load({
       /** Shows a session in the conversation view, on hosts that offer it. */
       openSession: () => (typeof hostNav.workspace?.openSession === 'function' ? (id) => { try { hostNav.workspace.openSession(id); } catch { /* the host shows its own notice */ } } : undefined),
       pendingModel: undefined,
+      pendingKey: false,
+      followKey: undefined,
+      /** The page with the key field open. */
+      openKey: () => { const open = hostNav.openPage(); return open && (() => { hostNav.pendingKey = true; open(); hostNav.followKey?.(); }); },
       followOffer: undefined,
       openPage: () => (typeof hostNav.layout?.selectPanel === 'function' ? (id) => {
         hostNav.pendingModel = id;
@@ -7831,19 +8014,46 @@ window.__ModuleLoader__.load({
     }
 
     // ------------------------------------------- a new conversation with a model
-    // "New chat" on a model row opens a new conversation through the host's own
-    // New Session (uiWorkspace.startSession), then sets its model with the public
-    // Session call once the conversation's input row appears for it. Without both
-    // host calls the button is not shown.
+    // "New chat" on a model row opens a new conversation through the host's own calls, then sets its model with the public
+    // Session call once the conversation's input row appears for it. Without both host calls the button is not shown.
+    // Where the workspace is known (`uiWorkspace.openWorkspace`) the host names the conversation it opens, and tells when it
+    // does not open one after all. Elsewhere (`startSession`) it does not: one drawn meanwhile is told by the host's own list,
+    // where the one opened has nothing in it yet.
     let startSessionCall;
+    let openWorkspaceCall;
     let selectModelCall;
     // The host's public "send a message" call, for "Retry" under a call the balance or a limit stopped.
     let promptCall;
+    let workspacesSource;
     let pendingStart;
     const START_WINDOW_MS = 20_000;
+    /** The conversation in the main view, by the host's own list. */
+    const mainSession = () => {
+      try { return Object.entries(sessionsSource.list.getSnapshot().byId).find(([, row]) => row?.retainedBy?.mainView > 0)?.[0]; } catch { return undefined; }
+    };
+    /** The workspace a new conversation belongs to: the one in view's, or the only one there is. Else the host chooses. */
+    const workspaceNow = (main) => {
+      try {
+        const { items, phase } = workspacesSource.list.getSnapshot();
+        if (phase !== 'ready') return undefined;
+        return (items.find((item) => main !== undefined && item.sessionIds.includes(main)) ?? (items.length === 1 ? items[0] : undefined))?.workspaceId;
+      } catch { return undefined; }
+    };
+    // The input rows on screen: one may be the very conversation the host opens again.
+    const startRows = new Set();
     const sessionStarter = () => (startSessionCall && selectModelCall ? (model) => {
-      pendingStart = { model, at: Date.now() };
-      try { startSessionCall(); return true; } catch { pendingStart = undefined; return false; }
+      const main = mainSession();
+      const workspace = openWorkspaceCall ? workspaceNow(main) : undefined;
+      const want = { model, at: Date.now(), main, named: workspace !== undefined };
+      const drop = () => { if (pendingStart === want) pendingStart = undefined; };
+      pendingStart = want;
+      try {
+        if (!want.named) { startSessionCall(); return true; }
+        // Settled without a name: something else was opened in between.
+        Promise.resolve(openWorkspaceCall(workspace, (id) => { want.sessionId = id; for (const look of [...startRows]) look(); }))
+          .then(() => { if (want.sessionId === undefined) drop(); }, drop);
+        return true;
+      } catch { drop(); return false; }
     } : undefined);
 
     /** Sits in the input row; applies a model chosen on the Models tab to the conversation just opened for it. */
@@ -7853,13 +8063,32 @@ window.__ModuleLoader__.load({
       // for new sessions, so a success says so, as the peak hint does.
       const [outcome, setOutcome] = useState(undefined);
       useEffect(() => {
-        const want = pendingStart;
-        if (!sessionId || !want || Date.now() - want.at > START_WINDOW_MS || !selectModelCall) return;
-        pendingStart = undefined;
-        Promise.resolve().then(() => selectModelCall({ sessionId, provider: ROUTE, model: want.model })).then(
-          (result) => setOutcome({ ok: result?.ok !== false, model: want.model }),
-          () => setOutcome({ ok: false, model: want.model }),
-        );
+        const list = sessionsSource?.list;
+        const row = () => { try { return list?.getSnapshot?.()?.byId?.[sessionId]; } catch { return undefined; } };
+        let off;
+        /** @returns whether there is nothing to wait for in the host's list. */
+        const apply = () => {
+          const want = pendingStart;
+          if (!sessionId || !want || Date.now() - want.at > START_WINDOW_MS || !selectModelCall) return true;
+          if (want.named) { if (want.sessionId !== sessionId) return true; } else {
+            const blank = row()?.blank;
+            // Another conversation was opened instead: the model was not meant for what is opened after it.
+            if (blank === false) { if (sessionId !== want.main && mainSession() === sessionId) pendingStart = undefined; return true; }
+            // Not in the list yet: it says so in a moment.
+            if (blank === undefined && typeof list?.subscribe === 'function' && !row()) return false;
+            // An empty one beside the conversation in view, where the host tells them apart: not the one opened.
+            if (row()?.retainedBy && !(row().retainedBy.mainView > 0)) return false;
+          }
+          pendingStart = undefined;
+          Promise.resolve().then(() => selectModelCall({ sessionId, provider: ROUTE, model: want.model })).then(
+            (result) => setOutcome({ ok: result?.ok !== false, model: want.model }),
+            () => setOutcome({ ok: false, model: want.model }),
+          );
+          return true;
+        };
+        if (!apply()) try { off = list.subscribe(() => { if (apply()) { off?.(); off = undefined; } }); } catch { /* no word of changes */ }
+        startRows.add(apply);
+        return () => { startRows.delete(apply); off?.(); };
       }, [sessionId]);
       if (!outcome) return null;
       return h(DockNotice, { t, ok: outcome.ok, onClose: () => setOutcome(undefined) },
@@ -7982,7 +8211,7 @@ window.__ModuleLoader__.load({
       match: (event) => (event.type === 'turn/end' && event.data?.reason?.kind === 'error' ? { id: String(event.data.turn), role: 'start' } : null),
       start(_context, { event }) {
         const { message, status } = event.data.reason.error ?? {};
-        return { turn: event.data.turn, seq: event.seq, text: typeof message === 'string' && (status === undefined || status === 402) ? message : undefined };
+        return { turn: event.data.turn, seq: event.seq, text: typeof message === 'string' && (status === undefined || status === 402 || status === 401) ? message : undefined };
       },
       update: ({ state }) => state,
       buildLocationData({ state }, scope, previous) {
@@ -7991,7 +8220,9 @@ window.__ModuleLoader__.load({
         return { kind: 'turn', turn: state.turn, key: TURN_BLOCKED, value: state };
       },
     };
-    const REASONS = [...TOPUP, 'temporary_hold', 'api_key_limit_reached', 'key_budget_limit_reached', 'workspace_budget_limit_reached', 'member_budget_limit_reached'];
+    /** Not money: the key was not taken (lib/refusal.js `KEY_REFUSED`). */
+    const KEY_REFUSED = 'key_refused';
+    const REASONS = [KEY_REFUSED, ...TOPUP, 'temporary_hold', 'api_key_limit_reached', 'key_budget_limit_reached', 'workspace_budget_limit_reached', 'member_budget_limit_reached'];
     /** Asks the plugin about one failure. @param where - `{ sessionId }` or `{ callId }`. @returns `{ by, retry }`, or undefined: not one of those. */
     function useRefusal(where, text) {
       const [n, setN] = useState(0);
@@ -8472,6 +8703,15 @@ window.__ModuleLoader__.load({
         state === 'failed' ? h('p', { key: 'failed', className: 'mgo-msg bad', role: 'alert' }, t.blockedRetryFailed) : null);
     }
 
+    /** Under a turn that failed because the key was not taken: why, and the way to replace it (the page opens with the field there). */
+    function KeyNotice({ t }) {
+      const open = hostNav.openKey();
+      return h('div', { className: 'mgo-notice bad mgo-blocked' },
+        h('p', { className: 'mgo-grow', role: 'status' }, t.keyRefused),
+        open ? h('button', { type: 'button', className: 'mgo-btn primary', onClick: () => open() }, t.replaceKey) : null,
+        h(ConsoleLink, { t, place: 'setupKey', className: 'mgo-btn' }, t.console));
+    }
+
     /** The pictures programs made in one turn. */
     function useProgramImages(sessionId, turn) {
       const [, setTick] = useState(0);
@@ -8511,7 +8751,7 @@ window.__ModuleLoader__.load({
       return h('div', { className: 'mgo-tool' },
         images.length ? h(Gallery, { t, images, openFile }) : null,
         action,
-        refusal ? h(BlockedNotice, { key: 'blocked', t, by: refusal.by, retry: refusal.retry, turn: blocked.turn, seq: blocked.seq, sessionId }) : null);
+        refusal?.by === KEY_REFUSED ? h(KeyNotice, { key: 'key', t }) : refusal ? h(BlockedNotice, { key: 'blocked', t, by: refusal.by, retry: refusal.retry, turn: blocked.turn, seq: blocked.seq, sessionId }) : null);
     }
 
     /** One call of the image tool. The files are read from the result's text, which every kind of call records. */
@@ -9810,7 +10050,8 @@ window.__ModuleLoader__.load({
           if (typeof workspace?.startSession !== 'function') return;
           hostNav.workspace = workspace;
           startSessionCall = () => workspace.startSession();
-          scope.effect(() => () => { hostNav.workspace = undefined; startSessionCall = undefined; });
+          if (typeof workspace.openWorkspace === 'function') openWorkspaceCall = (id, beforeOpen) => workspace.openWorkspace(id, beforeOpen);
+          scope.effect(() => () => { hostNav.workspace = undefined; startSessionCall = undefined; openWorkspaceCall = undefined; });
         });
         ctx.inject(['layout'], (scope) => {
           if (typeof scope.layout?.selectPanel !== 'function') return;
@@ -9827,6 +10068,8 @@ window.__ModuleLoader__.load({
           if (typeof scope.connection?.rpc?.call !== 'function') return;
           connection = scope.connection;
           pageConnection = connection;
+          // For a key saved before this version, or by other means.
+          void setFirstModel(caller(connection), { opened: true });
           // The call bar over the whole window and the button in a conversation's header. A host without the
           // overlay has neither: a call whose state cannot be seen everywhere is not offered.
           voice.call = caller(connection);
@@ -9915,6 +10158,12 @@ window.__ModuleLoader__.load({
           if (typeof scope.sessions?.list?.getSnapshot !== 'function') return;
           sessionsSource = scope.sessions;
           scope.effect(() => () => { sessionsSource = undefined; });
+        });
+        // Optional: which workspace a new conversation belongs to. Without it the host chooses, and does not say which it opened.
+        ctx.inject(['workspaces'], (scope) => {
+          if (typeof scope.workspaces?.list?.getSnapshot !== 'function') return;
+          workspacesSource = scope.workspaces;
+          scope.effect(() => () => { workspacesSource = undefined; });
         });
         ctx.inject(['uiConversation'], (scope) => {
           if (typeof scope.uiConversation?.events?.register !== 'function') return;
