@@ -1574,6 +1574,21 @@ for (const [host, expected] of Object.entries(OWN_CALLS_SEND)) {
   }));
 }
 
+for (const host of [NAMES_OFF, 'names no default']) {
+  test(`an answer being compared thinks as the vendor has it, like a conversation, when DSH ${host}`, withMock({ models: Object.keys(WIRES), listing }, async (mock) => {
+    globalThis.mockWireApis = wireApis;
+    try {
+      const { adapter } = startPlugin({ key: MOCK_KEY, config: at(mock, {}, NO_PRICES) });
+      const { stream } = await asDsh(adapter, host);
+      for (const model of Object.keys(WIRES)) {
+        mock.seen.length = 0;
+        for await (const chunk of await stream({ provider: 'modelgo', model, messages: [], purpose: 'answer-compare' })) assert.ok(chunk);
+        assert.deepEqual(mock.seen.filter((s) => s.method === 'POST').map((s) => thinkingFields(s.body)), [{}], model);
+      }
+    } finally { delete globalThis.mockWireApis; }
+  }));
+}
+
 /** The user's `reasoningLevels` with Off in it: what each choice puts on the wire, on both ways into the adapter. */
 const LISTED = ['off', 'low', 'high'];
 async function listedSends(mock, models, calls) {

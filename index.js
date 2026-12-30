@@ -23,6 +23,8 @@ import {
 } from '@deepseek-ai/dsh-llm';
 import { credentialRef } from '@deepseek-ai/dsh-credentials';
 import { ModelGoAdapter } from './lib/adapter.js';
+import { AnswerRuns, DEFAULT_CAP, PURPOSE as COMPARE, preselect, quoteOf } from './lib/answer-compare.js';
+import { continueWith } from './lib/answer-session.js';
 import { Announcements, announcementsUrlFor, visibleAnnouncements } from './lib/announcements.js';
 import { badgesFor, badgesSupported } from './lib/badges.js';
 import { assertUsableApiKey } from './lib/api-key.js';
@@ -41,7 +43,7 @@ import { createPanel, panelRoutes } from './lib/panel.js';
 import { isDefaultPicker, isShown, normalizePicker, presentModels } from './lib/picker.js';
 import { pickerLogoStyle } from './lib/picker-logos.js';
 import { loadOfficial, officialAtCall, officialOnly, officialsOf } from './lib/official.js';
-import { Pricing, catalogUrlFor, estimateCall, priceRow } from './lib/pricing.js';
+import { Pricing, catalogUrlFor, estimateCall, priceRow, ratesFor } from './lib/pricing.js';
 import { APIS, LEVELS, resolveModel } from './lib/profiles.js';
 import { loadRecommendations } from './lib/recommend.js';
 import { SITES, resolveSites, consoleLink } from './lib/sites.js';
@@ -142,6 +144,9 @@ export const Config = z.object({
   autoUpdate: z.object({
     enabled: z.boolean().default(DEFAULT_AUTO).description(`Install a new version of this plugin by itself, through DSH's plugin manager, once nothing is running: no ModelGo call for ${QUIET_MS / 60_000} minutes and no session busy. Off, the plugin page only offers the update.`),
   }).description('Plugin updates.'),
+  answerCompare: z.object({
+    enabled: z.boolean().default(false).description('A tab where one question is answered by two or three models side by side, as text only. Started only by your click; each model is charged by use. The last 20 comparisons are kept on this computer.'),
+  }).description('Answer comparison.'),
   voice: z.object({
     enabled: z.boolean().default(false).description('Voice calls in the DSH window: talk, interrupt, and hand tasks to the conversation\'s main model. While a call is open your voice goes to ModelGo\'s realtime voice model, charged by use.'),
     quick: z.boolean().default(true).description('During a call, open applications and websites, search the web and change the volume at once when you ask for it, without the main model and without a click. Only on a Mac, with DSH and its window on the same computer.'),
@@ -407,7 +412,8 @@ export function apply(ctx, config) {
   // DSH exits as soon as what this returns is settled: the records are on disk by then.
   ctx.effect(() => () => { recordWaiting(); return usageLog.settled(); });
   const onUsage = ({ provider, model, sessionId, purpose, usage, time, timing, input }) => {
-    if (!pricingConfig().enabled) return;
+    // The comparison counts its own calls: also one that ended without its usage (lib/answer-compare.js).
+    if (!pricingConfig().enabled || purpose === COMPARE) return;
     let site;
     try { site = siteFor(provider); } catch { return; }
     // How the input split by class: estimated token counts only (lib/breakdown.js). A count that fails leaves the row without it.
@@ -703,6 +709,64 @@ export function apply(ctx, config) {
     scope.effect(() => () => { offered?.dispose(); offered = undefined; tools = undefined; });
   });
 
+  // ------------------------------------------------- one question, several models
+  // Only the page's own calls start one (lib/answer-compare.js); there is no tool.
+  const compareOn = () => current().answerCompare?.enabled === true;
+  /** What a model charges per million tokens now, for a prompt of this size, peak hours included. */
+  const compareRates = (model) => {
+    try {
+      const price = priceIn(pricesFor(sites()[0]), model);
+      const { input, output } = price ? ratesFor(price, { prompt: 1, time: Date.now() }) : {};
+      return Number.isFinite(input) && Number.isFinite(output) ? { currency: price.currency, input, output } : undefined;
+    } catch { return undefined; }
+  };
+  const compareModels = async (signal) => {
+    const site = sites()[0];
+    // The prices the button was worked out from may be due again by now.
+    const url = pricesUrl(site);
+    if (url) await pricing.get(site.id, url, { signal }).catch(() => undefined);
+    return (await modelsFor(site, await keyFor(site), { signal })).items.map(({ model }) => model.id);
+  };
+  const answers = new AnswerRuns({
+    // Straight to this plugin's own adapter: nothing of DSH's or another plugin's adds to the request or sends it again.
+    ask: ({ model, question, cap, signal }) => adapter.stream({
+      provider: sites()[0].id, model, maxTokens: cap, purpose: COMPARE, signal,
+      messages: [createUserMessage({ content: [{ type: 'text', text: question }], source: { kind: 'user' } })],
+    }),
+    rates: compareRates,
+    models: compareModels,
+    record: ({ model, time, usage, timing }) => {
+      const site = sites()[0];
+      const priced = estimateFor(site, model, usage, time);
+      usageLog.record(usageRow({ time, model, purpose: COMPARE, usage, timing, ...priced }));
+      recheck(site.id, model);
+      return priced.estimate && { cost: priced.estimate.cost, currency: priced.estimate.currency };
+    },
+    dir: path.join(dataDir, 'answers'),
+    onError: (error) => ctx.logger.warn(`modelgo: answer comparison: ${error?.code ?? 'FAILED'}`),
+  });
+  ctx.effect(() => () => { answers.close(); return usageLog.settled(); });
+  /** What the page offers: the models with what they charge, and the ones chosen at first. */
+  const compareOffer = async (signal) => {
+    const ids = await compareModels(signal);
+    const site = sites()[0];
+    const aside = await standing(site);
+    const picker = pickerFor(site.id);
+    const models = ids.filter((id) => isShown(picker, id, aside)).flatMap((id) => { const rates = compareRates(id); return rates ? [{ id, ...(picker.names[id] ? { name: picker.names[id] } : {}), rates }] : []; });
+    // What this user calls most, then the models recommended for everyday questions.
+    const calls = new Map();
+    const since = Date.now() - RECENT_USE_MS;
+    for (const row of await usageLog.rows()) if (row.t >= since && !row.p) calls.set(row.m, (calls.get(row.m) ?? 0) + 1);
+    const [favourite] = [...calls].sort((a, b) => b[1] - a[1]).map(([id]) => id);
+    const scenes = recommendations()?.scenes ?? [];
+    const everyday = [favourite, ...['chat', 'bulk'].flatMap((use) => scenes.find((scene) => scene.id === use)?.models.map((one) => one.id) ?? [])].filter(Boolean);
+    // Asked with the key, at most once a minute (lib/key-info.js). Not known is no reason to say anything.
+    const { info } = await keyInfo.get(site, await keyFor(site), { signal }).catch(() => ({}));
+    const balance = info?.balance?.available ?? undefined;
+    const priced = models.map(({ id, rates }) => ({ id, high: quoteOf(rates, '', DEFAULT_CAP).high }));
+    return { models, picked: preselect({ models: priced, everyday, balance }), ...(balance === undefined ? {} : { balance: { amount: balance, currency: info.balance.currency } }) };
+  };
+
   // ----------------------------------------------------------- plugin updates
   // The host's plugin manager does the installing; this only decides when (lib/updates.js).
   // Each profile installs its own copy from its own registry, so each keeps its own update record.
@@ -990,6 +1054,12 @@ export function apply(ctx, config) {
     range: manifest.engines.dsh,
     imagesDir,
     voice,
+    answers: {
+      enabled: compareOn, runs: answers, offer: compareOffer,
+      carry: async ({ run, entry, near }) => continueWith({ service }, {
+        question: run.question, answer: entry.text, provider: sites()[0].id, model: entry.model, near, askedAt: run.startedAt, answeredAt: run.startedAt + (entry.ms ?? 0),
+      }).catch((error) => { ctx.logger.warn(`modelgo: the answer was not carried over: ${redact(error?.message ?? error)}`); return undefined; }),
+    },
   });
   ctx.inject(['connection'], (scope) => {
     // Absent on hosts whose connection service takes no extra routes; the page then shows the key field alone.

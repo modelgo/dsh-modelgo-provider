@@ -4,6 +4,10 @@
 
 🆕 New · ⚡ Changed · 🐞 Fixed · 👉 For you to do after updating
 
+## Unreleased
+
+- 🆕 **Compare answers** (off by default; **Models** tab): 2–3 models answer one question side by side; go on with the one you like. Text only. Each is charged, with the price shown first. [The last 20 stay on this computer](privacy.en.md#comparing-answers).
+
 ## 0.15.1
 
 `2026-12-30`

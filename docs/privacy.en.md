@@ -35,6 +35,15 @@
 - **How to clear it.** **Clear Insight figures** at the foot of the **Insight** tab deletes `insight/`; the session logs and the prices stay, and opening the tab again works the figures out anew. **Turn Insight off** (or setting `insight.enabled` to `false` in the configuration while DSH is running) stops the reading at once and deletes `insight/`, `insight-state.json` and `insight-prices.json`.
 - **Several profiles.** The profiles in one DSH folder share these files. Turning Insight off in one deletes the figures and prices of the others too; the next time they open Insight the figures are worked out anew, and prices are noted from then on. A profile that starts with Insight already off only reads and notes nothing; it deletes no file.
 
+## Comparing answers
+
+Off by default. While it is off, it sends no request and writes no file.
+
+- **Who gets it.** Only when you click send does your question go through ModelGo to the two or three models you chose, one request each. A request holds that question and nothing else: no tools, files, workspace instructions or anything from a conversation. A failed one is not sent again by itself.
+- **What is stored.** One file per comparison under `plugin-data/dsh-modelgo-provider/answers/`, mode `600`: the question, each model's answer, model names, times, lengths, estimated costs and failure categories. No thinking, error text or key. Only the last 20 are kept, older ones are deleted, and none is uploaded.
+- **How to delete it.** **Clear** on the **Answers** tab deletes them all. Turning the switch off stops answers being written but keeps what is stored; the card on the **Models** tab then offers to delete it. Usage records are cleared separately, on the **Usage** tab.
+- **What goes into a conversation.** After **Continue with this**, the question and answer are an ordinary DSH conversation, kept by DSH; clearing comparisons does not delete it. When you go on writing there, they are sent to the model as context. When an older DSH cannot take the answer along, the question is copied to the clipboard.
+
 ## Voice calls
 
 Off by default. Turning the switch on only allows calls: nothing connects and the microphone stays off.
