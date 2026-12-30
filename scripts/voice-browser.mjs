@@ -20,7 +20,7 @@ export function writeWav(file, parts, rate = 16_000) {
 }
 
 /** @returns `{ evaluate, until, key, shot, resize, hide, close, log }`: `hide` puts another tab in front, and gives what takes it away again; `until` waits for an expression to be true in the page. */
-export async function openPage(url, { microphone, width = 1280, height = 860, lang = 'zh-CN' }) {
+export async function openPage(url, { microphone, width = 1280, height = 860, lang = 'zh-CN', dark = false }) {
   const chrome = PLACES.find((file) => file && fs.existsSync(file));
   if (!chrome) throw new Error('no Chrome here; set CHROME_PATH');
   const { child, close } = startChrome(chrome, [
@@ -59,6 +59,7 @@ export async function openPage(url, { microphone, width = 1280, height = 860, la
     ({ sessionId } = await send('Target.attachToTarget', { targetId, flatten: true }));
     await send('Runtime.enable');
     await send('Emulation.setLocaleOverride', { locale: lang }).catch(() => {});
+    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] });
     await resize(width, height);
     await send('Page.navigate', { url });
   } catch (error) { await close(); throw error; }

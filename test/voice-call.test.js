@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { barMessage } from '../lib/voice-bar.js';
 import { CALL_MS, CALL_WARN_MS, DRAIN_MS, RENEW_LATEST_MS, RENEW_MS, STABLE_MS, STOP_MS, TRIES, TURNS, TURN_CHARS, VOICE_PRICES, costOf } from '../lib/voice-call.js';
 import { claimsDone, promises } from '../lib/voice-words.js';
 import { SOUND, USAGE, listener, settle, startCall } from './support/voice.js';
@@ -948,4 +949,21 @@ test('what ran in the background ends and nothing follows: the state says so; a 
   other.dsh.end();
   other.dsh.write('turn/start', { turn: 9 }); other.dsh.write('user/message', { source: { kind: 'user', rpcId: 'web-1' }, content: [] });
   assert.deepEqual([other.view.task.state, other.view.task.more], ['finished', undefined]);
+});
+
+test('an answer can be stopped until its last sound is over on the page, which begins a little later than here', async () => {
+  const it = startCall();
+  await it.call.start();
+  it.link.say('r1', '好的。');
+  const canStop = () => barMessage(it.of('view').at(-1).view, 'zh').canStop;
+  // 320 ms of sound; the page plays it from 60 ms on.
+  await it.clock.pass(375);
+  assert.deepEqual([it.view.phase, canStop()], ['speaking', true]);
+  await it.clock.pass(60);
+  assert.deepEqual([it.view.phase, canStop()], ['listening', false]);
+  // Cut off, it is over at once.
+  it.link.say('r2', '好的。');
+  await it.clock.pass(100);
+  it.call.interrupt('m');
+  assert.deepEqual([it.view.phase, canStop()], ['listening', false]);
 });
