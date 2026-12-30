@@ -10,6 +10,7 @@
 - 🆕 While that is on, every image, those made in chat too, keeps its prompt, model and settings on this computer. In **History** you can read or copy the prompt, or **Draw again** with the price shown. Older images still show.
 - 🆕 Images can be deleted in **History**, along with their record.
 - ⚡ 20 example prompts instead of 4, with **Next** to move through them. The **Images** tab is now in Japanese and Korean too.
+- ⚡ FLUX in chat: a size in pixels such as `1024x1024` is now stopped before it is sent, at no charge, and the model is told which aspect ratios, resolutions and qualities it can use instead. Ratio and resolution could not be set for FLUX before.
 
 ## 0.15.1
 

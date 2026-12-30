@@ -7,6 +7,7 @@ import { samplePng } from '../scripts/mock-gateway.mjs';
 import { chromePath, measurePages, toHtml } from './support/render.js';
 
 const PAGE = 'plugins.bundle.config#@model-go/dsh-modelgo-provider';
+const TOOL = 'tool.call.toolview#modelgo_generate_image';
 const LANGS = ['zh', 'en', 'ja', 'ko'];
 const FILES = ['modelgo-20261217-120000-a1b2c3-1.png', 'modelgo-20260101-000000-a1b2c3-1.png'];
 const usd = (low, high = low, more = {}) => ({ currency: 'USD', low, high, ...more });
@@ -100,16 +101,24 @@ test('the button says how many and about how much; the price follows the models,
     assert.equal(boxes(ui).at(-1).props.disabled, true, 'a model without a price cannot be chosen');
     assert.equal(ui.button(GO[lang]).props.disabled, true, `${lang}: not without a prompt`);
     await ui.type('  a cat ');
-    assert.match(textOf(ui.button(GO[lang])), /\$0\.05–0\.08/, lang);
+    assert.match(textOf(ui.button(GO[lang])), /\$0\.047–0\.077/, lang);
     await ui.inTab((n) => n.type === 'button' && n.props['aria-pressed'] !== undefined && ui.inTab(() => false) && /横|Landscape|가로/.test(textOf(n)))[0].props.onClick();
     await ui.page.settle();
-    assert.match(textOf(ui.button(GO[lang])), /\$0\.06–0\.09/, `${lang}: the size changes the price`);
+    assert.match(textOf(ui.button(GO[lang])), /\$0\.056–0\.086/, `${lang}: the size changes the price`);
     await ui.press(GO[lang]);
     const [{ id, expect, ...payload }] = ui.sent('imageRunStart');
     assert.match(id, /^[a-f0-9]{16}$/);
     assert.deepEqual({ ...payload, models: [...payload.models] }, { prompt: 'a cat', models: ['doubao-seedream-5.0-flash', 'flux-3-1-image', 'gemini-3.1-flash-lite-image'].sort((a, b) => MODELS.find((m) => m.id === a).quotes.landscape.high - MODELS.find((m) => m.id === b).quotes.landscape.high), shape: 'landscape' });
     assert.ok(Math.abs(expect.high - (0.0113 + 0.024 + 0.05 + 5e-6)) < 1e-12 && Math.abs(expect.low - (0.0113 + 0.024 + 0.02)) < 1e-12);
     assert.equal(ui.button(GO[lang]).props.disabled, true, 'not twice');
+  }
+});
+
+test('a sum is never shown lower than it is, and an exact one stays as it is', async () => {
+  for (const [parts, words] of [[[0.0051, 0.0098], '$0.015'], [[0.0113, 0.0136], '$0.025'], [[0.1, 0.0213], '$0.13'], [[0.1, 0.2], '$0.30'], [[0.06, 0.12], '$0.18'], [[0.0999, 0.00005], '$0.10'], [[0.02, 0.02], '$0.04'], [[1.2, 0.034], '$1.24']]) {
+    const ui = await open('zh', { compare: { available: true, enabled: true, writable: true, models: parts.map((n, i) => ({ id: `gpt-image-${i}`, quotes: all(usd(n)) })) } });
+    await ui.type('猫');
+    assert.equal(textOf(ui.button(/^生成 2 张/)).trim(), `生成 2 张，预计约 ${words}`);
   }
 });
 
@@ -244,6 +253,65 @@ test('deleting asks first, says what goes, and reads the history again; a failur
   assert.equal(ui.sent('deleteImage').at(-1).name, FILES[1]);
   assert.equal(ui.dialog.closed, true);
   assert.equal(ui.sent('imageHistory').length, reads + 1);
+});
+
+test('a picture deleted from the result is gone there too: said so, and no longer opened', async () => {
+  for (const [lang, remove, sure, gone] of [['zh', /^删除$/, /^确认删除$/, /图片已删除/], ['en', /^Delete$/, /^Confirm delete$/, /was deleted/], ['ja', /^削除$/, /^削除を確定$/, /削除されました/], ['ko', /^삭제$/, /^삭제 확인$/, /삭제되었습니다/]]) {
+    const ui = await open(lang, { compare: { available: true, enabled: true, writable: true, models: MODELS, run: RUN({ running: false }) } });
+    const shown = () => ui.inTab((n) => n.type === 'button' && n.props.className === 'mgo-run-pic');
+    assert.equal(shown().length, 1);
+    shown()[0].props.onClick();
+    await ui.page.settle();
+    await ui.press(remove);
+    await ui.press(sure);
+    ui.inTab((n) => n.type === 'dialog')[0]?.props.onClose();
+    await ui.page.settle();
+    assert.equal(ui.sent('deleteImage')[0].name, FILES[0]);
+    assert.equal(shown().length, 0, `${lang}: nothing left to open`);
+    assert.match(ui.text(), gone, lang);
+    assert.equal(ui.inTab((n) => n.type === 'img' && String(n.props.src).includes(FILES[0])).length, 0);
+  }
+});
+
+test('a picture deleted from the history is gone from the conversation on the same page as well', async () => {
+  const ui = await open('zh');
+  const block = (file) => ({ content: [{ type: 'text', text: `Generated 1 image.\n- /images/${file} (1024x1024, 2 KB)` }], isError: false });
+  const [deleted, kept] = [FILES[1], FILES[0]].map((file) => ui.client.mount(TOOL, { block: block(file) }));
+  await deleted.settle(); await kept.settle();
+  const images = (view) => view.find((n) => n.type === 'img' && /modelgo\.file/.test(n.props.src ?? '')).length;
+  assert.deepEqual([images(deleted), images(kept)], [1, 1]);
+  await ui.press(/^生成历史$/);
+  ui.inTab((n) => n.type === 'button' && n.props.title === FILES[1])[0].props.onClick();
+  await ui.page.settle();
+  await ui.press(/^删除$/);
+  await ui.press(/^确认删除$/);
+  await deleted.settle(); await kept.settle();
+  assert.deepEqual([images(deleted), images(kept)], [0, 1]);
+});
+
+test('a picture that is gone by the time it is opened says so; one without a prompt is not told why', async () => {
+  const ui = await open('zh', { compare: { available: true, enabled: true, writable: true, models: MODELS, run: RUN({ running: false }) }, history: { files: [], total: 0, records: {}, again: true } });
+  ui.inTab((n) => n.type === 'button' && n.props.className === 'mgo-run-pic')[0].props.onClick();
+  await ui.page.settle();
+  const dialog = () => ui.inTab((n) => n.type === 'dialog')[0];
+  assert.match(textOf(dialog()), /没有提示词记录/);
+  assert.doesNotMatch(textOf(dialog()), /生成时还没有打开/);
+  const within = []; const walk = (n) => { if (Array.isArray(n)) n.forEach(walk); else if (n && typeof n === 'object') { if (n.type === 'img') within.push(n); walk(n.children); } }; walk(dialog());
+  within[0].props.onError();
+  await ui.page.settle();
+  assert.match(textOf(dialog()), /图片已删除/);
+  assert.doesNotMatch(textOf(dialog()), /没有提示词记录/);
+});
+
+test('each kind of refusal has its own words: the content, the model, or neither when nobody said', async () => {
+  for (const [lang, content, gone, refused, notSize] of [['zh', /内容.*换个说法/, /不能用这个模型/, /没有接受这次请求/, /不接受这个尺寸/], ['en', /content rules.*[Rr]eword/, /cannot make images with this model/, /did not accept this request/, /does not take this size/], ['ja', /規定.*表現/, /このモデルで画像を生成できません/, /受け付けませんでした/, /対応していません/], ['ko', /규정.*표현/, /이 모델에서 이미지를 만들 수 없습니다/, /받아들이지 않았습니다/, /지원하지 않습니다/]]) {
+    const entries = [['content', true], ['gone', false], ['refused', false]].map(([reason, charged], i) => ({ model: MODELS[i].id, state: 'failed', reason, charged }));
+    const ui = await open(lang, { compare: { available: true, enabled: true, writable: true, models: MODELS, run: RUN({ running: false, entries }) } });
+    const said = ui.inTab((n) => n.props.role === 'alert').map((n) => textOf(n));
+    assert.equal(said.length, 3, lang);
+    for (const [i, words] of [content, gone, refused].entries()) assert.match(said[i], words, lang);
+    for (const text of said) assert.doesNotMatch(text, notSize, lang);
+  }
 });
 
 test('twenty sample prompts in each language: five per scene, walked through with one button, and one press takes it to the comparison', async () => {

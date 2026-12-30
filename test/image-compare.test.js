@@ -116,7 +116,12 @@ test('each shape is asked for in the words its model takes', () => {
   assert.deepEqual(shapeArgs('square', 'doubao-seedream-5.5'), { size: '1024x1024' });
   assert.deepEqual(shapeArgs('landscape', 'flux-3-1-image'), { aspect_ratio: '3:2', resolution: '1K', quality: 'low' }, 'it refuses pixels');
   assert.deepEqual(imageRequest('openai_images', 'flux-3-1-image', { prompt: 'x', ...shapeArgs('landscape', 'flux-3-1-image') }), { model: 'flux-3-1-image', prompt: 'x', aspect_ratio: '3:2', resolution: '1K', quality: 'low' });
-  assert.throws(() => imageRequest('openai_images', 'flux-3-1-image', { prompt: 'x', size: '1024x1024' }), /Nothing was sent/);
+  // What it says is all the model has to go by: every value it may use, so that the next call is right.
+  assert.throws(() => imageRequest('openai_images', 'flux-3-1-image', { prompt: 'x', size: '1536x1024' }), (error) => {
+    for (const words of [/Nothing was sent/, /aspect_ratio \(21:9, .*3:2, .*1:1, .*2:3, .*9:21\)/, /resolution \(1K, 1\.5K, 2K, 2\.5K, 3\.5K, 4K\)/, /quality \(low .*high/]) assert.match(error.message, words);
+    return true;
+  });
+  assert.throws(() => imageRequest('openai_images', 'gpt-image-2', { prompt: 'x', aspect_ratio: '3:2' }), (error) => /use size or quality/.test(error.message) && !/21:9/.test(error.message));
   assert.deepEqual(Object.keys(SHAPES), ['square', 'landscape', 'portrait']);
 });
 
@@ -124,7 +129,8 @@ test('why a picture failed is one word of ours, and only a call that may have ru
   const of = (status, code, more = {}) => Object.assign(new SiteError('raw text', code), { status, ...more });
   for (const [error, reason, charged] of [
     [of(402, 'QUOTA', { refusal: 'billing_insufficient' }), 'billing_insufficient', false], [of(402), 'funds', false], [of(401), 'key', false], [of(403), 'forbidden', false],
-    [of(429), 'busy', false], [of(400), 'params', false], [of(500), 'failed', true], [of(504), 'lost', true], [of(undefined, 'TIMEOUT'), 'lost', true],
+    [of(429), 'busy', false], [of(400), 'refused', false], [of(422), 'refused', false], [of(400, 'HTTP', { details: [{ param: 'size' }] }), 'params', false], [{ unsent: 'params' }, 'params', false],
+    [of(404), 'gone', false], [of(408), 'lost', true], [of(400, 'HTTP', { moderated: true }), 'content', true], [of(403, 'AUTH', { moderated: true }), 'content', true], [of(500), 'failed', true], [of(504), 'lost', true], [of(undefined, 'TIMEOUT'), 'lost', true],
     [of(undefined, 'UNREACHABLE'), 'lost', true], [of(undefined, 'NO_IMAGE'), 'empty', true], [of(undefined, 'NOT_SAVED'), 'disk', true], [{ unsent: 'gone' }, 'gone', false], [undefined, 'failed', true],
   ]) assert.deepEqual(reasonOf(error), { reason, charged }, reason);
 });
@@ -331,6 +337,103 @@ test('with estimates off nothing can be compared, as no price can be shown', wit
   assert.equal(paid(mock).length, 0);
 }));
 
+test('a refusal over the content, a model that is not there and a request that timed out are each told as what they are', async () => {
+  const answers = {
+    content: { status: 400, body: { error: { message: 'raw words', type: 'image_generation_user_error', code: 'content_policy_violation' } } },
+    nested: { status: 400, body: { error: { message: 'raw words', code: 400, metadata: { error_class: 'provider_invalid', reason: 'moderation_blocked' } } } },
+    gone: { status: 404, body: { error: { message: 'raw words', code: 404 } } },
+    lost: { status: 408, body: { error: { message: 'raw words', code: 408 } } },
+    refused: { status: 400, body: { error: { message: 'raw words', code: 400, metadata: { error_class: 'provider_invalid' } } } },
+  };
+  for (const [name, reason, charged] of [['content', 'content', true], ['nested', 'content', true], ['gone', 'gone', false], ['lost', 'lost', true], ['refused', 'refused', false]]) {
+    await withMock({ image: () => answers[name] }, async (mock) => {
+      const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+      await press(plugin, { models: MODELS.slice(0, 2) });
+      const run = await finished(plugin);
+      assert.deepEqual(run.entries.map((e) => [e.reason, e.charged]), Array(2).fill([reason, charged]), name);
+      assert.doesNotMatch(JSON.stringify(run), /raw words/);
+      const rows = await until(() => usageRows().length >= 2 && usageRows(), 'rows');
+      assert.deepEqual(rows.map((r) => r.c), Array(2).fill(charged ? undefined : 0), `${name}: no amount where it may have been charged`);
+    })();
+  }
+});
+
+test('switched off while pictures are being made: they are kept, their prompt is not', async () => {
+  let open;
+  const gate = new Promise((done) => { open = done; });
+  await withMock({ image: async () => { await gate; return undefined; } }, async (mock) => {
+    const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+    await press(plugin, { models: MODELS.slice(0, 2) });
+    await until(() => paid(mock).length === 2, 'both sent');
+    plugin.configure(at(mock, { enabled: false }));
+    open();
+    const run = await finished(plugin);
+    assert.deepEqual(run.entries.map((e) => e.state), ['done', 'done']);
+    assert.equal(files().length, 2);
+    assert.equal(pictures().length, 2, 'pictures alone');
+  })();
+});
+
+test('the switch is asked at the moment a record would be written', async () => {
+  const folder = fs.mkdtempSync(path.join(home, 'keep-'));
+  const png = { data: samplePng(8, 8), ...sniffImage(samplePng(8, 8)) };
+  // Off once the picture itself is on disk.
+  const keep = () => fs.readdirSync(folder).length === 0;
+  await saveImages(folder, [png], { record: { model: 'm', args: { prompt: 'mine' }, source: 'compare', keep } });
+  assert.deepEqual(fs.readdirSync(folder).filter((name) => name.endsWith('.json')), []);
+  assert.equal(fs.readdirSync(folder).length, 1);
+});
+
+test('unloading stops the pictures being made, and their calls are in the usage records by the time it is over', async () => {
+  let open;
+  const gate = new Promise((done) => { open = done; });
+  let dropped = 0;
+  await withMock({ image: async () => { await gate; return undefined; } }, async (mock) => {
+    mock.server.on('request', (_req, res) => res.on('close', () => { if (!res.writableFinished) dropped += 1; }));
+    const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+    await press(plugin, { models: MODELS.slice(0, 2) });
+    await until(() => paid(mock).length === 2, 'both sent');
+    const began = performance.now();
+    await plugin.dispose();
+    assert.ok(performance.now() - began < 1500, 'at once, not at the limit');
+    assert.deepEqual(usageRows().map((r) => [r.p, r.x, r.c]), Array(2).fill(['image-compare', 'aborted', undefined]));
+    await until(() => dropped === 2, 'both requests to be given up');
+    open();
+    await new Promise((done) => setTimeout(done, 50));
+    assert.deepEqual(files(), [], 'nothing comes of them later');
+  })();
+});
+
+test('a picture that never ends does not hold DSH up when it stops', async () => {
+  const runs = new ImageRuns({ file: path.join(home, 'stuck.json'), draw: () => new Promise(() => {}), models: async () => ['a', 'b'], quote: () => ({ currency: 'USD', low: 1, high: 1 }) });
+  await runs.start({ id: id(1), prompt: 'x', models: ['a', 'b'], shape: 'square', expect: { currency: 'USD', low: 2, high: 2 } });
+  const began = performance.now();
+  await runs.close(50);
+  const took = performance.now() - began;
+  assert.ok(took >= 40 && took < 1000, `${took}`);
+  assert.deepEqual(runs.view().entries.map((e) => e.state), ['interrupted', 'interrupted']);
+  await new ImageRuns({ file: path.join(home, 'none.json') }).close(60_000);
+});
+
+test('where the price cannot be told apart, the usage records take the dearer end', withMock({
+  catalog: [...PRICES, listed('flux-3-1-image', { tiers: [['Fast 1K', '0.015'], ['Quality 1K', '0.03']].map(([label_en, price]) => ({ bucket: 'per_call', label_en, price, unit_en: 'image' })) })],
+  models: ['gpt-5', 'flux-3-1-image'], listing: { 'flux-3-1-image': { output_modalities: ['image'], public_protocols: ['openai_images'] } }, unlisted: { 'flux-3-1-image': ['openai_images'] },
+}, async (mock) => {
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  await plugin.call('imageCompare');
+  const png = { data: samplePng(8, 8), ...sniffImage(samplePng(8, 8)) };
+  // Made in a conversation, where the model named no quality.
+  const [kept] = await saveImages(dir, [png], { record: { model: 'flux-3-1-image', args: { prompt: 'mine', resolution: '1K' }, source: 'chat' } });
+  const name = path.basename(kept.path);
+  const { quote } = (await plugin.call('imageRecord', { name })).value.record;
+  assert.deepEqual([quote.low, quote.high], [0.015, 0.03]);
+  const started = await plugin.call('imageRunStart', { id: id(1), again: name, expect: quote });
+  assert.equal(started.ok, true, started.raw);
+  const run = await finished(plugin);
+  assert.deepEqual([run.entries[0].state, run.entries[0].cost], ['done', { currency: 'USD', low: 0.015, high: 0.03 }]);
+  assert.equal((await until(() => usageRows().length && usageRows(), 'a row'))[0].c, 0.03);
+}));
+
 // ------------------------------------------------------------------ what is kept beside a picture
 test('old pictures are listed without a prompt, damaged records count as none, and deleting takes both files, also while off', withMock({}, async (mock) => {
   const png = { data: samplePng(8, 8), ...sniffImage(samplePng(8, 8)) };
@@ -349,6 +452,25 @@ test('old pictures are listed without a prompt, damaged records count as none, a
   assert.equal((await plugin.call('deleteImage', { name: names[1] })).ok, true);
   assert.equal((await plugin.call('deleteImage', { name: names[1] })).ok, true, 'gone already is gone');
   assert.deepEqual(files(), [names[2], names[0], `${names[0]}.json`]);
+}));
+
+test('a browser asks DSH for a picture every time it shows it, and is told when it is gone', withMock({}, async (mock) => {
+  const png = { data: samplePng(8, 8), ...sniffImage(samplePng(8, 8)) };
+  const [one] = await saveImages(dir, [png], {});
+  const name = path.basename(one.path);
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock, {}) });
+  const get = (headers = {}) => plugin.routes.get('/api/modelgo.file').fetch(new Request(`http://dsh/api/modelgo.file?name=${name}`, { headers }));
+  const first = await get();
+  assert.equal(first.status, 200);
+  assert.equal(first.headers.get('cache-control'), 'private, no-cache');
+  const etag = first.headers.get('etag');
+  assert.ok(etag);
+  const again = await get({ 'if-none-match': etag });
+  assert.deepEqual([again.status, (await again.arrayBuffer()).byteLength], [304, 0], 'the same file is not sent twice');
+  assert.equal((await get({ 'if-none-match': '"other"' })).status, 200);
+  await plugin.call('deleteImage', { name });
+  const gone = await get({ 'if-none-match': etag });
+  assert.deepEqual([gone.status, gone.headers.get('cache-control')], [404, 'private, no-store']);
 }));
 
 test('a record that is a link, a folder or too large is not followed; one that cannot be written never costs the picture', { skip: process.platform === 'win32' }, async () => {

@@ -519,6 +519,7 @@ window.__ModuleLoader__.load({
       cmpGone: '图片已删除。',
       cmpWhy: {
         offline: '连不上 ModelGo，请求没有发出。请检查网络，稍后再试。', gone: '这把密钥现在不能用这个模型生图，请换一个。', params: '这个模型不接受这个尺寸或参数，请换个尺寸或模型。',
+        content: '内容没有通过审核。请换个说法再试。', refused: 'ModelGo 没有接受这次请求。请换个说法、尺寸或模型再试。',
         key: 'ModelGo 不接受当前的密钥，请更换密钥。', forbidden: '这把密钥没有使用这个模型的权限，请在控制台开通，或换一个模型。',
         busy: '请求太多，请等一会儿再试。', empty: '模型没有给出图片，可能是内容不符合它的规定。请换个说法，或换一个模型。',
         disk: '图片画好了，但没能存到这台电脑。请检查磁盘空间。', lost: '还没等到图片，连接就断了。请检查网络，稍后再试。',
@@ -537,7 +538,7 @@ window.__ModuleLoader__.load({
       cmpLost: '暂时连不上 DSH，看不到进度。已发出的请求可能已经计费。',
       hisDetails: '图片详情',
       hisPrompt: '提示词',
-      hisNone: '这张图没有提示词记录：它生成时还没有打开“生图对比”。',
+      hisNone: '这张图没有提示词记录。打开“生图对比”期间生成的图才会存。',
       hisFrom: { chat: '对话中生成', compare: '来自对比', again: '再画一次' },
       hisAgain: (price) => `再画一次，约 ${price}`,
       hisAgainNote: '用同样的提示词、模型和参数画一张新的，单独收费。',
@@ -1286,6 +1287,7 @@ window.__ModuleLoader__.load({
       cmpGone: 'The image was deleted.',
       cmpWhy: {
         offline: 'ModelGo could not be reached, so nothing was sent. Check your network and try again later.', gone: 'This key cannot make images with this model right now. Choose another.', params: 'This model does not take this size or setting. Choose another size or model.',
+        content: 'Refused under content rules. Reword the prompt and try again.', refused: 'ModelGo did not accept this request. Try another wording, size or model.',
         key: 'ModelGo did not accept the current key. Replace it.', forbidden: 'This key may not use this model. Allow it in the console, or choose another model.',
         busy: 'Too many requests. Wait a moment and try again.', empty: 'The model returned no image, perhaps because of its content rules. Reword the prompt or choose another model.',
         disk: 'The image was made but could not be saved on this computer. Check the disk space.', lost: 'The connection ended before the image arrived. Check your network and try again later.',
@@ -1304,7 +1306,7 @@ window.__ModuleLoader__.load({
       cmpLost: 'DSH cannot be reached, so progress is not shown. Requests already sent may have been charged.',
       hisDetails: 'Image details',
       hisPrompt: 'Prompt',
-      hisNone: 'No prompt is kept with this image: “Compare image models” was not on when it was made.',
+      hisNone: 'No prompt is kept with this image. Prompts are kept only while “Compare image models” is on.',
       hisFrom: { chat: 'Made in chat', compare: 'From a comparison', again: 'Drawn again' },
       hisAgain: (price) => `Draw again, about ${price}`,
       hisAgainNote: 'Makes a new image with the same prompt, model and settings, charged separately.',
@@ -1988,6 +1990,7 @@ window.__ModuleLoader__.load({
       cmpGone: '画像は削除されました。',
       cmpWhy: {
         offline: 'ModelGo に接続できず、リクエストは送信されていません。ネットワークを確認してから、もう一度お試しください。', gone: 'このキーでは今、このモデルで画像を生成できません。別のモデルを選んでください。', params: 'このモデルはこのサイズや設定に対応していません。サイズかモデルを変えてください。',
+        content: '内容の規定により拒否されました。表現を変えてお試しください。', refused: 'ModelGo がこのリクエストを受け付けませんでした。表現、サイズ、モデルのいずれかを変えてお試しください。',
         key: 'ModelGo が現在のキーを受け付けませんでした。キーを変更してください。', forbidden: 'このキーにはこのモデルの権限がありません。コンソールで許可するか、別のモデルを選んでください。',
         busy: 'リクエストが多すぎます。少し待ってからお試しください。', empty: 'モデルが画像を返しませんでした。内容の規定に触れた可能性があります。表現かモデルを変えてください。',
         disk: '画像は生成されましたが、このコンピューターに保存できませんでした。空き容量を確認してください。', lost: '画像が届く前に接続が切れました。ネットワークを確認し、しばらくしてからお試しください。',
@@ -2006,7 +2009,7 @@ window.__ModuleLoader__.load({
       cmpLost: 'DSH に接続できず、進み具合を表示できません。送信済みのリクエストは課金されている可能性があります。',
       hisDetails: '画像の詳細',
       hisPrompt: 'プロンプト',
-      hisNone: 'この画像にはプロンプトの記録がありません。生成時に「画像モデルの比較」がオフでした。',
+      hisNone: 'この画像にはプロンプトの記録がありません。保存されるのは「画像モデルの比較」がオンの間だけです。',
       hisFrom: { chat: '会話で生成', compare: '比較で生成', again: 'もう一度描いた画像' },
       hisAgain: (price) => `もう一度描く、約 ${price}`,
       hisAgainNote: '同じプロンプト、モデル、設定で新しく1枚描きます。別途課金されます。',
@@ -2146,6 +2149,7 @@ window.__ModuleLoader__.load({
       cmpGone: '이미지가 삭제되었습니다.',
       cmpWhy: {
         offline: 'ModelGo에 연결할 수 없어 요청을 보내지 않았습니다. 네트워크를 확인하고 나중에 다시 시도하세요.', gone: '지금 이 키로는 이 모델에서 이미지를 만들 수 없습니다. 다른 모델을 선택하세요.', params: '이 모델은 이 크기나 설정을 지원하지 않습니다. 크기나 모델을 바꾸세요.',
+        content: '콘텐츠 규정에 따라 거부되었습니다. 표현을 바꿔 다시 시도하세요.', refused: 'ModelGo가 이 요청을 받아들이지 않았습니다. 표현, 크기, 모델 중 하나를 바꿔 다시 시도하세요.',
         key: 'ModelGo가 현재 키를 받아들이지 않았습니다. 키를 교체하세요.', forbidden: '이 키에는 이 모델을 쓸 권한이 없습니다. 콘솔에서 허용하거나 다른 모델을 선택하세요.',
         busy: '요청이 너무 많습니다. 잠시 후 다시 시도하세요.', empty: '모델이 이미지를 돌려주지 않았습니다. 콘텐츠 규정 때문일 수 있으니 표현이나 모델을 바꿔 보세요.',
         disk: '이미지는 만들어졌지만 이 컴퓨터에 저장하지 못했습니다. 디스크 공간을 확인하세요.', lost: '이미지가 도착하기 전에 연결이 끊겼습니다. 네트워크를 확인하고 나중에 다시 시도하세요.',
@@ -2164,7 +2168,7 @@ window.__ModuleLoader__.load({
       cmpLost: 'DSH에 연결할 수 없어 진행 상황을 볼 수 없습니다. 이미 보낸 요청은 과금되었을 수 있습니다.',
       hisDetails: '이미지 상세',
       hisPrompt: '프롬프트',
-      hisNone: '이 이미지에는 프롬프트 기록이 없습니다. 만들 때 “이미지 모델 비교”가 꺼져 있었습니다.',
+      hisNone: '이 이미지에는 프롬프트 기록이 없습니다. “이미지 모델 비교”가 켜져 있는 동안에만 저장됩니다.',
       hisFrom: { chat: '대화에서 생성', compare: '비교에서 생성', again: '다시 그린 이미지' },
       hisAgain: (price) => `다시 그리기, 약 ${price}`,
       hisAgainNote: '같은 프롬프트, 모델, 설정으로 새 이미지를 한 장 만들며 따로 과금됩니다.',
@@ -5007,15 +5011,29 @@ window.__ModuleLoader__.load({
     }
 
     // ------------------------------------------------------------------ comparing image models
-    /** A range as one amount, or both ends where they differ as shown: `$0.04`, `$0.04–0.07`. `short`, for a sum: cents where there are any. */
-    const priceRange = ({ currency, low, high }, short) => {
-      const digits = (n) => (n >= 0.01 && (short || n >= 0.1) ? n.toFixed(2) : String(+n.toPrecision(2)));
+    /** A range as one amount, or both ends where they differ as shown: `$0.04`, `$0.04–0.07`. `up`, for what a click will cost: never shown lower than it is. */
+    const priceRange = ({ currency, low, high }, up) => {
+      const digits = (n) => {
+        const step = n >= 0.1 || !(n > 0) ? 0.01 : 10 ** (Math.floor(Math.log10(n)) - 1);
+        // A hair under a whole step is what adding up fractions leaves.
+        const at = up ? Math.ceil(n / step - 1e-6) * step : n;
+        return at >= 0.0999999 ? at.toFixed(2) : String(+at.toPrecision(2));
+      };
       const [from, to] = [digits(low), digits(high)];
       const text = from === to ? from : `${from}–${to}`;
       return SYMBOLS[currency] ? `${SYMBOLS[currency]}${text}` : `${text} ${currency}`;
     };
     const COMPARE_MAX = 3;
     const RUN_POLL_MS = 1000;
+    /** Pictures deleted from this page: one that is on screen, here or in a conversation, does not ask DSH for it again. */
+    const deletedImages = new Set();
+    const deletedWatchers = new Set();
+    const markDeleted = (file) => { deletedImages.add(file); for (const redraw of deletedWatchers) redraw(); };
+    function useDeleted(file) {
+      const [, setN] = useState(0);
+      useEffect(() => { const redraw = () => setN((n) => n + 1); deletedWatchers.add(redraw); return () => deletedWatchers.delete(redraw); }, []);
+      return deletedImages.has(file);
+    }
     const newRunId = () => Array.from({ length: 16 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
 
     /**
@@ -5094,7 +5112,8 @@ window.__ModuleLoader__.load({
 
     /** One model's place in a run: its picture, or how far it is, or why there is none and whether that may cost. */
     function RunEntry({ t, entry, onOpen }) {
-      const [missing, setMissing] = useState(false);
+      const [failed, setMissing] = useState(false);
+      const missing = useDeleted(entry.file) || failed;
       const family = familyOf(entry.model);
       const why = entry.state === 'cancelled' ? t.cmpCancelled : entry.state === 'interrupted' ? t.cmpInterrupted : entry.state === 'failed' ? t.cmpWhy[entry.reason] ?? t.cmpWhy.failed : undefined;
       const cost = entry.state === 'done' ? (entry.cost ? t.cmpAbt(priceRange(entry.cost)) : t.cmpNoCost) : entry.state === 'running' && entry.quote ? t.cmpAbt(priceRange(entry.quote)) : undefined;
@@ -5175,30 +5194,31 @@ window.__ModuleLoader__.load({
       const [asking, setAsking] = useState(false);
       const [failed, setFailed] = useState(false);
       const [busy, setBusy] = useState(false);
-      useEffect(() => { setCopied(false); setAsking(false); setFailed(false); dialog.current?.showModal(); }, [file]);
+      const [missing, setMissing] = useState(false);
+      useEffect(() => { setCopied(false); setAsking(false); setFailed(false); setMissing(false); dialog.current?.showModal(); }, [file]);
       const close = () => dialog.current?.close();
       const remove = async () => {
         setBusy(true);
-        try { await call('deleteImage', { name: file }); close(); onDeleted(file); } catch { setFailed(true); } finally { setBusy(false); }
+        try { await call('deleteImage', { name: file }); markDeleted(file); close(); onDeleted(file); } catch { setFailed(true); } finally { setBusy(false); }
       };
       const facts = record ? [record.model, record.time ? new Date(record.time).toLocaleString(document.documentElement.lang || undefined, { dateStyle: 'medium', timeStyle: 'short' }) : null, record.width ? `${record.width}×${record.height}` : null,
         ...Object.values(record.params ?? {}).filter((value) => value !== `${record.width}x${record.height}`), record.ms ? t.cmpTook((record.ms / 1000).toFixed(1)) : null, t.hisFrom[record.source]] : [];
       return h('dialog', { ref: dialog, className: 'mgo-img-dialog', 'aria-label': t.hisDetails, onClose, onClick: (event) => { if (event.target === dialog.current) close(); } },
-        h('img', { src: imageURL(file), alt: file }),
+        missing ? h('p', { className: 'mgo-notice' }, t.cmpGone) : h('img', { src: imageURL(file), alt: file, onError: () => setMissing(true) }),
         record ? h('div', { className: 'mgo-img-prompt' },
           h('div', { className: 'mgo-row' }, h('strong', { className: 'mgo-grow' }, t.hisPrompt),
             h('button', { type: 'button', className: 'mgo-btn', onClick: async () => setCopied(await copyText(record.prompt)) }, copied ? t.copied : t.artCopy)),
           h('p', null, record.prompt),
-          h('p', { className: 'mgo-note' }, facts.filter(Boolean).join(' · '))) : h('p', { className: 'mgo-note' }, t.hisNone),
+          h('p', { className: 'mgo-note' }, facts.filter(Boolean).join(' · '))) : missing ? null : h('p', { className: 'mgo-note' }, t.hisNone),
         record ? h('p', { className: 'mgo-note' }, !again ? t.hisAgainOff : record.quote ? t.hisAgainNote : t.hisAgainNo) : null,
         asking ? h('p', { className: 'mgo-notice' }, t.hisDeleteNote) : null,
         failed ? h('p', { className: 'mgo-notice bad', role: 'alert' }, t.hisDeleteFail) : null,
         h('div', { className: 'mgo-row mgo-img-actions' },
           h('span', { className: 'mgo-note mgo-grow' }, file),
-          h('a', { className: 'mgo-link', href: imageURL(file), download: file }, t.download),
-          h('button', { type: 'button', className: 'mgo-btn danger', disabled: busy, onClick: () => (asking ? void remove() : setAsking(true)) }, asking ? t.hisDeleteSure : t.hisDelete),
+          missing ? null : h('a', { className: 'mgo-link', href: imageURL(file), download: file }, t.download),
+          missing && !record ? null : h('button', { type: 'button', className: 'mgo-btn danger', disabled: busy, onClick: () => (asking ? void remove() : setAsking(true)) }, asking ? t.hisDeleteSure : t.hisDelete),
           asking ? h('button', { type: 'button', className: 'mgo-btn', onClick: () => setAsking(false) }, t.cancel) : null,
-          record?.quote && again && !asking ? h('button', { type: 'button', className: 'mgo-btn primary', disabled: compare.busy || Boolean(compare.run?.running), onClick: () => { close(); void compare.again(file, record.quote); } }, t.hisAgain(priceRange(record.quote))) : null,
+          record?.quote && again && !asking ? h('button', { type: 'button', className: 'mgo-btn primary', disabled: compare.busy || Boolean(compare.run?.running), onClick: () => { close(); void compare.again(file, record.quote); } }, t.hisAgain(priceRange(record.quote, true))) : null,
           asking ? null : h('button', { type: 'button', className: 'mgo-btn', onClick: close }, t.closeImage)));
     }
 
@@ -8637,11 +8657,13 @@ window.__ModuleLoader__.load({
     // ------------------------------------------------- images in the conversation
     const SAVED_FILE = /^- (.*?(modelgo-\d{8}-\d{6}-[0-9a-f]{6}-\d\.(?:png|jpg|webp|gif))) \((.*)\)$/gm;
 
-    const imageURL = (file) => new URL(`api/modelgo.file?name=${encodeURIComponent(file)}`, document.baseURI).href;
+    // `v`: up to 0.15.1 browsers were told to keep a picture for a year without asking, deleted or not. Another address leaves those copies behind.
+    const imageURL = (file) => new URL(`api/modelgo.file?name=${encodeURIComponent(file)}&v=2`, document.baseURI).href;
 
     function Picture({ t, image, openFile }) {
-      const [missing, setMissing] = useState(false);
-      if (missing) return h('p', null, `${t.imageMissing} ${image.path}`);
+      const [failed, setMissing] = useState(false);
+      const deleted = useDeleted(image.file);
+      if (failed || deleted) return h('p', null, `${t.imageMissing} ${image.path}`);
       const src = imageURL(image.file);
       return h('figure', { className: 'mgo-figure' },
         h('button', { type: 'button', className: 'mgo-image', title: t.openImage, 'aria-label': t.openImage, onClick: () => openFile?.(image.path) },

@@ -698,7 +698,7 @@ export function apply(ctx, config) {
       throw new Error(text);
     }
     // The prompt is kept beside the picture only once the user turned that on, with the comparison.
-    const record = compareOn() ? { model, args, source: 'chat', ms: performance.now() - began } : undefined;
+    const record = { model, args, source: 'chat', ms: performance.now() - began, keep: compareOn };
     return { model, images: await saveImages(imagesDir, result.images, { record, onError: imageRecordFailed }), ...(result.problems.length ? { problems: result.problems } : {}) };
   };
 
@@ -737,7 +737,7 @@ export function apply(ctx, config) {
       count({ images: result.images.length, usage: result.usage, estimate: cost && { cost: cost.high, currency: cost.currency } });
       let saved;
       try {
-        saved = await saveImages(imagesDir, result.images, { record: { model, args, source, ms: performance.now() - began }, onError: imageRecordFailed });
+        saved = await saveImages(imagesDir, result.images, { record: { model, args, source, ms: performance.now() - began, keep: compareOn }, onError: imageRecordFailed });
       } catch (error) {
         ctx.logger.warn(`modelgo: image not saved: ${error?.code ?? 'FAILED'}`);
         throw Object.assign(new Error('the image could not be saved'), { code: 'NOT_SAVED' });
@@ -759,7 +759,8 @@ export function apply(ctx, config) {
     file: path.join(dataDir, 'image-run.json'),
     onError: (error) => ctx.logger.warn(`modelgo: image run: ${error?.code ?? 'FAILED'}`),
   });
-  ctx.effect(() => () => imageRuns.close());
+  // The calls cut short are only recorded once their requests have ended, after the wait for the records above has begun.
+  ctx.effect(() => async () => { await imageRuns.close(); await usageLog.settled(); });
   let tools;
   let offered;
   const syncImageTool = () => {

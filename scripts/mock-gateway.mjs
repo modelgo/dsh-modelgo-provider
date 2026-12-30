@@ -295,7 +295,7 @@ export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-so
     return json(res, 404, { error: { code: 404, message: `no mock for ${req.method} ${route}` } });
   });
   await new Promise((resolve) => server.listen(port, '127.0.0.1', resolve));
-  return { origin: `http://127.0.0.1:${server.address().port}`, seen, close: () => server.close(), drop: () => server.closeAllConnections() };
+  return { origin: `http://127.0.0.1:${server.address().port}`, seen, close: () => server.close(), drop: () => server.closeAllConnections(), server };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
