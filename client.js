@@ -124,6 +124,9 @@ window.__ModuleLoader__.load({
       usageHelp: '调用后，你可以在这里查看 Token 用量和估算费用。',
       welcome: '已连接，开始第一次对话吧',
       startHint: '选择一个 ModelGo 模型并发送消息。',
+      startNone: '推荐的模型里没有这个密钥能用的。点“选择模型”，在列表里找一个，再点它的“开始会话”。',
+      startOff: 'ModelGo 在配置里被关掉了（sites.modelgo.enabled）。打开后才能用它的模型对话。',
+      startInstead: (name, was) => `没能确认现在的默认模型 ${was} 能用。点一下会打开新会话，并把默认模型换成 ${name}。`,
       firstWith: (name) => `用 ${name} 开始对话`,
       startFinding: '正在选模型…',
       startOther: '换一个模型',
@@ -149,7 +152,9 @@ window.__ModuleLoader__.load({
       getKey: '获取密钥',
       empty: '请先粘贴密钥。',
       badFormat: '密钥以 mgk_ 开头，且不含空格。请检查是否粘贴完整。',
-      auth: '这个密钥无效：可能没有复制完整，或者已经被删除。',
+      auth: '这个密钥无效，可能没有复制完整，或者已经被删除。',
+      forbidden: 'ModelGo 认得这个密钥，但它没有读取模型列表的权限。请在控制台检查它的权限；用的是团队的密钥时，请联系管理员。',
+      savedLater: '后来又保存或移除过一次，以后一次为准。',
       server: 'ModelGo 暂时出错了，请稍后重试。',
       listFailed: '没能读取 ModelGo 的模型列表，请稍后重试。',
       details: '详细信息',
@@ -815,6 +820,9 @@ window.__ModuleLoader__.load({
       usageHelp: 'Token usage and cost estimates will appear here.',
       welcome: 'Send a message to get started',
       startHint: 'Pick a ModelGo model in a conversation.',
+      startNone: 'None of the recommended models can be used with this key. Open Choose models, find one in the list, then use its New chat button.',
+      startOff: 'ModelGo is switched off in the configuration (sites.modelgo.enabled). Switch it on to chat with its models.',
+      startInstead: (name, was) => `Your current default model, ${was}, could not be confirmed as usable. This opens a new session and makes ${name} the default instead.`,
       firstWith: (name) => `Chat with ${name}`,
       startFinding: 'Choosing a model…',
       startOther: 'Choose another model',
@@ -840,7 +848,9 @@ window.__ModuleLoader__.load({
       getKey: 'Get a key',
       empty: 'Paste a key first.',
       badFormat: 'A key starts with mgk_ and has no spaces. Check that it was pasted completely.',
-      auth: 'This key is not valid: it may not have been copied in full, or it may have been deleted.',
+      auth: 'This key is not valid. It may not have been copied in full, or it may have been deleted.',
+      forbidden: 'ModelGo knows this key, but it has no permission to read the model list. Check its permissions in the console; with a team\'s key, ask your admin.',
+      savedLater: 'the key was saved or removed again since, and the later one holds.',
       server: 'ModelGo ran into a problem. Please try again shortly.',
       listFailed: 'Could not read the ModelGo model list. Please try again shortly.',
       details: 'Details',
@@ -2629,8 +2639,10 @@ window.__ModuleLoader__.load({
       [data-mgo-panel] .mgo-setup .mgo-scene{width:min(150px,100%)}
       [data-mgo-panel] .mgo-welcome h3,[data-mgo-panel] .mgo-setup h3{font-size:22px;letter-spacing:-.4px;margin-top:0;font-weight:600}
       [data-mgo-panel] .mgo-welcome p{color:var(--mgo-ink2);font-size:14px;line-height:1.8}
-      [data-mgo-panel] .mgo-welcome .mgo-row{margin-top:6px;justify-content:center}
+      [data-mgo-panel] .mgo-welcome .mgo-row{margin-top:6px;justify-content:center;max-width:100%}
       [data-mgo-panel] .mgo-welcome .mgo-btn{font-size:14px;height:39px;padding-inline:17px}
+      [data-mgo-panel] .mgo-welcome .mgo-first-chat{max-width:100%;min-width:0}
+      .mgo-first-chat>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       [data-mgo-panel] .mgo-welcome .quiet{font-size:12px;padding:0 6px;border:0}
       .mgo-scene{width:min(340px,100%);position:relative;aspect-ratio:2;isolation:isolate}
       .mgo-scene::before,.mgo-scene::after{content:"";position:absolute;inset:7% 6%;border:1px solid color-mix(in srgb,var(--mgo-blue-text) 19%,transparent);border-radius:50%;transform:rotate(-14deg);z-index:-1}
@@ -3301,6 +3313,7 @@ window.__ModuleLoader__.load({
     /** Turn a Host refusal into something a person can act on. */
     const explain = (t, message) => {
       const text = String(message ?? '');
+      if (/\bHTTP 403\b/.test(text)) return t.forbidden;
       if (/\b(401|403)\b|AUTH|unauthori[sz]ed/i.test(text)) return t.auth;
       if (/timed out|network error|UNREACHABLE|TIMEOUT|ENOTFOUND|ECONN/i.test(text)) return t.network;
       if (/\bHTTP 5\d\d\b/.test(text)) return t.server;
@@ -3312,7 +3325,7 @@ window.__ModuleLoader__.load({
      */
     const explainList = (t, message) => {
       const [raw, text] = [String(message ?? ''), explain(t, message)];
-      if (text === t.auth) return { text, keys: true };
+      if (text === t.auth || text === t.forbidden) return { text, keys: true };
       if (text === t.network) return { text };
       return { text: text === t.server ? text : t.listFailed, ...(raw ? { detail: raw } : {}) };
     };
@@ -3323,6 +3336,41 @@ window.__ModuleLoader__.load({
       const timer = setTimeout(() => setMessage(undefined), 6000);
       return () => clearTimeout(timer);
     }, [message]);
+
+    /**
+     * A turn at saving or removing the key, taken when it is asked for. The Host keeps the order, over every page that is
+     * open (lib/panel.js `keyTurn`): `go()` says whether this is still the last one asked for, and `done()` lets the next on.
+     * Without the plugin's own calls the order is kept within this page. A call that fails keeps nobody from saving.
+     */
+    let localTurns = 0;
+    const keyTurn = async (call) => {
+      const local = localTurns += 1;
+      const ask = (payload) => (call ? call('keyTurn', payload).catch(() => undefined) : Promise.resolve(undefined));
+      const turn = (await ask({ step: 'take' }))?.turn;
+      let held = false;
+      return {
+        go: async () => {
+          if (turn === undefined) return local === localTurns;
+          const go = (await ask({ step: 'store', turn }))?.go !== false;
+          held = go;
+          return go;
+        },
+        done: () => { if (held) { held = false; void ask({ step: 'done', turn }); } },
+      };
+    };
+
+    /**
+     * Asks the Host to give new conversations a model where nobody ever chose one (index.js `setFirst`): once a key was saved
+     * here, and once when DSH's page opens. Not certain yet: asked once more a little later, behind whatever goes on. Pages hear of it.
+     */
+    const FIRST_AGAIN_MS = 4000;
+    const firstSet = new Set();
+    const setFirstModel = async (call, again = true) => {
+      let answer;
+      try { answer = await call('firstModel'); } catch { /* the main button does without it */ }
+      if (answer?.set) for (const listener of [...firstSet]) listener();
+      if (answer?.later && again) setTimeout(() => void setFirstModel(call, false), FIRST_AGAIN_MS);
+    };
 
     /**
      * The stored key as one place on screen sees it: whether there is one, whether
@@ -3397,18 +3445,21 @@ window.__ModuleLoader__.load({
       const save = async () => {
         const value = key.trim();
         if (!value) { setResult({ kind: 'bad', text: t.empty }); return false; }
-        if (!looksLikeKey(value)) { setResult({ kind: 'bad', text: t.badFormat }); return false; }
+        if (!looksLikeKey(value)) { setResult({ kind: 'bad', text: t.notSaved(t.badFormat) }); return false; }
         setBusy(true);
         setResult(undefined);
-        const refused = (message) => { const why = explainList(t, message); setResult({ kind: 'bad', ...why, text: why.keys ? why.text : t.notSaved(why.text) }); return false; };
+        const refused = (message) => { const why = explainList(t, message); setResult({ kind: 'bad', ...why, text: t.notSaved(why.text) }); return false; };
         const first = !configured;
+        const turnOf = await keyTurn(call);
         try {
           const answer = await listModels(value);
           if (!answer.ok) return refused(answer.message);
           const ref = await refOr(t.notSaved);
           if (!ref) return false;
+          if (!await turnOf.go()) { setResult({ kind: 'bad', text: t.notSaved(t.savedLater) }); return false; }
           const stored = await remote.credentials.set(ref, value);
-          if (!stored.ok) { setResult({ kind: 'bad', text: stored.error?.message ?? t.refused }); return false; }
+          if (!stored.ok) { setResult({ kind: 'bad', text: t.notSaved(stored.error?.message ?? t.refused) }); return false; }
+          turnOf.done();
           turn.current += 1;
           setKey('');
           setOverride(true);
@@ -3417,6 +3468,7 @@ window.__ModuleLoader__.load({
           setCount(count);
           // New sessions have a ModelGo model from here on, unless the user has one of their own: said only when it is so.
           let start;
+          if (count !== 0 && call) await setFirstModel(call);
           if (count !== 0) try { start = (await call?.('firstChat'))?.yours; } catch { /* the main button asks again */ }
           onChange?.();
           // The first key's field gives way to the main button: what is said takes its place there, and stays.
@@ -3425,6 +3477,7 @@ window.__ModuleLoader__.load({
         } catch (error) {
           return refused(error?.message);
         } finally {
+          turnOf.done();
           setBusy(false);
         }
       };
@@ -3432,9 +3485,11 @@ window.__ModuleLoader__.load({
       const remove = async () => {
         setBusy(true);
         setResult(undefined);
+        const turnOf = await keyTurn(call);
         try {
           const ref = await refOr(t.notRemoved);
           if (!ref) return false;
+          if (!await turnOf.go()) { setResult({ kind: 'bad', text: t.notRemoved(t.savedLater) }); return false; }
           const removed = await remote.credentials.unset(ref);
           if (removed && removed.ok === false) { setResult({ kind: 'bad', text: removed.error?.message ?? t.refused }); return false; }
           turn.current += 1;
@@ -3448,6 +3503,7 @@ window.__ModuleLoader__.load({
           setResult({ kind: 'bad', text: explain(t, error?.message) });
           return false;
         } finally {
+          turnOf.done();
           setBusy(false);
         }
       };
@@ -3525,7 +3581,7 @@ window.__ModuleLoader__.load({
     }
 
     /** Why the stored key does not work. */
-    const storedTrouble = (t, k) => ({ kind: 'bad', ...k.trouble, text: k.trouble.keys ? t.storedRefused : t.storedBroken(k.problem) });
+    const storedTrouble = (t, k) => ({ kind: 'bad', ...k.trouble, text: k.problem === t.auth ? t.storedRefused : t.storedBroken(k.problem) });
 
     /** The key field in Settings → Models. */
     function ModelGoCard(props) {
@@ -5028,17 +5084,19 @@ window.__ModuleLoader__.load({
     }
 
     /** Keep connection state and key controls in reach on every tab. */
-    function Hero({ t, k, account, models, image, onImageOn, onSetup, onCheck }) {
+    function Hero({ t, k, account, models, image, onImageOn, onSetup, onCheck, toKey }) {
       const [expanded, setExpanded] = useState(false);
       const [editing, setEditing] = useState(undefined);
       const opener = useRef(null);
       const before = useRef(undefined);
       useEffect(() => { if (before.current && !editing) opener.current?.focus(); before.current = editing; }, [editing]);
+      // Sent here to replace the key (under a conversation it failed in): the field is open.
+      useEffect(() => { if (toKey) setEditing(true); }, [toKey]);
       const setup = k.known && !k.configured;
       // A key the site refuses can only be replaced, so the field is already there.
       // Once the key works again that field goes, unless something was typed into it.
       // Without a key the field is the setup tab's, where there is one.
-      const open = (setup && !onSetup) || (editing ?? (k.configured && (k.problem === t.auth || k.value !== '')));
+      const open = (setup && !onSetup) || (editing ?? (k.configured && (k.problem === t.auth || k.problem === t.forbidden || k.value !== '')));
       const stat = (label, ...value) => h('div', { className: 'mgo-glass' }, h('div', { className: 'mgo-label' }, label), h('div', { className: 'mgo-big' }, ...value));
       const { data } = models;
       const families = data ? FAMILIES.filter((family) => LOGOS[family.key] && data.models.some((m) => familyOf(m.id) === family)) : [];
@@ -5282,15 +5340,26 @@ window.__ModuleLoader__.load({
         document.getElementById('mgo-voice-title')?.scrollIntoView?.({ block: 'center' });
         document.getElementById('mgo-voice-switch')?.focus({ preventScroll: true });
       }, [toVoice]);
+      // The way here from a conversation whose key was refused.
+      const [toKey, setToKey] = useState(0);
+      useEffect(() => {
+        if (!sidebar) return undefined;
+        const follow = () => { if (hostNav.pendingKey) { hostNav.pendingKey = false; setToKey((n) => n + 1); } };
+        follow();
+        hostNav.followKey = follow;
+        return () => { hostNav.followKey = undefined; };
+      }, [sidebar]);
+      const [firstAt, setFirstAt] = useState(0);
+      useEffect(() => { const listener = () => setFirstAt((n) => n + 1); firstSet.add(listener); return () => firstSet.delete(listener); }, []);
       // What the main button starts with. Asked again when the models shown change: one hidden just now is not offered.
       const shownModels = models.data?.models.filter((m) => m.shown).map((m) => m.id).join();
-      const start = useLoad(k.configured && shownModels !== undefined ? call : undefined, 'firstChat', `${version}|${shownModels}`);
+      const start = useLoad(k.configured && shownModels !== undefined ? call : undefined, 'firstChat', `${version}|${shownModels}|${firstAt}`);
       // After the first key the main button is what comes next: kept in view, also once the figures above it are in.
       const first = Boolean(k.result?.stay);
       useEffect(() => { if (first && start.value) document.querySelector?.('[data-mgo-panel] .mgo-first-chat')?.scrollIntoView?.({ block: 'nearest' }); }, [first, start.value, facts.at]);
       // Whether the usage tab is the welcome of someone who has not called a model yet; undefined until known.
       const [empty, setEmpty] = useState(undefined);
-      const hero = h(Hero, {
+      const hero = h(Hero, { toKey,
         key: 'hero', t, k, account, models: { ...models, retry: () => setVersion((n) => n + 1) }, image, onImageOn: () => setTab('image'), onCheck: call ? openCheck : undefined,
         onSetup: call ? () => { setTab('setup'); document.getElementById('mgo-key')?.focus(); } : undefined,
       });
@@ -5791,18 +5860,18 @@ window.__ModuleLoader__.load({
      * The way to a first conversation: one button that opens it with a model that works, named on it (lib/first-chat.js),
      * and beside it the way to another. The user's own default is used as it is; a session opened with it needs no choice.
      */
-    function FirstChat({ t, connected, start, newSession, startWith, onModels, busy, onRefresh }) {
-      const { yours, model } = (connected && start?.value) || {};
+    function FirstChat({ t, counted, connected, start, newSession, startWith, onModels, busy, onRefresh }) {
+      const { yours, model, instead, off } = (connected && start?.value) || {};
       const [name, open, hint] = yours && newSession ? [yours.name, newSession, yours.mine ? t.startReady : t.startYours]
-        : model && startWith ? [model.name, () => startWith(model.id), t.startPicked] : [];
+        : model && startWith ? [model.name, () => startWith(model.id), instead ? t.startInstead(model.name, instead) : t.startPicked] : [];
       const finding = connected && !open && Boolean(start?.busy);
       return [
-        connected ? h('p', { key: 'hint' }, open ? hint : t.startHint) : null,
+        connected ? h('p', { key: 'hint' }, open ? hint : off ? t.startOff : start?.value && !finding ? t.startNone : t.startHint) : null,
         h('div', { key: 'go', className: 'mgo-row' },
-          open || finding ? h('button', { key: 'start', type: 'button', className: 'mgo-btn primary mgo-first-chat', disabled: finding, onClick: () => open?.() }, finding ? t.startFinding : t.firstWith(name)) : null,
+          open || finding ? h('button', { key: 'start', type: 'button', className: 'mgo-btn primary mgo-first-chat', disabled: finding, title: finding ? undefined : t.firstWith(name), 'aria-label': finding ? undefined : t.firstWith(name), onClick: () => open?.() }, h('span', null, finding ? t.startFinding : t.firstWith(name))) : null,
           h('button', { key: 'choose', type: 'button', className: `mgo-btn${connected && !open && !finding ? ' primary' : ''}`, onClick: onModels }, open || finding ? t.startOther : t.choose, glyph(15, 'M2 8h12M9 3l5 5-5 5')),
           h('button', { key: 'refresh', type: 'button', className: 'mgo-btn quiet', disabled: busy, onClick: onRefresh }, t.usageRefresh)),
-        h('p', { key: 'help' }, t.usageHelp)];
+        counted ? h('p', { key: 'help' }, t.usageHelp) : null];
     }
 
     const RECENT_PREVIEW = 15;
@@ -5832,7 +5901,8 @@ window.__ModuleLoader__.load({
         return () => { turn.current += 1; };
       }, [range, span.from, span.to, version, Boolean(call)]);
       const data = state.value;
-      const empty = data ? Boolean(data.enabled) && !data.kept : state.busy ? undefined : false;
+      // With estimates off nothing is recorded; the Host says whether there was a call at all.
+      const empty = data ? (data.enabled ? !data.kept : data.called === false) : state.busy ? undefined : false;
       useEffect(() => { if (empty !== undefined) onEmpty?.(empty); }, [empty]);
       const currency = data?.currency ?? 'USD';
       const ranges = [['today', t.rangeToday], ['7d', t.range7d], ['30d', t.range30d], ['all', t.rangeAll], ['custom', t.rangeCustom]];
@@ -5866,7 +5936,13 @@ window.__ModuleLoader__.load({
         data?.unwritten ? h('p', { key: 'unwritten', className: 'mgo-notice', role: 'status' }, t.usageUnwritten(data.unwritten)) : null];
       const saving = h('p', { key: 'saving', className: 'mgo-note' }, t.costSaving);
       if (!data) return [head, customRow, note, h(Pending, { key: 'wait', t, state })];
-      if (!data.enabled) return [head, h('p', { key: 'off', className: 'mgo-notice' }, t.usageOff)];
+      const welcome = (words, more) => h('div', { className: 'mgo-welcome' },
+        h('h3', { role: 'status' }, words),
+        h(FirstChat, { t, counted: data.enabled, connected, start, newSession, startWith, onModels, busy: state.busy, onRefresh: () => setVersion((n) => n + 1) }), more, h(Scene));
+      if (!data.enabled) {
+        const off = h('p', { key: 'off', className: 'mgo-notice' }, t.usageOff);
+        return connected && empty ? welcome(t.welcome, off) : [head, off];
+      }
 
       const est = h('span', { className: 'mgo-est' }, t.usageEst);
       const box = (key, title, extra, ...body) => h('section', { key, className: `mgo-box mgo-box-${key}` }, h('div', { className: 'mgo-section-head' }, h('h3', { className: 'mgo-box-title mgo-grow' }, title), extra), ...body);
@@ -5884,11 +5960,7 @@ window.__ModuleLoader__.load({
             : h('button', { type: 'button', className: 'mgo-btn danger', onClick: () => { setCleared(false); setConfirming(true); } }, t.usageClear)) : null);
 
       // No history differs from an empty date range: only the former needs onboarding.
-      if (!data.kept) return h('div', { className: 'mgo-welcome' },
-        h('h3', { role: 'status' }, cleared ? t.usageCleared : connected ? t.welcome : t.usageNone),
-        h(FirstChat, { t, connected, start, newSession, startWith, onModels, busy: state.busy, onRefresh: () => setVersion((n) => n + 1) }),
-        data.unwritten ? h('p', { role: 'status' }, t.usageUnwritten(data.unwritten)) : null,
-        h(Scene));
+      if (!data.kept) return welcome(cleared ? t.usageCleared : connected ? t.welcome : t.usageNone, data.unwritten ? h('p', { role: 'status' }, t.usageUnwritten(data.unwritten)) : null);
 
       const sum = data.total;
       const unpriced = noPrice(sum);
@@ -7358,6 +7430,10 @@ window.__ModuleLoader__.load({
       /** Shows a session in the conversation view, on hosts that offer it. */
       openSession: () => (typeof hostNav.workspace?.openSession === 'function' ? (id) => { try { hostNav.workspace.openSession(id); } catch { /* the host shows its own notice */ } } : undefined),
       pendingModel: undefined,
+      pendingKey: false,
+      followKey: undefined,
+      /** The page with the key field open. */
+      openKey: () => { const open = hostNav.openPage(); return open && (() => { hostNav.pendingKey = true; open(); hostNav.followKey?.(); }); },
       followOffer: undefined,
       openPage: () => (typeof hostNav.layout?.selectPanel === 'function' ? (id) => {
         hostNav.pendingModel = id;
@@ -7928,7 +8004,8 @@ window.__ModuleLoader__.load({
     // "New chat" on a model row opens a new conversation through the host's own
     // New Session (uiWorkspace.startSession), then sets its model with the public
     // Session call once the conversation's input row appears for it. Without both
-    // host calls the button is not shown.
+    // host calls the button is not shown. The host does not say which conversation it opened, so an earlier one drawn first is
+    // told by the host's own list: the one opened has nothing in it yet.
     let startSessionCall;
     let selectModelCall;
     // The host's public "send a message" call, for "Retry" under a call the balance or a limit stopped.
@@ -7947,13 +8024,25 @@ window.__ModuleLoader__.load({
       // for new sessions, so a success says so, as the peak hint does.
       const [outcome, setOutcome] = useState(undefined);
       useEffect(() => {
-        const want = pendingStart;
-        if (!sessionId || !want || Date.now() - want.at > START_WINDOW_MS || !selectModelCall) return;
-        pendingStart = undefined;
-        Promise.resolve().then(() => selectModelCall({ sessionId, provider: ROUTE, model: want.model })).then(
-          (result) => setOutcome({ ok: result?.ok !== false, model: want.model }),
-          () => setOutcome({ ok: false, model: want.model }),
-        );
+        const list = sessionsSource?.list;
+        const row = () => { try { return list?.getSnapshot?.()?.byId?.[sessionId]; } catch { return undefined; } };
+        let off;
+        const apply = () => {
+          const want = pendingStart;
+          if (!sessionId || !want || Date.now() - want.at > START_WINDOW_MS || !selectModelCall) return true;
+          const blank = row()?.blank;
+          if (blank === false) return true;
+          // Not in the list yet: it says so in a moment.
+          if (blank === undefined && typeof list?.subscribe === 'function' && !row()) return false;
+          pendingStart = undefined;
+          Promise.resolve().then(() => selectModelCall({ sessionId, provider: ROUTE, model: want.model })).then(
+            (result) => setOutcome({ ok: result?.ok !== false, model: want.model }),
+            () => setOutcome({ ok: false, model: want.model }),
+          );
+          return true;
+        };
+        if (!apply()) try { off = list.subscribe(() => { if (apply()) { off?.(); off = undefined; } }); } catch { /* no word of changes */ }
+        return () => off?.();
       }, [sessionId]);
       if (!outcome) return null;
       return h(DockNotice, { t, ok: outcome.ok, onClose: () => setOutcome(undefined) },
@@ -8570,7 +8659,7 @@ window.__ModuleLoader__.load({
 
     /** Under a turn that failed because the key was not taken: why, and the way to replace it (the page opens with the field there). */
     function KeyNotice({ t }) {
-      const open = hostNav.openPage();
+      const open = hostNav.openKey();
       return h('div', { className: 'mgo-notice bad mgo-blocked' },
         h('p', { className: 'mgo-grow', role: 'status' }, t.keyRefused),
         open ? h('button', { type: 'button', className: 'mgo-btn primary', onClick: () => open() }, t.replaceKey) : null,
@@ -9746,6 +9835,8 @@ window.__ModuleLoader__.load({
           if (typeof scope.connection?.rpc?.call !== 'function') return;
           connection = scope.connection;
           pageConnection = connection;
+          // For a key saved before this version, or by other means.
+          void setFirstModel(caller(connection));
           // The call bar over the whole window and the button in a conversation's header. A host without the
           // overlay has neither: a call whose state cannot be seen everywhere is not offered.
           voice.call = caller(connection);

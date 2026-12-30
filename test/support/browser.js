@@ -76,7 +76,7 @@ const conversationHost = (definitions, viewDefs, events, fold) => {
   return service;
 };
 
-export function loadClient({ lang = 'en', services = ['connection', 'uiConversation'], answer = async () => ({ ok: true, value: {} }), discover = async () => ({ ok: true, value: ['a'] }), undeclared = [], titles, session, localStorage, workspace, events, fold, pluginManager, timers, visibility = 'visible', reducedMotion, dom, elementFor, clock, MutationObserver, credentials, globals, mediaDevices, windowMore, hasFocus = () => true, styles = [] } = {}) {
+export function loadClient({ lang = 'en', services = ['connection', 'uiConversation'], answer = async () => ({ ok: true, value: {} }), discover = async () => ({ ok: true, value: ['a'] }), undeclared = [], titles, sessionList, session, localStorage, workspace, events, fold, pluginManager, timers, visibility = 'visible', reducedMotion, dom, elementFor, clock, MutationObserver, credentials, globals, mediaDevices, windowMore, hasFocus = () => true, styles = [] } = {}) {
   let current;
   const hook = (create) => { const i = current.at; current.at += 1; return (current.hooks[i] ??= create()); };
   const React = {
@@ -158,7 +158,7 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
     layout: { selectPanel: (id) => nav.push(['selectPanel', id]) },
     uiWorkspace: { startSession: (...args) => nav.push(['startSession', ...args]) },
     // The host's public session list, with the titles a test gives.
-    sessions: { list: { getSnapshot: () => ({ ids: Object.keys(titles ?? {}), byId: Object.fromEntries(Object.entries(titles ?? {}).map(([id, row]) => [id, { id, ...(typeof row === 'string' ? { title: row } : row) }])) }), subscribe: () => () => {} } },
+    sessions: { list: sessionList ?? { getSnapshot: () => ({ ids: Object.keys(titles ?? {}), byId: Object.fromEntries(Object.entries(titles ?? {}).map(([id, row]) => [id, { id, ...(typeof row === 'string' ? { title: row } : row) }])) }), subscribe: () => () => {} } },
     // The host's New Session, when a test gives it (`startSession`).
     ...(workspace ? { uiWorkspace: workspace } : {}),
     // DSH's own events in the page (`connection/reset`).

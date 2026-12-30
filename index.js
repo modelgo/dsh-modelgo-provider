@@ -37,7 +37,7 @@ import { PriceHistory } from './lib/insight-price.js';
 import { TEAM_CHARS, TEAM_MAX, TEAM_MS, sessionInsight, summarizeInsight, teamMember, topOf } from './lib/insight-summary.js';
 import { KeyInfo } from './lib/key-info.js';
 import { Refusals } from './lib/refusal.js';
-import { defaultNow, defaultWorks, firstModel, loadFirstChatRule, othersWork, setDefault } from './lib/first-chat.js';
+import { FirstNote, defaultListed, defaultNow, firstModel, loadFirstChatRule, othersWork, setDefault } from './lib/first-chat.js';
 import { SeenModels } from './lib/new-models.js';
 import { createPanel, panelRoutes } from './lib/panel.js';
 import { isDefaultPicker, isShown, normalizePicker, presentModels } from './lib/picker.js';
@@ -69,9 +69,8 @@ const PRICE_LOOK_MS = 60 * 60 * 1000;
 const OFFICIAL_PRICES = new URL('./data/official-prices.json', import.meta.url);
 const RECOMMENDATIONS = new URL('./data/recommendations.json', import.meta.url);
 const FIRST_CHAT = new URL('./data/first-chat.json', import.meta.url);
-/** When a model for new conversations could not be set because the model list was out of reach, how often and how long it is tried again. */
-const FIRST_RETRY_MS = 60 * 1000;
-const FIRST_TRIES = 5;
+/** A model list this old still says what can be used now, for the page's main button. */
+const FIRST_LIST_MS = 60 * 1000;
 /** How long prices are waited for before the first model is picked without them. */
 const FIRST_PRICES_MS = 3000;
 
@@ -414,8 +413,12 @@ export function apply(ctx, config) {
   };
   // DSH exits as soon as what this returns is settled: the records are on disk by then.
   ctx.effect(() => () => { recordWaiting(); return usageLog.settled(); });
+  // With estimates off no call is recorded. That there was one is kept, once and without anything about it: the page's first steps are over then.
+  const calledNote = new FirstNote(path.join(dataDir, 'called.json'));
+  let called = false;
+  const noteCalled = () => { if (!called) { called = true; calledNote.make('call'); } };
   const onUsage = ({ provider, model, sessionId, purpose, usage, time, timing, input }) => {
-    if (!pricingConfig().enabled) return;
+    if (!pricingConfig().enabled) { noteCalled(); return; }
     let site;
     try { site = siteFor(provider); } catch { return; }
     // How the input split by class: estimated token counts only (lib/breakdown.js). A count that fails leaves the row without it.
@@ -497,68 +500,89 @@ export function apply(ctx, config) {
   // Models by use, shipped with the plugin; read once. No list, nothing recommended.
   let recommendationList;
   const recommendations = () => (recommendationList ??= { list: loadRecommendations(RECOMMENDATIONS) }).list;
-  /** The recommended model a first conversation starts with (lib/first-chat.js), or undefined. */
-  let firstRule;
-  const firstModelNow = async ({ signal } = {}) => {
-    firstRule ??= { rule: loadFirstChatRule(FIRST_CHAT) };
-    const site = sites()[0];
-    const { items, served } = await modelsFor(site, await keyFor(site), { signal });
+  /** Whether calls to a site can be made at all: it is on, and DSH routes to it. */
+  const routed = (site) => site.enabled && registeredRoutes.includes(site.id);
+  /** Prices to choose a first model by: those of today, waited for a little; else undefined, and the ones shipped with the list count. */
+  const pricesOfToday = async (site) => {
     const url = pricesUrl(site);
-    let table;
-    // Not long: a key being saved waits for this. Without them, the prices of the day the list was checked.
-    if (url) table = await Promise.race([pricing.get(site.id, url, { signal }).catch(() => undefined), sleep(FIRST_PRICES_MS, undefined, { ref: false })]);
+    if (!url) return undefined;
+    const today = () => { const table = pricesFor(site); return table && Date.now() - table.fetchedAt < pricing.ttlMs ? table : undefined; };
+    return today() ?? Promise.race([pricing.refresh(site.id, url).then(today, () => undefined), sleep(FIRST_PRICES_MS, undefined, { ref: false })]);
+  };
+  /**
+   * The recommended model a first conversation starts with (lib/first-chat.js), and what else can be used, by the model list
+   * as the site gives it: `options` say how old one may be (lib/catalog.js `get`). Throws when it cannot be read.
+   */
+  let firstRule;
+  const firstModelNow = async (site, options) => {
+    firstRule ??= { rule: loadFirstChatRule(FIRST_CHAT) };
+    const apiKey = await keyFor(site);
+    const served = (await listFor(site, apiKey, options)).entries.filter(isChatModel).map((entry) => entry.id);
+    const { items } = await modelsFor(site, apiKey, { signal: options.signal });
+    const table = await pricesOfToday(site);
     const known = await standing(site);
     const picker = pickerFor(site.id);
-    return { offered: (id) => items.some(({ model }) => model.id === id) && isShown(picker, id, known), names: new Map(items.map(({ model }) => [model.id, picker.names[model.id] || model.name || model.id])),
-      first: firstModel({ rule: firstRule.rule, list: recommendations(), models: items.map(({ model }) => model), served, table, shown: (id) => isShown(picker, id, known) }) };
+    const shown = (id) => isShown(picker, id, known);
+    return {
+      offered: (id) => served.includes(id) && shown(id) && items.some(({ model }) => model.id === id && model.input.includes('text')),
+      names: new Map(items.map(({ model }) => [model.id, picker.names[model.id] || model.name || model.id])),
+      first: firstModel({ rule: firstRule.rule, list: recommendations(), models: items.map(({ model }) => model), served, table, shown }),
+    };
   };
   const dshModels = () => ({ settings: ctx.get('settings'), credentials: ctx.get('credentials'), llm: ctx.llm, ref: credentialRef, own: sites().map((site) => site.id) });
   /**
-   * Someone with a key who never chose a model, and has no other that works, gets one for new conversations: once a key is
-   * saved, and at start for a key saved before. DSH's settings service writes it, as when a model is picked in a conversation.
-   * @returns the model set just now; undefined when there was nothing to do. Throws when the model list cannot be read.
+   * Someone with a key who never chose a model, and has no other that works, gets one for new conversations. Asked for by a
+   * page only: once a key was saved there, and once when DSH's chat page opens, for a key saved before. DSH's settings
+   * service writes it, as when a model is picked in a conversation. Once per profile at most, and whatever is not certain
+   * leaves the default alone: the main button does without it.
+   * @returns `{ set }`, the model set just now; `{ later: true }` when it cannot be told yet whether another provider works; else `{}`.
    */
   let settingFirst = Promise.resolve();
-  const setFirst = (options) => {
+  const setFirst = ({ signal } = {}) => {
     const run = settingFirst.then(async () => {
+      // Until every plugin is loaded another provider may not be there yet.
+      await Promise.resolve(ctx.get('loader')?.await?.()).catch(() => {});
       const host = dshModels();
+      const site = structuredClone(sites()[0]);
+      const note = new FirstNote(path.join(dataDir, `first-model-${profileKey}.json`));
       const before = defaultNow(host);
-      if (!before || before.chosen || !(await readKey(sites()[0])).value || await othersWork(host)) return undefined;
-      const { first } = await firstModelNow(options);
-      // As it is after the waiting: a choice made meanwhile stands.
-      const now = first && defaultNow(host);
-      if (!now || !await setDefault(host, now, { provider: sites()[0].id, model: first.id })) return undefined;
+      if (!before || note.made) return {};
+      if (before.chosen) { note.make('user'); return {}; }
+      const { value: key } = await readKey(site);
+      if (!key || !routed(site) || host.settings.writable === false) return {};
+      const others = await othersWork(host);
+      if (others !== 'no') return others === 'unsure' ? { later: true } : {};
+      const { first, names } = await firstModelNow(site, { signal, force: true });
+      if (!first) return {};
+      // All of it once more after the waiting, the default last: from there to the write nothing is waited for.
+      const still = await othersWork(dshModels());
+      if (still !== 'no') return still === 'unsure' ? { later: true } : {};
+      if ((await readKey(site)).value !== key) return {};
+      const now = defaultNow(host);
+      if (!now || now.chosen || now.revision !== before.revision || JSON.stringify(sites()[0]) !== JSON.stringify(site) || !routed(site)) return {};
+      signal?.throwIfAborted();
+      if (!note.make('plugin')) return {};
+      try { await setDefault(host, now, { provider: site.id, model: first.id }); } catch (error) { note.drop(); throw error; }
       // DSH keeps the picker's list, with the default in it, until told to read it again.
-      try { ctx.emit('llm/models-updated', sites()[0].id); } catch (error) { ctx.logger.warn(error); }
-      return first;
+      try { ctx.emit('llm/models-updated', site.id); } catch (error) { ctx.logger.warn(error); }
+      return { set: { id: first.id, name: names.get(first.id) ?? first.name } };
     });
     settingFirst = run.catch(() => {});
     return run;
   };
-  let firstTimer;
-  const trySetFirst = (left = FIRST_TRIES) => {
-    clearTimeout(firstTimer);
-    setFirst({ signal: lifetime.signal }).catch((error) => {
-      if (lifetime.signal.aborted) return;
-      // A key that is refused is not asked about again until another is saved.
-      if (left <= 1 || error?.code === 'AUTH') { ctx.logger.warn(`modelgo: no model set for new conversations: ${error?.message ?? error}`); return; }
-      firstTimer = setTimeout(() => trySetFirst(left - 1), FIRST_RETRY_MS);
-      firstTimer.unref?.();
-    });
-  };
-  ctx.effect(() => () => clearTimeout(firstTimer));
-  /** What the page's main button does: `yours`, the default model that works here, or `model`, the one to start with. */
+  /**
+   * What the page's main button does: `yours`, the default model, where it is one that can be used now; else `model`, the one
+   * to start with (`instead`: the default someone chose, which cannot be used). `off`: ModelGo is switched off here.
+   */
   const firstChat = async ({ signal } = {}) => {
-    await setFirst({ signal });
-    const { offered, names, first } = await firstModelNow({ signal });
+    const site = structuredClone(sites()[0]);
     const host = dshModels();
     const now = defaultNow(host);
-    if (now) {
-      const { provider, model } = now.selection;
-      const mine = provider === sites()[0].id;
-      if (mine ? offered(model) : await defaultWorks(host, now)) return { yours: { mine, id: model, name: (mine && names.get(model)) || model } };
-    }
-    return first ? { model: { id: first.id, name: names.get(first.id) ?? first.name } } : {};
+    if (now && now.selection.provider !== site.id && await defaultListed(host, now)) return { yours: { mine: false, id: now.selection.model, name: now.selection.model } };
+    if (!routed(site)) return { off: true };
+    const { offered, names, first } = await firstModelNow(site, { signal, maxAgeMs: FIRST_LIST_MS });
+    if (now?.selection.provider === site.id && offered(now.selection.model)) return { yours: { mine: true, id: now.selection.model, name: names.get(now.selection.model) ?? now.selection.model } };
+    return first ? { model: { id: first.id, name: names.get(first.id) ?? first.name }, ...(now?.chosen && now.selection.model ? { instead: now.selection.model } : {}) } : {};
   };
   // The models already seen on the Models tab, one list per site, beside the price cache (lib/new-models.js).
   const seenModels = new SeenModels(path.join(dataDir, `seen-models-${sites()[0].id}.json`));
@@ -701,16 +725,6 @@ export function apply(ctx, config) {
       lastError.delete(site.id);
       try { ctx.emit('llm/models-updated', site.id); } catch (error) { ctx.logger.warn(error); }
     }
-    if (firstReady && sites()[0].apiKeyEnv === String(ref)) trySetFirst();
-  });
-  // Only where there is a page to talk in, and once every plugin is loaded: until then another provider may not be there yet.
-  let firstReady = false;
-  ctx.inject(['connection', 'settings'], () => {
-    Promise.resolve().then(() => ctx.get('loader')?.await?.()).catch(() => {}).then(() => {
-      if (lifetime.signal.aborted || firstReady) return;
-      firstReady = true;
-      trySetFirst();
-    });
   });
   const pickers = () => JSON.stringify([marksOn(), ...sites().map((site) => pickerFor(site.id))]);
   let shownPickers = pickers();
@@ -961,6 +975,7 @@ export function apply(ctx, config) {
     official: officialPrices,
     recommendations,
     firstChat,
+    setFirst,
     announcements: async (site) => {
       const url = announcementsUrlFor(site.baseURL, current().pricing?.catalogURL);
       if (!url) return undefined;
@@ -976,6 +991,7 @@ export function apply(ctx, config) {
     },
     usage: {
       enabled: () => pricingConfig().enabled,
+      called: async () => called || calledNote.made || (await usageLog.rows()).length > 0,
       summary: async (options) => {
         const site = sites()[0];
         // Rows recorded before the first price read are priced now.

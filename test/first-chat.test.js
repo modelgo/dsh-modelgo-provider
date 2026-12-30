@@ -1,10 +1,10 @@
-/** The first conversation: which model it starts with, whose default is set and whose is never touched, and what the page shows on the way there. */
+/** The first conversation: which model it starts with, when a default is set and whose is never touched, and what the page shows on the way there. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { MOCK_KEY, startMockGateway } from '../scripts/mock-gateway.mjs';
+import { CATALOG, MOCK_KEY, startMockGateway } from '../scripts/mock-gateway.mjs';
 import { firstModel, loadFirstChatRule, setAside } from '../lib/first-chat.js';
 import { loadRecommendations } from '../lib/recommend.js';
 import { KEY_REFUSED, Refusals, watched } from '../lib/refusal.js';
@@ -14,7 +14,7 @@ process.env.DSH_HOME = home;
 delete process.env.MODELGO_API_KEY;
 const { startPlugin } = await import('./support/host.js');
 const { loadClient } = await import('./support/browser.js');
-const { chromePath, toHtml, measureFirstView } = await import('./support/render.js');
+const { chromePath, toHtml, measureFirstView, measurePages } = await import('./support/render.js');
 test.after(() => fs.rmSync(home, { recursive: true, force: true }));
 
 const RULE = loadFirstChatRule(new URL('../data/first-chat.json', import.meta.url));
@@ -68,17 +68,17 @@ test('without a price catalog the prices of the day of the check decide; a peak 
 // ------------------------------------------------------- whose default is set
 const DEFAULT = 'agent-default-model';
 const SHIPPED = { provider: 'deepseek-official', model: 'deepseek-flash' };
-const wait = async (until) => { for (let i = 0; i < 100 && !until(); i += 1) await new Promise((done) => setTimeout(done, 10)); };
-/** DSH's settings, credentials and model service as far as the plugin asks them. `user`: the default someone chose. `keys`: credentials there are. `lists`: the models a provider lists, or an error. */
-const dsh = ({ user = {}, base = SHIPPED, keys = [], lists = {}, key = MOCK_KEY, providers = ['deepseek-official', 'deepseek-account', 'other'], onWrite } = {}) => {
+/** DSH's settings, credentials and model service as far as the plugin asks them. `user`: the default someone chose. `keys`: credentials there are. `lists`: the models a provider lists, or an error. `added`: providers of other plugins, which DSH cannot set up itself. */
+const dsh = ({ user = {}, base = SHIPPED, value, keys = [], lists = {}, key = MOCK_KEY, providers = ['deepseek-official', 'deepseek-account', 'other'], added = [], fail } = {}) => {
   const state = { user, revision: 3, writes: [], key };
+  const change = (next) => { state.user = next; state.revision += 1; };
   const settings = {
     writable: true,
-    describe: () => [{ ns: DEFAULT, value: { ...base, ...state.user }, base, user: { ...state.user }, revision: state.revision },
+    describe: () => [{ ns: DEFAULT, value: value ?? { ...base, ...state.user }, base, user: { ...state.user }, revision: state.revision },
       { ns: 'providers', value: Object.fromEntries(providers.map((id) => [id, id === 'deepseek-account' ? {} : { apiKeyEnv: `${id.toUpperCase()}_KEY` }])) }],
     mutate: async (ns, ops, revision) => {
       if (ns !== DEFAULT) return;
-      onWrite?.(state);
+      if (fail) throw new Error('read-only');
       if (revision !== state.revision) throw new Error('conflict');
       state.writes.push(ops);
       state.user = { ...state.user, ...Object.fromEntries(ops.map((op) => [op.path[0], op.value])) };
@@ -86,86 +86,230 @@ const dsh = ({ user = {}, base = SHIPPED, keys = [], lists = {}, key = MOCK_KEY,
     },
   };
   return {
-    state,
+    state, lists, added, choose: change, clear: () => change({}),
     extra: { settings, credentials: { resolve: async (ref) => (String(ref) === 'MODELGO_API_KEY' && state.key ? { value: state.key } : undefined), describe: async (ref) => ({ configured: keys.includes(String(ref)) }) } },
     llm: {
-      listProviders: () => [...providers, 'modelgo'].map((id) => ({ id })),
+      listProviders: () => [...providers, ...added, 'modelgo'].map((id) => ({ id })),
       listConfigurableProviders: () => providers.map((provider) => ({ provider, settingsNs: 'providers', settingsPath: [provider] })),
       listModels: async (id) => { const found = lists[id] ?? []; if (found instanceof Error) throw found; return found; },
     },
   };
 };
 const gateway = async (t, options = {}) => { const mock = await startMockGateway({ models: IDS, catalog: null, ...options }); t.after(() => mock.close()); return mock; };
-const plugin = (t, mock, host, sites = {}) => { const it = startPlugin({ config: { pricing: { enabled: false }, sites: { modelgo: { baseURL: mock.origin, ...sites } } }, extra: host.extra, llm: host.llm }); t.after(() => it.dispose()); return it; };
-const idle = () => new Promise((done) => setTimeout(done, 150));
+/** The plugin on a DSH home of its own, or on `dir`. `pricing`: estimates on, by the mock's catalog. */
+const plugin = (t, mock, host, { dir = fs.mkdtempSync(path.join(home, 'dsh-')), pricing, ...sites } = {}) => {
+  process.env.DSH_HOME = dir;
+  const config = () => ({ pricing: pricing ? { enabled: true, catalogURL: `${mock.origin}/api/v1/catalog/models` } : { enabled: false }, sites: { modelgo: { baseURL: mock.origin, ...sites } } });
+  const it = startPlugin({ config: config(), extra: host.extra, llm: host.llm });
+  t.after(() => it.dispose());
+  return { ...it, dir, asked: () => mock.seen.filter((call) => call.route === '/v1/models').length, site(change) { Object.assign(sites, change); it.configure(config()); } };
+};
+const idle = () => new Promise((done) => setTimeout(done, 120));
+const PICKED = () => ({ id: firstModel(given()).id, name: firstModel(given()).id });
+const ask = async (it) => (await it.call('firstModel')).value;
 
-test('a key saved before this version, no model ever chosen and none that works: new conversations get one at start', async (t) => {
-  // DSH names providers nobody turned on, too: asked for their models, it has no adapter for them.
-  const host = dsh({ lists: { other: Object.assign(new Error('no adapter registered for provider "other"'), { code: 'NO_ADAPTER' }) } });
+test('nothing is set, and no model list read, until a page asks: not at start, not for a key that changed elsewhere', async (t) => {
+  const host = dsh();
   const it = plugin(t, await gateway(t), host);
-  await wait(() => host.state.writes.length);
-  assert.deepEqual(host.state.user, { provider: 'modelgo', model: firstModel(given()).id });
-  assert.ok(it.emitted.some(([event]) => event === 'llm/models-updated'), 'the picker is told');
-  assert.deepEqual((await it.call('firstChat')).value, { yours: { mine: true, id: host.state.user.model, name: host.state.user.model } });
+  it.fire('credentials/reference-updated', 'MODELGO_API_KEY');
   await idle();
+  assert.deepEqual([host.state.writes, it.asked()], [[], 0]);
+  // DSH names providers nobody turned on, too: asked for their models, it has no adapter for them.
+  host.lists.other = Object.assign(new Error('no adapter registered for provider "other"'), { code: 'NO_ADAPTER' });
+  assert.deepEqual(await ask(it), { set: PICKED() });
+  assert.deepEqual(host.state.user, { provider: 'modelgo', model: PICKED().id });
+  assert.ok(it.emitted.some(([event]) => event === 'llm/models-updated'), 'the picker is told');
+  assert.deepEqual((await it.call('firstChat')).value, { yours: { mine: true, ...PICKED() } });
+  assert.equal((await ask(it)).set, undefined);
   assert.equal(host.state.writes.length, 1, 'once');
 });
 
-test('a key saved now does the same; until there is one nothing is set', async (t) => {
-  const host = dsh({ key: null });
-  const it = plugin(t, await gateway(t), host);
-  await idle();
-  assert.deepEqual(host.state.writes, []);
-  host.state.key = MOCK_KEY;
-  it.fire('credentials/reference-updated', 'MODELGO_API_KEY');
-  await wait(() => host.state.writes.length);
-  assert.equal(host.state.user.provider, 'modelgo');
+test('once per profile: cleared or changed since, by a new start, by two windows or two processes at once, it is not set again', async (t) => {
+  const mock = await gateway(t);
+  const host = dsh();
+  const it = plugin(t, mock, host);
+  const twin = plugin(t, mock, host, { dir: it.dir });
+  await Promise.allSettled([ask(it), ask(it), ask(twin)]);
+  assert.equal(host.state.writes.length, 1);
+  host.clear();
+  assert.deepEqual(await ask(it), {});
+  assert.deepEqual(await ask(plugin(t, mock, host, { dir: it.dir })), {}, 'the next start');
+  assert.equal(host.state.writes.length, 1);
+  // A model someone chose and cleared later is not made up for either.
+  const chose = dsh({ user: { provider: 'modelgo', model: 'claude-fable-5.2' } });
+  const second = plugin(t, mock, chose);
+  await ask(second);
+  chose.clear();
+  assert.deepEqual([await ask(second), chose.state.writes], [{}, []]);
 });
 
-test('a model someone chose, or a provider that works, is never touched', async (t) => {
+test('a note that cannot be read counts as one, and where none can be written nothing is set', async (t) => {
   const mock = await gateway(t);
+  const probe = plugin(t, mock, dsh());
+  await ask(probe);
+  const data = path.join(probe.dir, 'plugin-data', 'dsh-modelgo-provider');
+  const [name] = fs.readdirSync(data).filter((file) => file.startsWith('first-model-'));
+  for (const make of [(file) => fs.writeFileSync(file, '\0broken'), (file) => fs.mkdirSync(file), (file) => fs.symlinkSync('/nowhere/at/all', file)]) {
+    const dir = fs.mkdtempSync(path.join(home, 'dsh-'));
+    fs.mkdirSync(path.join(dir, 'plugin-data', 'dsh-modelgo-provider'), { recursive: true });
+    make(path.join(dir, 'plugin-data', 'dsh-modelgo-provider', name));
+    const host = dsh();
+    assert.deepEqual([await ask(plugin(t, mock, host, { dir })), host.state.writes], [{}, []]);
+  }
+  const dir = fs.mkdtempSync(path.join(home, 'dsh-'));
+  fs.writeFileSync(path.join(dir, 'plugin-data'), 'a file where the folder should be');
+  const host = dsh();
+  assert.deepEqual([await ask(plugin(t, mock, host, { dir })), host.state.writes], [{}, []]);
+  // DSH refused the write: nothing was set, so the note is taken back.
+  const refused = dsh({ fail: true });
+  const it = plugin(t, mock, refused);
+  await it.call('firstModel');
+  assert.deepEqual(fs.readdirSync(path.join(it.dir, 'plugin-data', 'dsh-modelgo-provider')).filter((file) => file.startsWith('first-model-')), []);
+});
+
+test('a model someone chose, or a provider that works, is never touched; the button uses a default only where that very model is there', async (t) => {
+  const mock = await gateway(t);
+  const x = { lists: { other: [{ id: 'x' }] } };
   const cases = {
-    'chose another provider\'s model': [{ user: { provider: 'other', model: 'x' }, keys: ['OTHER_KEY'] }, { yours: { mine: false, id: 'x', name: 'x' } }],
-    'chose the very model DSH ships with': [{ user: SHIPPED, keys: ['DEEPSEEK-OFFICIAL_KEY'] }, { yours: { mine: false, id: 'deepseek-flash', name: 'deepseek-flash' } }],
+    'chose another provider\'s model': [{ user: { provider: 'other', model: 'x' }, ...x }, { yours: { mine: false, id: 'x', name: 'x' } }],
+    'chose one that provider no longer has': [{ user: { provider: 'other', model: 'gone' }, ...x }, { model: PICKED(), instead: 'gone' }],
+    'chose one whose provider refuses its key': [{ user: { provider: 'other', model: 'x' }, keys: ['OTHER_KEY'], lists: { other: Object.assign(new Error('no'), { code: 'AUTH' }) } }, { model: PICKED(), instead: 'x' }],
+    'chose the very model DSH ships with': [{ user: SHIPPED, lists: { 'deepseek-official': [{ id: SHIPPED.model }] } }, { yours: { mine: false, id: 'deepseek-flash', name: 'deepseek-flash' } }],
     'chose a dearer ModelGo model': [{ user: { provider: 'modelgo', model: 'claude-fable-5.2' } }, { yours: { mine: true, id: 'claude-fable-5.2', name: 'claude-fable-5.2' } }],
-    'uses DeepSeek\'s API without having chosen': [{ keys: ['DEEPSEEK-OFFICIAL_KEY'] }, { yours: { mine: false, id: 'deepseek-flash', name: 'deepseek-flash' } }],
-    'signed in to DeepSeek': [{ lists: { 'deepseek-account': [{ id: 'd' }] } }, undefined],
-    'has a key for another provider': [{ keys: ['OTHER_KEY'] }, undefined],
-    'runs models of their own without a key': [{ lists: { other: [{ id: 'local' }] } }, undefined],
-    'runs models of their own, down just now': [{ lists: { other: new Error('ECONNREFUSED') } }, undefined],
-    'has a composition with another default': [{ base: { provider: 'team', model: 'm' } }, undefined],
-    'chose a provider that no longer works': [{ user: SHIPPED }, undefined],
+    'uses DeepSeek\'s API without having chosen': [{ keys: ['DEEPSEEK-OFFICIAL_KEY'], lists: { 'deepseek-official': [{ id: SHIPPED.model }] } }, { yours: { mine: false, id: 'deepseek-flash', name: 'deepseek-flash' } }],
+    'signed in to DeepSeek': [{ lists: { 'deepseek-account': [{ id: 'd' }] } }, { model: PICKED() }],
+    'has a key for another provider': [{ keys: ['OTHER_KEY'] }, { model: PICKED() }],
+    'has a composition with another default': [{ base: { provider: 'team', model: 'm' } }, { model: PICKED(), instead: 'm' }],
+    'has a composition with another DeepSeek model': [{ base: { ...SHIPPED, model: 'deepseek-pro' } }, { model: PICKED(), instead: 'deepseek-pro' }],
+    'has another in force than the settings show': [{ value: { provider: 'other', model: 'y' } }, { model: PICKED(), instead: 'y' }],
   };
   for (const [who, [options, start]] of Object.entries(cases)) {
     const host = dsh(options);
     const before = structuredClone(host.state.user);
     const it = plugin(t, mock, host);
-    await idle();
-    const { value } = await it.call('firstChat');
-    assert.deepEqual([host.state.writes, host.state.user], [[], before], who);
-    // Without a default that works the button offers a model, for them to choose by clicking.
-    assert.deepEqual(value, start ?? { model: { id: firstModel(given()).id, name: firstModel(given()).id } }, who);
+    assert.deepEqual([await ask(it), host.state.writes, host.state.user], [{}, [], before], who);
+    assert.deepEqual((await it.call('firstChat')).value, start, who);
   }
 });
 
-test('a choice made while the plugin was reading stands', async (t) => {
-  const host = dsh({ onWrite: (state) => { state.user = { provider: 'other', model: 'x' }; state.revision += 1; } });
-  plugin(t, await gateway(t), host);
-  await idle();
-  assert.deepEqual(host.state.user, { provider: 'other', model: 'x' });
+test('not certain whether another provider works: nothing is set, and the page is told to ask once more', async (t) => {
+  const mock = await gateway(t);
+  const own = { providers: ['deepseek-official', 'deepseek-account'] };
+  for (const [what, list] of [['down', new Error('ECONNREFUSED')], ['key refused', Object.assign(new Error('no'), { code: 'AUTH' })], ['lists nothing yet', []]]) {
+    const host = dsh({ ...own, added: ['peer'], lists: { peer: list } });
+    const it = plugin(t, mock, host);
+    assert.deepEqual([await ask(it), host.state.writes], [{ later: true }, []], what);
+    host.lists.peer = [{ id: 'chat' }];
+    assert.deepEqual([await ask(it), host.state.writes], [{}, []], `${what}, then ready`);
+  }
 });
 
-test('a key the site refuses sets nothing; a default hidden since, or gone, gives way on the button only', async (t) => {
+test('what changes while the model list is on its way is seen before the write', async (t) => {
+  const changes = {
+    'another model was chosen': ({ host }) => host.choose({ provider: 'other', model: 'x' }),
+    'the key was removed': ({ host }) => { host.state.key = null; },
+    'the key was replaced': ({ host }) => { host.state.key = `${MOCK_KEY}_2`; },
+    'ModelGo was switched off': ({ it }) => it.site({ enabled: false }),
+    'another provider came up': ({ host }) => { host.added.push('peer'); host.lists.peer = [{ id: 'chat' }]; },
+    'the settings moved on': ({ host }) => { host.state.revision += 1; },
+  };
+  for (const [what, change] of Object.entries(changes)) {
+    const at = {};
+    const mock = await gateway(t, { onList: () => { change(at); } });
+    at.host = dsh();
+    at.it = plugin(t, mock, at.host);
+    const answer = await ask(at.it);
+    assert.deepEqual([answer.set, at.host.state.writes, at.it.asked()], [undefined, [], 1], what);
+  }
+});
+
+test('only the list the site gives this key now counts: one kept from before sets nothing and is not offered', async (t) => {
+  const listing = {};
+  const mock = await gateway(t, { listing });
+  const first = plugin(t, mock, dsh({ user: { provider: 'modelgo', model: PICKED().id } }));
+  await first.call('models');
+  // The same key, refused since.
+  const host = dsh();
+  const closed = await gateway(t, { onList: () => 401 });
+  const { ok } = await plugin(t, closed, host, { dir: first.dir }).call('firstModel');
+  assert.deepEqual([ok, host.state.writes], [false, []]);
+  // Named in the configuration, no longer in the list.
+  const rest = IDS.filter((id) => id !== PICKED().id);
+  const gone = dsh({ user: { provider: 'modelgo', model: PICKED().id } });
+  const { value } = await plugin(t, await gateway(t, { models: rest }), gone, { models: IDS.map((id) => ({ id })) }).call('firstChat');
+  assert.ok(value.model.id !== PICKED().id && value.instead === PICKED().id);
+});
+
+test('ModelGo switched off: no list is read, nothing is set, and the page says it is off', async (t) => {
+  const host = dsh();
+  const it = plugin(t, await gateway(t), host, { enabled: false });
+  assert.deepEqual([await ask(it), (await it.call('firstChat')).value, host.state.writes, it.asked()], [{}, { off: true }, [], 0]);
+});
+
+test('a key the site refuses sets nothing; a default hidden since gives way on the button only', async (t) => {
   const mock = await gateway(t);
   const refused = dsh({ key: 'mgk_made_up_key_00000001' });
-  plugin(t, mock, refused);
-  await idle();
+  await plugin(t, mock, refused).call('firstModel');
   assert.deepEqual(refused.state.writes, []);
-  const chosen = firstModel(given()).id;
-  const hidden = dsh({ user: { provider: 'modelgo', model: chosen } });
-  const { value } = await plugin(t, mock, hidden, { picker: { hidden: [chosen] } }).call('firstChat');
-  assert.ok(value.model && value.model.id !== chosen);
+  const hidden = dsh({ user: { provider: 'modelgo', model: PICKED().id } });
+  const { value } = await plugin(t, mock, hidden, { picker: { hidden: [PICKED().id] } }).call('firstChat');
+  assert.ok(value.model && value.model.id !== PICKED().id);
   assert.deepEqual(hidden.state.writes, []);
+  assert.deepEqual((await plugin(t, await gateway(t, { models: ['gpt-5'] }), dsh()).call('firstChat')).value, {}, 'none of the recommended models');
+});
+
+test('a model that writes no text, takes none, is on no chat protocol or cannot hold a first question is passed over', async (t) => {
+  for (const [what, entry] of Object.entries({ 'pictures out': { output_modalities: ['image'] }, 'pictures in only': { input_modalities: ['image'] }, 'another protocol': { public_protocols: ['openai_embeddings'] }, 'a small context': { context_length: 32_000 } })) {
+    for (const models of [[], IDS.map((id) => ({ id }))]) {
+      const mock = await gateway(t, { listing: { [PICKED().id]: entry } });
+      const { set } = await ask(plugin(t, mock, dsh(), { models }));
+      assert.ok(set && set.id !== PICKED().id, `${what}, ${models.length ? 'configured' : 'listed'}`);
+    }
+  }
+});
+
+test('prices read a day ago are not chosen by: today\'s are waited for, three seconds at most, then those shipped count', async (t) => {
+  const rows = (dear) => IDS.map((id) => ({ ...CATALOG[0], id, model_id: id, promotion: undefined, pricing: { ...CATALOG[0].pricing, input_per_1m: String(LIST.prices[id].input * (id === dear ? 20 : 1)), output_per_1m: String(LIST.prices[id].output * (id === dear ? 20 : 1)) } }));
+  const catalog = rows();
+  const mock = await gateway(t, { catalog });
+  const it = plugin(t, mock, dsh({ user: { provider: 'modelgo', model: 'm' } }), { pricing: true });
+  await it.call('pricing');
+  const file = path.join(it.dir, 'plugin-data', 'dsh-modelgo-provider', 'prices-modelgo.json');
+  const kept = { ...JSON.parse(fs.readFileSync(file, 'utf8')), fetchedAt: Date.now() - 86_400_000 };
+  // The model of choice costs twenty times as much since.
+  catalog.splice(0, catalog.length, ...rows(PICKED().id));
+  const used = async (mockNow) => { const dir = fs.mkdtempSync(path.join(home, 'dsh-')); const data = path.join(dir, 'plugin-data', 'dsh-modelgo-provider'); fs.mkdirSync(data, { recursive: true }); fs.writeFileSync(path.join(data, 'prices-modelgo.json'), JSON.stringify({ ...kept, url: `${mockNow.origin}/api/v1/catalog/models` })); return ask(plugin(t, mockNow, dsh(), { dir, pricing: true })); };
+  assert.notEqual((await used(mock)).set.id, PICKED().id);
+  const slow = await gateway(t, { catalog: rows(PICKED().id), catalogDelayMs: 5000 });
+  const from = Date.now();
+  assert.equal((await used(slow)).set.id, PICKED().id);
+  assert.ok(Date.now() - from < 4500);
+});
+
+test('the last key saved or removed holds, over every page: an earlier one still on its way is told to stop', async (t) => {
+  const it = plugin(t, await gateway(t), dsh());
+  const turn = async (payload) => (await it.call('keyTurn', payload)).value;
+  const [a, b] = [(await turn({ step: 'take' })).turn, (await turn({ step: 'take' })).turn];
+  assert.deepEqual(await turn({ step: 'store', turn: a }), { go: false });
+  assert.deepEqual(await turn({ step: 'store', turn: b }), { go: true });
+  // One that is being stored is waited for, so that the later one is written after it.
+  const { turn: c } = await turn({ step: 'take' });
+  let went = false;
+  const waiting = turn({ step: 'store', turn: c }).then((value) => { went = true; return value; });
+  await idle();
+  assert.equal(went, false);
+  await turn({ step: 'done', turn: b });
+  assert.deepEqual(await waiting, { go: true });
+});
+
+test('with estimates off a first call is remembered as such, and nothing about it', async (t) => {
+  const mock = await gateway(t);
+  const it = plugin(t, mock, dsh());
+  assert.deepEqual((await it.call('usage')).value, { enabled: false, called: false });
+  it.adapter.host.onUsage({ provider: 'modelgo', model: 'gpt-5', sessionId: 's1', usage: {}, time: 1 });
+  assert.deepEqual((await it.call('usage')).value, { enabled: false, called: true });
+  assert.deepEqual((await plugin(t, mock, dsh(), { dir: it.dir }).call('usage')).value.called, true, 'after a restart too');
+  assert.equal(fs.readFileSync(path.join(it.dir, 'plugin-data', 'dsh-modelgo-provider', 'called.json'), 'utf8'), '{"by":"call"}\n');
 });
 
 // ------------------------------------------------------------------ the page
@@ -177,15 +321,15 @@ const button = (page, words) => page.find((n, text) => n.type === 'button' && wo
 const NEVER_CALLED = { enabled: true, currency: 'USD', kept: 0, retentionDays: 90 };
 const MODELS = { writable: true, models: [{ id: 'm1', name: '', defaultName: 'm1', shown: true, text: true, image: false }] };
 /** The page of someone whose key is `saved`, or who has none. `discover`: what a key's check answers. */
-const open = async ({ lang = 'zh', saved = true, firstChat = {}, discover, usage = NEVER_CALLED, slot = PAGE, key = {} } = {}) => {
-  const at = { saved, asked: [] };
+const open = async ({ lang = 'zh', saved = true, firstChat = {}, discover, usage = NEVER_CALLED, slot = PAGE, key = {}, answer, set, ...more } = {}) => {
+  const at = { saved, asked: [], stored: [], calls: [] };
   const session = { selectModel: async (request) => { at.asked.push(structuredClone(request)); return { ok: true }; } };
   const workspace = { startSession: () => at.asked.push('startSession') };
   const answers = { image: { available: false, models: [] }, usage, models: MODELS, firstChat, voiceInfo: { available: true, supported: true, writable: true, enabled: false }, usable: { count: 1 }, keyRef: { ref: 'MODELGO_API_KEY' } };
   const client = loadClient({
-    lang, session, workspace, answer: async (name) => ({ ok: true, value: answers[name] ?? {} }),
-    discover: async (ns, { apiKey } = {}) => (apiKey ? discover?.() ?? { ok: true, value: ['m1'] } : at.saved ? key.stored ?? { ok: true, value: ['m1'] } : { ok: false, error: { message: 'MISSING_CREDENTIAL: no key set' } }),
-    credentials: { set: async () => { at.saved = true; return { ok: true }; } },
+    lang, session, workspace, ...more, answer: async (name, payload) => { at.calls.push(name); return { ok: true, value: await answer?.(name, payload) ?? answers[name] ?? {} }; },
+    discover: async (ns, { apiKey } = {}) => (apiKey ? await discover?.(apiKey) ?? { ok: true, value: ['m1'] } : at.saved ? key.stored ?? { ok: true, value: ['m1'] } : { ok: false, error: { message: 'MISSING_CREDENTIAL: no key set' } }),
+    credentials: { set: async (_ref, value) => { const said = await set?.(value); if (said) return said; at.saved = true; at.stored.push(value); return { ok: true }; }, unset: async () => { at.stored.push(null); return { ok: true }; } },
   });
   const page = client.mount(slot, { view: 'page' });
   await page.settle();
@@ -262,6 +406,103 @@ test('every wrong key: why and what next, right under the field, tied to it for 
   }
 });
 
+test('a key without permission is told apart from a wrong one, and whatever fails says the key was not saved', async () => {
+  const list = (status) => () => ({ ok: false, error: { message: `modelgo: cannot read the model list from https://api.modelgo.ai: HTTP ${status} from https://api.modelgo.ai/v1/models` } });
+  for (const [value, options, words] of [
+    ['mgk_good_key_0001', { discover: list(403) }, /密钥没有保存：ModelGo 认得这个密钥，但它没有读取模型列表的权限.*去控制台核对/],
+    ['mgk_wrong_key_0001', { discover: list(401) }, /密钥没有保存：这个密钥无效/],
+    ['sk-abcdefgh12345678', {}, /密钥没有保存：密钥以 mgk_ 开头/],
+    ['mgk_good_key_0001', { set: () => ({ ok: false, error: { message: 'read-only' } }) }, /密钥没有保存：read-only/],
+  ]) {
+    const it = await open({ saved: false, ...options });
+    await it.save(value);
+    assert.match(it.page.text(), words);
+    assert.deepEqual(it.at.stored, []);
+  }
+  const stored = await open({ key: { stored: list(403)() } });
+  assert.match(stored.page.text(), /没有读取模型列表的权限/);
+});
+
+test('saved twice, from two places: the later key holds, however late the earlier one is accepted', async () => {
+  // The Host's order, as lib/panel.js keeps it; without it (an older Host) the page keeps its own.
+  for (const host of [true, false]) {
+    let turns = 0;
+    const slow = Promise.withResolvers();
+    const it = await open({ saved: false,
+      discover: async (key) => { if (/slow/.test(key)) await slow.promise; },
+      answer: (name, { step, turn } = {}) => (name !== 'keyTurn' || !host ? undefined : step === 'take' ? { turn: turns += 1 } : step === 'store' ? { go: turn === turns } : {}) });
+    const other = it.mount('main#modelgo-usage', {});
+    await other.settle();
+    const submit = async (page, value) => {
+      page.find((n) => n.props.id === 'mgo-key')[0].props.onChange({ target: { value } });
+      await page.settle();
+      page.find((n) => n.type === 'form')[0].props.onSubmit({ preventDefault() {} });
+      await page.settle();
+    };
+    await submit(it.page, 'mgk_slow_key_0000001');
+    await submit(other, 'mgk_later_key_000001');
+    slow.resolve();
+    await it.page.settle();
+    await it.page.settle();
+    assert.deepEqual(it.at.stored, ['mgk_later_key_000001'], `host: ${host}`);
+    assert.match(it.page.text(), /密钥没有保存：后来又保存或移除过一次/);
+  }
+});
+
+test('the Host is asked for a default when the chat page opens and after a key is saved, once more where it is not certain yet', async () => {
+  const timers = [];
+  let later = true;
+  const it = await open({ saved: false, answer: (name) => (name === 'firstModel' ? (later ? { later } : { set: { id: 'm1', name: 'm1' } }) : undefined), timers: { setTimeout: (run, ms) => { timers.push({ run, ms }); return timers.length; }, clearTimeout: () => {} } });
+  const asked = () => it.at.calls.filter((name) => name === 'firstModel').length;
+  assert.equal(asked(), 1);
+  const [again] = timers.filter(({ ms }) => ms === 4000);
+  again.run();
+  await it.page.settle();
+  assert.equal(asked(), 2);
+  assert.equal(timers.filter(({ ms }) => ms === 4000).length, 1, 'then it is left');
+  later = false;
+  const before = it.at.calls.length;
+  await it.save();
+  const since = it.at.calls.slice(before);
+  assert.equal(since.filter((name) => name === 'firstModel').length, 1);
+  assert.ok(since.indexOf('firstModel') < since.indexOf('firstChat'), 'what is said about the default is read after it');
+});
+
+test('the button says when it replaces a default; with no model to start with it says what to do', async () => {
+  const instead = await open({ firstChat: { model: { id: 'm1', name: 'm1' }, instead: 'gone' } });
+  assert.match(usageTab(instead.page), /没能确认现在的默认模型 gone 能用。点一下会打开新会话，并把默认模型换成 m1/);
+  const none = await open({ firstChat: {} });
+  assert.match(usageTab(none.page), /推荐的模型里没有这个密钥能用的。点“选择模型”/);
+  assert.match(button(none.page, /^选择模型/).props.className, /primary/);
+  assert.equal(button(none.page, /开始对话/), undefined);
+  assert.match(usageTab((await open({ firstChat: { off: true } })).page), /被关掉了（sites\.modelgo\.enabled）/);
+});
+
+test('with cost estimates off the first steps are there until there was a call', async () => {
+  const off = { enabled: false, called: false };
+  const it = await open({ usage: off, firstChat: { model: { id: 'm1', name: 'm1' } } });
+  assert.match(usageTab(it.page), /开始第一次对话.*用 m1 开始对话.*费用估算已关闭/);
+  assert.doesNotMatch(usageTab(it.page), /调用后，你可以在这里查看/);
+  const usual = await open({ usage: { ...off, called: true }, firstChat: { model: { id: 'm1', name: 'm1' } } });
+  assert.doesNotMatch(usageTab(usual.page), /开始第一次对话/);
+});
+
+test('a conversation that was open before does not take the model meant for the new one', async () => {
+  const rows = { old: { blank: false } };
+  const listeners = new Set();
+  const list = { getSnapshot: () => ({ byId: { ...rows } }), subscribe: (listener) => { listeners.add(listener); return () => listeners.delete(listener); } };
+  const it = await open({ firstChat: { model: { id: 'm1', name: 'm1' } }, services: ['connection', 'uiConversation', 'sessions'], sessionList: list });
+  button(it.page, /^用 m1 开始对话$/).props.onClick();
+  await it.mount(DOCK, { sessionId: 'old' }).settle();
+  const fresh = it.mount(DOCK, { sessionId: 'new' });
+  await fresh.settle();
+  assert.deepEqual(it.at.asked, ['startSession'], 'not in the list yet: it waits');
+  rows.new = { blank: true };
+  for (const listener of [...listeners]) listener();
+  await fresh.settle();
+  assert.deepEqual(it.at.asked, ['startSession', { sessionId: 'new', provider: 'modelgo', model: 'm1' }]);
+});
+
 test('a stored key whose list cannot be read: the page\'s own words, the technical ones folded', async () => {
   const it = await open({ key: { stored: { ok: false, error: { message: 'modelgo: cannot read the model list from https://api.modelgo.ai: HTTP 502 from https://api.modelgo.ai/v1/models' } } } });
   assert.match(it.page.text(), /已保存的密钥无法读取模型列表：ModelGo 暂时出错了，请稍后重试。 详细信息 modelgo: cannot read/);
@@ -284,7 +525,7 @@ test('a conversation whose key is refused leads to replacing it; another provide
   assert.equal(refusals.of({ sessionId: 's1' }, ours.message), KEY_REFUSED);
   assert.equal(refusals.of({ sessionId: 's1' }, 'not allowed'), undefined);
   const turn = async (error) => {
-    const client = loadClient({ lang: 'zh', services: ['connection', 'uiConversation', 'layout'], answer: async (name, payload) => ({ ok: true, value: name === 'refusal' ? { by: refusals.of(payload, payload.text), retry: true } : {} }) });
+    const client = loadClient({ lang: 'zh', services: ['connection', 'uiConversation', 'layout'], answer: async (name, payload) => ({ ok: true, value: name === 'refusal' ? { by: refusals.of(payload, payload.text), retry: true } : name === 'usage' ? NEVER_CALLED : name === 'models' ? MODELS : name === 'image' ? { available: false, models: [] } : {} }) });
     const data = new Map();
     for (const definition of client.definitions.filter((one) => !one.target)) {
       const event = { seq: 1, type: 'turn/end', data: { turn: 1, reason: { kind: 'error', error } } };
@@ -300,6 +541,13 @@ test('a conversation whose key is refused leads to replacing it; another provide
   assert.match(it.view.text(), /没有接受这个密钥.*更换密钥/);
   button(it.view, /^更换密钥$/).props.onClick();
   assert.deepEqual(it.nav, [['selectPanel', 'modelgo-usage']]);
+  // The page that opens has the field there, whatever else it says about the key.
+  const there = it.mount('main#modelgo-usage', {});
+  await there.settle();
+  assert.equal(there.find((n) => n.props.id === 'mgo-key').length, 1);
+  const usual = it.mount('main#modelgo-usage', {});
+  await usual.settle();
+  assert.equal(usual.find((n) => n.props.id === 'mgo-key').length, 0, 'only that once');
   assert.equal((await turn({ code: 'AUTH', status: 401, message: 'someone else says 401' })).view.text(), '');
 });
 
@@ -309,6 +557,12 @@ test('the field and its button, and later the main button, are high enough to be
   const wrong = await open({ saved: false });
   await wrong.save('short');
   const ready = await open({ firstChat: { model: { id: 'gpt-6.2-sol', name: 'gpt-6.2-sol' } } });
+  const long = await open({ firstChat: { model: { id: 'm1', name: 'A'.repeat(80) } } });
+  const [named] = long.page.find((n) => /mgo-first-chat/.test(n.props.className ?? ''));
+  assert.equal(named.props['aria-label'], `用 ${'A'.repeat(80)} 开始对话`);
+  assert.equal(named.props.title, named.props['aria-label']);
+  const longCss = long.sheets.map((sheet) => sheet.textContent).join('\n');
+  for (const { width, covered } of await measurePages(chromePath(), { css: longCss, cases: { long: toHtml(long.page.find((n) => n.props.className === 'mgo-page')) }, widths: [420, 690], situation: 'rest' })) assert.deepEqual(covered, [], `a long name at ${width}`);
   const cases = Object.fromEntries(Object.entries({ none, wrong, ready }).map(([name, { page }]) => [name, toHtml(page.find((n) => n.props.className === 'mgo-page'))]));
   const css = none.sheets.map((sheet) => sheet.textContent).join('\n');
   // What the host's plugin page leaves: its own header takes about 390 px of a window 860 px high.
