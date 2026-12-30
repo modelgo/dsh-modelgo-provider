@@ -15,7 +15,7 @@ test('a click asks for the microphone with echo cancellation, then opens the cal
   await it.start();
   assert.deepEqual(it.wanted, { audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
   assert.equal(it.fetches[0].url, 'http://dsh.local/api/modelgo.voice');
-  assert.deepEqual(it.fetches[0].body.payload, { sessionId: 's1', lang: 'zh' });
+  assert.deepEqual(it.fetches[0].body.payload, { sessionId: 's1', lang: 'zh', mic: true });
   assert.match(it.bar.text(), /正在连接/);
   await it.say({ t: 'hello', callId: 'c1' }, { t: 'view', view: base() });
   assert.match(it.bar.text(), /正在听/);
@@ -114,11 +114,22 @@ test('Esc: silence at once and the Host told, from anywhere in the window; with 
 });
 
 test('the stop reaches DSH itself when the Host cannot stop the agent, or cannot be reached', async () => {
-  for (const stop of [async () => ({ ok: true, value: { reached: false } }), async () => { throw new Error('network'); }]) {
-    const it = await page({ acts: { stop } });
-    await it.open({ task: task() });
+  // Where it cannot stop the agent it says so in the call's own lines; not reached, the page knows of the task by itself.
+  const down = async () => { throw new Error('network'); };
+  for (const [acts, line, state, cancels] of [
+    [{ stop: async () => ({ ok: true, value: { reached: false } }), cancelling: async () => ({ ok: true, value: { still: true } }) }, true, 'running', 1],
+    [{ stop: async () => ({ ok: true, value: { reached: false } }), cancelling: async () => ({ ok: true, value: { still: false } }) }, true, 'running', 0],
+    [{ stop: async () => ({ ok: true, value: { reached: false } }) }, false, 'running', 0],
+    [{ stop: down, cancelling: async () => ({ ok: true, value: { still: true } }) }, false, 'running', 1],
+    [{ stop: down, cancelling: async () => ({ ok: true, value: { still: false } }) }, false, 'running', 0],
+    [{ stop: down, cancelling: down }, false, 'running', 1],
+    [{ stop: down, cancelling: down }, false, 'queued', 0],
+  ]) {
+    const it = await page({ acts });
+    await it.open({ task: task({ state }) });
     await it.click('停止 Esc');
-    assert.deepEqual(it.cancels, [{ sessionId: 's1' }]);
+    if (line) await it.say({ t: 'cancel', id: 'r1' });
+    assert.deepEqual(it.cancels, Array(cancels).fill({ sessionId: 's1' }));
   }
 });
 
@@ -147,49 +158,52 @@ test('the four states, each with its own mark, and the task as the log has it', 
 test('nothing in the bar confirms anything: waiting for a click, it only leads to the conversation', async () => {
   const it = await page();
   await it.open({ task: task({ state: 'waiting' }) });
-  assert.deepEqual(it.bar.find((node) => node.type === 'button').map((node) => node.props['aria-label'] ?? node.children.join('')), ['结束通话', '去会话里确认', '停止 Esc']);
+  assert.deepEqual(it.bar.find((node) => node.type === 'button').map((node) => node.props['aria-label'] ?? node.children.join('')), ['麦克风已打开', '结束通话', '去会话里确认', '停止 Esc']);
 });
 
 test('paused: the microphone is let go, and only the user\'s click opens it again', async () => {
-  const it = await page();
+  const acts = {};
+  const it = await page({ acts });
   await it.open();
   await it.say({ t: 'view', view: base({ phase: 'paused', mic: false, task: task() }) });
   assert.equal(it.tracks[0].stopped, true);
   assert.equal(it.bar.find((node) => node.props['aria-label'] === '麦克风已关闭').length, 1);
   // Even if the Host said so.
-  await it.say({ t: 'view', view: base({ mic: true, task: task() }) }, { t: 'view', view: base({ phase: 'paused', mic: false, task: task() }) });
+  await it.say({ t: 'view', view: base({ mic: true, turn: 1, task: task() }) }, { t: 'view', view: base({ phase: 'paused', mic: false, turn: 2, task: task() }) });
   assert.equal(it.tracks.length, 1);
+  acts.resume = async () => ({ ok: true, value: { mic: true, muted: false, turn: 3 } });
   await it.click('继续通话');
   assert.equal(it.tracks.length, 2);
   assert.equal(it.acts().at(-1).action, 'resume');
   // The Host's first word after that still is about the pause it is leaving.
-  await it.say({ t: 'view', view: base({ phase: 'connecting', task: task() }) });
-  assert.equal(it.tracks[1].stopped, undefined);
+  await it.say({ t: 'view', view: base({ phase: 'paused', mic: false, turn: 2, task: task() }) }, { t: 'view', view: base({ phase: 'connecting', turn: 3, task: task() }) });
+  assert.deepEqual([it.tracks[1].stopped, it.tracks[1].enabled], [undefined, true]);
 });
 
 test('gone on talking, and refused at once: the microphone is closed, in whatever order the news comes, and can be opened again', async () => {
-  const on = { t: 'view', view: base({ phase: 'connecting', task: task() }) };
-  const off = { t: 'view', view: base({ phase: 'paused', mic: false, problem: 'MISSING_CREDENTIAL', task: task() }) };
+  const on = { t: 'view', view: base({ phase: 'connecting', turn: 2, task: task() }) };
+  const off = { t: 'view', view: base({ phase: 'paused', mic: false, turn: 3, problem: 'MISSING_CREDENTIAL', task: task() }) };
   const ways = {
-    'the lines before the answer': (it) => async () => { await it.say(on, off); return { ok: true, value: { mic: false } }; },
-    'the lines before the answer, which is older': (it) => async () => { await it.say(on, off); return { ok: true, value: { mic: true } }; },
-    'the answer before the lines': (it) => async () => { setTimeout(() => { it.lines.enqueue(new TextEncoder().encode(`${JSON.stringify(on)}\n${JSON.stringify(off)}\n`)); }, 5); return { ok: true, value: { mic: true } }; },
-    'only the answer': () => async () => ({ ok: true, value: { mic: false } }),
+    'the lines before the answer': (it) => async () => { await it.say(on, off); return { ok: true, value: { mic: false, muted: false, turn: 3 } }; },
+    'the lines before the answer, which is older': (it) => async () => { await it.say(on, off); return { ok: true, value: { mic: true, muted: false, turn: 2 } }; },
+    'the answer before the lines': (it) => async () => { setTimeout(() => { it.lines.enqueue(new TextEncoder().encode(`${JSON.stringify(on)}\n${JSON.stringify(off)}\n`)); }, 5); return { ok: true, value: { mic: true, muted: false, turn: 2 } }; },
+    'only the answer': () => async () => ({ ok: true, value: { mic: false, muted: false, turn: 3 } }),
     'the call to the Host fails': () => async () => { throw new Error('network'); },
-    'the Host refuses': () => async () => ({ ok: false, error: { code: 'modelgo/NO_CALL', message: 'over' } }),
+    'the Host refuses': () => async () => ({ ok: false, error: { code: 'modelgo/NOT_YOURS', message: 'no' } }),
   };
   for (const [way, make] of Object.entries(ways)) {
-    const acts = {};
+    // Where the call to the Host fails, nobody knows whether it arrived: the page asks how the switch stands, and here it had not.
+    const acts = { mute: async () => ({ ok: true, value: { mic: false, muted: true, turn: 3 } }) };
     const it = await page({ acts });
     acts.resume = make(it);
     await it.open({ task: task() });
-    await it.say({ t: 'view', view: base({ phase: 'paused', mic: false, task: task() }) });
+    await it.say({ t: 'view', view: base({ phase: 'paused', mic: false, turn: 1, task: task() }) });
     await it.click('继续通话');
     await new Promise((resolve) => { setTimeout(resolve, 15); }); await turns(); await it.bar.settle();
     assert.equal(it.tracks.length, 2, way);
     assert.equal(it.tracks[1].stopped, true, way);
     assert.equal(it.bar.find((node) => node.props['aria-label'] === '麦克风已关闭').length, 1, way);
-    acts.resume = async () => { await it.say(on); return { ok: true, value: { mic: true } }; };
+    acts.resume = async () => { await it.say({ t: 'view', view: base({ phase: 'connecting', turn: 4, task: task() }) }); return { ok: true, value: { mic: true, muted: false, turn: 4 } }; };
     await it.click('继续通话');
     assert.equal(it.tracks.length, 3, way);
     assert.equal(it.tracks[2].stopped, undefined, way);
@@ -197,14 +211,14 @@ test('gone on talking, and refused at once: the microphone is closed, in whateve
 });
 
 test('a line from before the click on "go on" does not close the microphone it opened', async () => {
-  const it = await page({ acts: { resume: async () => ({ ok: true, value: { mic: true } }) } });
+  const it = await page({ acts: { resume: async () => ({ ok: true, value: { mic: true, muted: false, turn: 2 } }) } });
   await it.open({ task: task() });
-  const paused = { t: 'view', view: base({ phase: 'paused', mic: false, task: task() }) };
-  await it.say(paused);
+  const paused = (turn) => ({ t: 'view', view: base({ phase: 'paused', mic: false, turn, task: task() }) });
+  await it.say(paused(1));
   await it.click('继续通话');
-  await it.say(paused, { t: 'view', view: base({ phase: 'connecting', task: task() }) }, { t: 'view', view: base({ task: task() }) });
+  await it.say(paused(1), { t: 'view', view: base({ phase: 'connecting', turn: 2, task: task() }) }, { t: 'view', view: base({ turn: 2, task: task() }) });
   assert.equal(it.tracks[1].stopped, undefined);
-  await it.say(paused);
+  await it.say(paused(3));
   assert.equal(it.tracks[1].stopped, true);
 });
 
@@ -311,7 +325,10 @@ test('the switch says what it means; on, there is a start button and the day\'s 
   const it = await page({ info: { today: { usd: 0.0123, uncounted: 2, calls: 3 } } });
   const on = await section(it);
   assert.match(wordsOf(on.card), /建议戴耳机.*开始通话.*约 \$0\.012（3 次通话）.*2 次回答被打断/s);
-  on.main.find((node, text) => node.type === 'button' && text === '开始通话')[0].props.onClick();
+  const [start] = on.main.find((node, text) => node.type === 'button' && text === '开始通话');
+  for (const event of [undefined, { isTrusted: false }]) { start.props.onClick(event); await turns(); }
+  assert.deepEqual([it.tracks.length, it.fetches.length], [0, 0], 'a click made by a script starts nothing');
+  start.props.onClick({ isTrusted: true });
   await turns();
   assert.equal(it.fetches[0].body.payload.sessionId, 's1');
   on.main.find((node) => node.props['aria-describedby'] === 'mgo-voice-about')[0].props.onChange({ target: { checked: false } });
@@ -422,11 +439,11 @@ test('what was done at once is on the bar as it came out, in four languages', as
 
 // ---------------------------------------------------------------- the floating bar
 test('stopped on the floating bar, where the Host has no agent: DSH\'s own stop, and nothing else a second time', async () => {
-  const it = await page();
+  const it = await page({ acts: { cancelling: async () => ({ ok: true, value: { still: true } }) } });
   await it.open({ task: task() });
-  await it.say({ t: 'cancel' });
+  await it.say({ t: 'cancel', id: 'r1' });
   assert.deepEqual(it.cancels, [{ sessionId: 's1' }]);
-  assert.deepEqual(it.acts(), []);
+  assert.deepEqual(it.acts(), [{ callId: 'c1', action: 'cancelling', id: 'r1' }]);
 });
 
 test('a stop answered late does not end what the next call in that conversation does', async () => {

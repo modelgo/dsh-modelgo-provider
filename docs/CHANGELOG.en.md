@@ -4,6 +4,12 @@
 
 🆕 New · ⚡ Changed · 🐞 Fixed · 👉 For you to do after updating
 
+## Unreleased
+
+- 🆕 Voice calls (still off by default) have a microphone switch. Once it says "Not listening", only silence is sent; until then, words from before your click may still go out. Not on within 5 seconds, it is off again: [Privacy](privacy.en.md#voice-calls).
+- 🐞 Voice calls: the floating bar's stop stays usable longer as an answer ends; restarted, the bar leaves other windows of an app it had recognised; stop without a voice task leaves typed work alone; network errors no longer show a wrong microphone state.
+- 👉 After the update, reload open DSH pages before you start a voice call. An old page cannot start one and asks you to reload.
+
 ## 0.15.1
 
 `2026-12-30`

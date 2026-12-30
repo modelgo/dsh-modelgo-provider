@@ -105,5 +105,6 @@ On a Mac, a small bar appears at the top right of the screen when you switch to 
 
 - It says what is going on, for example "Using the computer, step 3". When something needs your click it turns orange: go back to DSH.
 - **Stop** ends the task under way, like Esc in DSH, and cuts off an answer being spoken. The call goes on.
+- The microphone switch, also on the call bar in the DSH window: once the call bar says "Not listening", none of your voice is sent; until then, what you said before the click may still go out. Click again to turn it on: until it really is, the bar says "Microphone starting", and a click then turns it off. If it was off before a pause, it is still off when you go on talking. A sentence that had not been sent whole has to be said again.
 
-The bar goes when you return to DSH, stop the task or the call ends. Switching to another window of the same app does not bring it up. DSH and its window have to be on the same Mac. To do without it, turn off "Show a floating bar in other apps" in the voice call card of the **Usage** tab.
+The bar goes when you return to DSH, stop the task or the call ends. Switching to another window of the same app normally does not bring it up (it may while the bar has just started and does not know yet which app DSH is in). DSH and its window have to be on the same Mac. To do without it, turn off "Show a floating bar in other apps" in the voice call card of the **Usage** tab.
