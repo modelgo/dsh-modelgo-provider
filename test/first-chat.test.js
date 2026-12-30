@@ -449,6 +449,32 @@ test('saved twice, from two places: the later key holds, however late the earlie
   }
 });
 
+test('a key saved while the page hears of it from the Host too: it does not stay at "checking"', async () => {
+  // DSH tells of the new key before it answers the save, so the page takes it for one set elsewhere and checks it.
+  const [store, list] = [Promise.withResolvers(), Promise.withResolvers()];
+  const rev = { now: 'none' };
+  const it = await open({ saved: false, firstChat: { model: { id: 'm1', name: 'm1' } }, key: { get stored() { return list.promise; } },
+    set: async () => { rev.now = 'new'; await store.promise; }, answer: (name) => (name === 'account' ? { rev: rev.now, key: { set: rev.now !== 'none' } } : name === 'balance' ? { state: 'hidden', rev: rev.now } : undefined) });
+  const tick = () => new Promise((done) => setImmediate(done));
+  await it.save();
+  it.emit('credentials/reference-updated', {});
+  await tick();
+  it.page.render();
+  it.page.commit();
+  await tick();
+  // The new key is drawn, the save is answered, and only then do the effects of that drawing run.
+  it.page.render();
+  it.at.saved = true;
+  store.resolve();
+  await tick();
+  it.page.commit();
+  await it.page.settle();
+  list.resolve({ ok: true, value: ['m1'] });
+  await it.page.settle();
+  assert.doesNotMatch(it.page.text(), /检查中/);
+  assert.ok(button(it.page, /^用 m1 开始对话$/));
+});
+
 test('the Host is asked for a default when the chat page opens and after a key is saved, once more where it is not certain yet', async () => {
   const timers = [];
   let later = true;

@@ -3436,7 +3436,9 @@ window.__ModuleLoader__.load({
       useEffect(() => {
         if (!mine || (result && result.kind !== 'bad') || (told ? !configured : override !== undefined || probed !== undefined)) return undefined;
         void check();
-        return () => { turn.current += 1; };
+        const own = turn.current;
+        // Only the check started here is given up. One asked for since took the number off the screen and is the one to put it back.
+        return () => { if (turn.current === own) turn.current += 1; };
       }, [configured, keyConfigured]);
 
       /** `keyRef()`, or undefined once the page says what was not done and why, whatever the error. */
