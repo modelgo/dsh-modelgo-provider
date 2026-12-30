@@ -106,7 +106,7 @@ function script(names, more = {}) {
 }
 
 test('which application the window belongs to is learned only from a word that fits; late or lost words never hide the bar in another one', () => {
-  const mac = script([['function look()', 'function take(']]);
+  const mac = script([['function look()', 'function take(']], { tell: (what, { pid }) => mac.out.push([what, pid]) });
   const at = (now, pid, state) => { mac.now = now; mac.front.processIdentifier = pid; if (state) mac.told = JSON.stringify({ show: true, away: false, hidden: false, at: 0, ...state }); mac.run('if (typeof told === "string") state = JSON.parse(told); look();'); return mac.panel.isVisible; };
   const here = (time) => ({ away: false, at: time });
   const left = (time, hidden = false) => ({ away: true, hidden, at: time });
@@ -127,13 +127,33 @@ test('which application the window belongs to is learned only from a word that f
   assert.equal(at(12_100, 3, here(11_990)), true);
   assert.equal(at(13_000, 3, left(12_010)), true);
   assert.equal(at(14_000, 1), false);
+  assert.deepEqual(mac.out, [['home', 1]], 'said once');
   // The same where nothing was known before.
-  const fresh = script([['function look()', 'function take(']]);
+  const fresh = script([['function look()', 'function take(']], { tell() {} });
   const say = (now, pid, state) => { fresh.now = now; fresh.front.processIdentifier = pid; fresh.told = JSON.stringify({ show: true, hidden: false, ...state }); fresh.run('state = JSON.parse(told); look();'); return fresh.panel.isVisible; };
   assert.equal(say(0, 1, {}), false);
   assert.equal(say(2000, 5, here(1000)), true, 'late');
   assert.equal(say(2500, 1, left(2001)), true);
   assert.equal(say(2600, 1, here(2550)), false);
+});
+
+test('started again, it knows from the one before which application the window belongs to: another window of it does not bring the bar', async () => {
+  const it = bar();
+  await soon();
+  it.bar.front({ focused: true, hidden: false, at: 5000 });
+  it.program.say({ do: 'home', pid: 41 });
+  it.program.exit(1);
+  await soon();
+  assert.equal(it.made.length, 2);
+  // Another window of the same application, the first one still in sight.
+  it.bar.front({ focused: false, hidden: false, at: 6000 });
+  const mac = script([['function look()', 'function take(']], { tell() {} });
+  const look = (now, pid) => { mac.now = now; mac.front.processIdentifier = pid; mac.told = JSON.stringify(it.program.last); mac.run('state = JSON.parse(told); look();'); return mac.panel.isVisible; };
+  assert.equal(look(6100, 41), false);
+  assert.equal(look(7000, 7), true, 'another application does');
+  assert.equal(look(8000, 41), false);
+  it.bar.front({ focused: false, hidden: true, at: 9000 });
+  assert.equal(look(9100, 41), true, 'and so does a window that cannot be seen');
 });
 
 test('after a stop it goes, and comes back with a new task or the next time the user leaves DSH', async () => {
@@ -203,7 +223,7 @@ test('two things can be done from it; anything else is nothing', async () => {
   it.program.say({ do: 'stop' });
   assert.deepEqual(it.acts, [], 'not before it is there');
   it.program.say({ do: 'ready' });
-  for (const line of ['{"do":"stop","extra":1}', '', 'stop', '{', '[]', 'null', '"stop"', '{"do":["stop"]}', '{"do":"allow"}', '{"do":"approve","id":1}', '{"do":"mic"}', '{"do":"end"}', '{"do":"constructor"}', '{"stop":true}', '{"do":"STOP"}', '{"do":"mic-on"}', '{"do":"mic-on","turn":"1"}', '{"do":"mic-on","turn":-1}', '{"do":"mic-on","turn":1.5}', '{"do":"mic-on","turn":1,"x":1}', '{"do":"mic-off","turn":1}']) it.program.say(line);
+  for (const line of ['{"do":"stop","extra":1}', '', 'stop', '{', '[]', 'null', '"stop"', '{"do":["stop"]}', '{"do":"allow"}', '{"do":"approve","id":1}', '{"do":"mic"}', '{"do":"end"}', '{"do":"constructor"}', '{"stop":true}', '{"do":"STOP"}', '{"do":"mic-on"}', '{"do":"mic-on","turn":"1"}', '{"do":"mic-on","turn":-1}', '{"do":"mic-on","turn":1.5}', '{"do":"mic-on","turn":1,"x":1}', '{"do":"mic-off","turn":1}', '{"do":"home"}', '{"do":"home","pid":"7"}', '{"do":"home","turn":7}', '{"do":"__proto__"}']) it.program.say(line);
   assert.deepEqual(it.acts, []);
   it.program.stdout.emit('data', '{"do":"mic-');
   it.program.stdout.emit('data', 'off"}\n{"do":"mic-on","turn":3}\n{"do":"stop"}\n');
@@ -429,4 +449,5 @@ test('whatever happens to the program, the call goes on', async (t) => {
   assert.equal(it.voice.call.over, false);
   await it.voice.showBar();
   assert.equal(it.made.length, 2, 'a change of the settings does not start it again');
+  assert.deepEqual(it.lines.filter(({ t: what }) => what === 'bar').map(({ on }) => on), [true, false], 'the page need not look any more');
 });
