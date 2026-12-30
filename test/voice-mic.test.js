@@ -11,7 +11,7 @@ import { BAR_SCRIPT } from '../lib/voice-bar-script.js';
 import { createPanel, panelRoutes } from '../lib/panel.js';
 import { RENEW_MS } from '../lib/voice-call.js';
 import { SAY_AGAIN } from '../lib/voice-words.js';
-import { startCall } from './support/voice.js';
+import { Clock, startCall } from './support/voice.js';
 import { mac, soon } from './support/voice-bar.js';
 import { base, page, task, turns } from './support/voice-page.js';
 
@@ -116,9 +116,10 @@ test('on counts only for the switch as it stands: whatever was done to it since 
 // ------------------------------------------------------------ the page and the Host
 /**
  * The page on the Host's real voice calls. `hold(name, payload)` may give a promise a request waits for before it reaches
- * the Host (`before`) or before its answer comes back (`after`), and either may fail.
+ * the Host (`before`) or before its answer comes back (`after`), and either may fail. The page's timers are due when the
+ * test says so (`due`), or by `clock`.
  */
-async function both({ before = () => {}, after = () => {}, agent, worklet } = {}) {
+async function both({ before = () => {}, after = () => {}, agent, worklet, clock } = {}) {
   const host = mac({ agent });
   const log = [];
   host.voice.host.log = (line) => log.push(line);
@@ -127,7 +128,7 @@ async function both({ before = () => {}, after = () => {}, agent, worklet } = {}
   const requests = [];
   const answer = (name, payload) => { try { return { ok: true, value: name === 'voiceAct' ? host.voice.act(payload) : host.voice.sound(payload) }; } catch (error) { return { ok: false, error: { code: `modelgo/${error.code}` } }; } };
   const later = [];
-  const it = await page({ worklet, timers: { setInterval: () => 1, clearInterval() {}, setTimeout: (run) => { later.push(run); return later.length; }, clearTimeout() {} }, host: {
+  const it = await page({ worklet, timers: { setInterval: () => 1, clearInterval() {}, ...(clock ? { setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout } : { setTimeout: (run) => { later.push(run); return later.length; }, clearTimeout() {} }) }, host: {
     open: (payload, signal) => host.voice.open(payload, signal, new Request('http://dsh.internal/x', { headers: { host: '127.0.0.1:5140' } })),
     answer: async (name, payload) => { requests.push({ name, ...payload }); await before(name, payload); const result = answer(name, payload); await after(name, payload); return result; },
   } });
@@ -957,6 +958,53 @@ test('an answer that never comes: the bar says that it is being turned on, then 
     release(); await it.settle();
     await it.silent(async () => { await it.speak(0.4, 200); await it.settle(); }, what);
     assert.deepEqual(it.stands(), OFF, `${what}: the late answer opens nothing`);
+  }
+});
+
+test('the answer that never comes is waited for about five seconds, no less and no more', async (t) => {
+  for (const action of ['unmute', 'resume']) for (const where of ['before', 'after']) {
+    const what = `${action}, held ${where} the Host`;
+    const clock = new Clock();
+    const it = await both({ clock, [where]: (name, payload) => (payload.action === action ? new Promise(() => {}) : undefined) });
+    t.after(it.done);
+    const { call } = it.host.voice;
+    if (action === 'unmute') { await it.flip(); await it.flip(); } else { call.task.become('running'); call.pause(); await it.settle(); await it.click('继续通话'); await it.settle(); }
+    const opening = () => assert.deepEqual([it.mic()['aria-busy'], it.host.program.last.micText], [true, where === 'after' ? '正在打开麦克风' : '麦克风已关闭'], `${what}, at ${clock.time}`);
+    opening();
+    await clock.pass(4900); await it.settle();
+    opening();
+    await clock.pass(200); await it.settle();
+    assert.deepEqual([it.stands(), it.mic()['aria-busy'], it.host.program.last.micText], [OFF, false, '麦克风已关闭'], what);
+  }
+});
+
+test('turned off again while both words are still out: the late "on" opens nothing, before "off" has arrived or after', async (t) => {
+  for (const action of ['unmute', 'resume']) for (const where of ['before', 'after']) {
+    const what = `${action}, "off" held ${where} the Host`;
+    let on; let off;
+    const holdOff = (name, payload) => (payload.action === 'mute' && on && !off ? new Promise((resolve) => { off = resolve; }) : undefined);
+    const it = await both({
+      before: (...of) => (where === 'before' ? holdOff(...of) : undefined),
+      after: (name, payload) => (payload.action === action && !on ? new Promise((resolve) => { on = resolve; }) : where === 'after' ? holdOff(name, payload) : undefined),
+    });
+    t.after(it.done);
+    const { call } = it.host.voice;
+    if (action === 'unmute') { await it.flip(); await it.flip(); } else { call.task.become('running'); call.pause(); await it.settle(); await it.click('继续通话'); await it.settle(); }
+    await it.flip();
+    assert.ok(on && off, `${what}: both are out`);
+    for (const release of [on, off]) {
+      release(); await it.settle();
+      // First what is shown, then the sound, then what the voice model got of it.
+      const { 'aria-checked': checked, 'aria-label': label } = it.mic();
+      const title = it.bar.text();
+      await it.silent(async () => { await it.speak(0.4, 200); await it.settle(); }, what);
+      assert.equal(checked, false, what);
+      assert.match(label, /^(麦克风已关闭|正在关闭麦克风)$/, what);
+      // While the main model works, the title may be about that instead.
+      assert.match(title, action === 'unmute' ? /已停止收音|正在关闭麦克风/ : /正在关闭麦克风|正在操作电脑/, what);
+      assert.equal(tracksOpen(it), 0, what);
+    }
+    assert.deepEqual(it.stands(), OFF, what);
   }
 });
 
