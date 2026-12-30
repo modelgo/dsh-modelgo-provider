@@ -58,17 +58,22 @@ test('engines.dsh and the DSH peers admit 0.2.x to 0.4.x, and nothing past 0.4',
     assert.equal(pkg.peerDependencies[peer], range, peer);
   }
   assert.match(range, /^>=0\.2\.1-rc\.1 /);
-  assert.match(range, />=0\.3\.0-0 <0\.4\.0-0 \|\| >=0\.4\.0-0 <0\.5\.0-0$/);
+  assert.match(range, />=0\.3\.0-0 <0\.4\.0-0 \|\| >=0\.4\.0-0 <0\.4\.1-0 \|\| >=0\.4\.1-0 <0\.5\.0-0$/);
+  // As npm compares peers, without `includePrerelease`: a prerelease needs a part that names its own major.minor.patch.
+  const semver = npmSemver();
+  for (const version of ['0.4.0-alpha.1', '0.4.0-rc.2', '0.4.0', '0.4.1-alpha.1', '0.4.1', '0.4.2']) assert.equal(semver.satisfies(version, range), true, version);
+  for (const version of ['0.5.0-alpha.1', '0.5.0']) assert.equal(semver.satisfies(version, range), false, version);
 });
 
 // What each supported DSH line resolves to; npm refuses a prerelease unless the range names its own major.minor.patch.
 test('the Schemastery peer admits the version every supported DSH line uses', () => {
-  assert.equal(pkg.peerDependencies[SCHEMASTERY], '^3.18.1 || ~3.20.2-alpha.3');
+  assert.equal(pkg.peerDependencies[SCHEMASTERY], '^3.18.1 || ~3.20.2-alpha.3 || ~3.21.1-alpha.1');
   const semver = npmSemver();
-  for (const version of ['3.18.5', '3.19.0', '3.20.1', '3.20.2-alpha.3', '3.20.2']) assert.equal(acceptsSchemastery(version, pkg, semver), true, version);
-  for (const version of ['3.18.0', '3.20.2-alpha.2', '3.21.0-alpha.1', '4.0.0']) assert.equal(acceptsSchemastery(version, pkg, semver), false, version);
-  assert.equal(acceptsSchemastery('3.20.2-alpha.3', { peerDependencies: { [SCHEMASTERY]: '^3.18.1' } }, semver), false, 'the range before this one');
-  assert.deepEqual(outsideDsh('0.4.0-alpha.1', pkg, semver), []);
+  for (const version of ['3.18.5', '3.19.0', '3.20.1', '3.20.2-alpha.3', '3.20.2', '3.21.0', '3.21.1-alpha.1', '3.21.1']) assert.equal(acceptsSchemastery(version, pkg, semver), true, version);
+  for (const version of ['3.18.0', '3.20.2-alpha.2', '3.21.0-alpha.1', '3.21.1-alpha.0', '3.21.2-alpha.1', '3.22.0-alpha.1', '4.0.0']) assert.equal(acceptsSchemastery(version, pkg, semver), false, version);
+  assert.equal(acceptsSchemastery('3.20.2-alpha.3', { peerDependencies: { [SCHEMASTERY]: '^3.18.1' } }, semver), false, 'the range before DSH 0.4.0-alpha.1');
+  assert.equal(acceptsSchemastery('3.21.1-alpha.1', { peerDependencies: { [SCHEMASTERY]: '^3.18.1 || ~3.20.2-alpha.3' } }, semver), false, 'the range before DSH 0.4.1-alpha.1');
+  for (const version of ['0.4.0-alpha.1', '0.4.1-alpha.1']) assert.deepEqual(outsideDsh(version, pkg, semver), [], version);
   assert.equal(outsideDsh('0.5.0-alpha.1', pkg, semver).length, 4);
 });
 

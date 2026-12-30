@@ -1256,6 +1256,14 @@ test('only a Gemini image model\'s tool carries Gemini\'s own limits', withMock(
   for (const model of ['gpt-image-2', 'doubao-seedream-5.0-pro', 'unified-image-demo']) assert.doesNotMatch(described(model), /omit quality|1K|Gemini/i, model);
 }));
 
+// DSH stops a `run_code` program after two minutes by default, and a slow picture with it (DSH's Agent mode, the default from DSH 0.4.1).
+test('the tool asks a program that calls it for enough time, and to ask the user before a second try', withMock({}, async (mock) => {
+  for (const model of ['gpt-image-2', 'gemini-3-pro-image']) {
+    const { description } = startPlugin({ key: MOCK_KEY, config: at(mock, {}, { imageTool: { enabled: true, model } }) }).tools.get(TOOL);
+    assert.match(description, /run_code program.*timeoutMs 600000.*inspect.*may still be charged.*ask the user/, model);
+  }
+}));
+
 test('Gemini\'s reason is cut short and never repeats a key', withMock({ gemini: { candidates: [{ content: { parts: [{ text: `${MOCK_KEY} ${'x'.repeat(5000)}` }] }, finishReason: 'SAFETY' }] } }, async (mock) => {
   await assert.rejects(draw(mock, 'gemini-3-pro-image', { prompt: 'x' }), (error) => {
     assert.equal(error.message.includes(MOCK_KEY), false);

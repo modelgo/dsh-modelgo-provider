@@ -387,3 +387,24 @@ test('small things have a switch of their own, which ends no call', async (t) =>
   assert.equal(call.ended, false);
   assert.equal((await plugin.call('setVoice', { quick: 'yes' })).ok, false);
 });
+
+test('what a program calls is shown as the step, in place of the program (DSH\'s Agent mode)', () => {
+  const task = new VoiceTask({ sessionId: 's1' });
+  const prefix = 'modelgo-voice/c1/';
+  const at = (type, data) => task.event({ type, data }, prefix);
+  const calls = (name) => at('tool/ptc-dispatch-start', { name, arguments: { command: 'secret' } });
+  const steps = () => task.view().steps.map(({ step, tool }) => `${step} ${tool}`);
+  at('turn/start', { turn: 1 });
+  calls('bash');
+  assert.deepEqual(steps(), [], 'nothing of a turn that is not ours');
+  at('user/message', { source: { kind: 'user', rpcId: `${prefix}1` } });
+  at('tool/call', { step: 1, name: 'run_code' });
+  assert.deepEqual(steps(), ['1 run_code']);
+  for (const name of ['read', 'read', 'bash']) calls(name);
+  assert.deepEqual(steps(), ['1 read', '1 bash']);
+  assert.equal(task.view().tool, 'bash');
+  at('tool/call', { step: 2, name: 'cua_run_code' });
+  calls('cua');
+  assert.deepEqual(steps(), ['1 read', '1 bash', '2 cua_run_code'], 'the desktop program stays as it is');
+  assert.doesNotMatch(JSON.stringify(task.view()), /secret/);
+});

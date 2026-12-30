@@ -11,34 +11,66 @@ const same = (a, b) => a && b && a.length === b.length && a.every((value, i) => 
 /**
  * A small stand-in for the host's per-session fold (uiConversation.binding →
  * target): every Definition of the target runs over the session's events in
- * order, and the target's builder gets the nodes they build. `events` maps a
+ * order, and the target's builder gets the nodes they build. As in DSH
+ * (dsh-client-ui-conversation, assembler.ts) one kind and id is started once,
+ * a later `start` is an update, an id without a `start` has no state, and a
+ * `start` after an `update` of the same id throws; a target has no snapshot
+ * until its first subscriber, and that one alone is told. `append` adds events
+ * to a session: every subscriber is told, whether its target changed or not. `events` maps a
  * session id to its loaded events; `fold: false` is a host without targets.
  */
 const conversationHost = (definitions, viewDefs, events, fold) => {
   const service = { events: { register: (definition) => definitions.push(definition) } };
   if (fold === false) return service;
   service.views = { register: (definition) => viewDefs.push(definition) };
+  const sources = new Map();
+  service.append = (sessionId, ...more) => {
+    const from = events[sessionId].push(...more) - more.length;
+    for (const [known, source] of sources) if (known.startsWith(`${sessionId} `)) source.appended(from);
+  };
   service.binding = (sessionId) => ({
     target(target) {
+      const known = `${sessionId} ${target}`;
+      if (sources.has(known)) return sources.get(known);
       const view = viewDefs.find((v) => v.target === target);
       const builder = view.create();
-      const build = () => {
+      const nodes = (from = 0) => {
         const contexts = new Map();
         for (const definition of definitions.filter((d) => d.target === target)) {
-          for (const event of events?.[sessionId] ?? []) {
+          for (const [i, event] of (events?.[sessionId] ?? []).entries()) {
             const match = definition.match(event);
             if (!match) continue;
             const key = `${definition.kind}:${match.id}`;
-            const context = contexts.get(key);
-            if (!context) {
-              contexts.set(key, { definition, key, kind: definition.kind, id: match.id, state: definition.start({}, { event }, { previous: () => undefined }) });
-            } else context.state = definition.update({ state: context.state }, { event });
+            const context = contexts.get(key) ?? contexts.set(key, { definition, key, kind: definition.kind, id: match.id, started: false, state: undefined, matches: 0 }).get(key);
+            if (!context.started && match.role === 'start') {
+              if (context.matches) throw new Error(`conversation Context ${key} received an update before its start Match`);
+              context.started = true;
+              context.state = definition.start({}, { event }, { previous: () => undefined });
+            } else if (context.started) context.state = definition.update({ state: context.state }, { event });
+            context.matches += 1;
+            context.dirty = i >= from;
           }
         }
-        return builder.replace({ nodes: [...contexts.values()].map((c) => c.definition.buildViewNode(c)).filter(Boolean), timeline: { turnOrder: [], turns: new Map() } });
+        return [...contexts.values()].filter((c) => c.dirty).map((c) => c.definition.buildViewNode(c)).filter(Boolean);
       };
-      let snapshot = build();
-      return { getSnapshot: () => snapshot, subscribe: () => { snapshot = build(); return () => {}; } };
+      const timeline = { turnOrder: [], turns: new Map() };
+      let snapshot;
+      const listeners = new Set();
+      const source = {
+        getSnapshot: () => snapshot,
+        subscribe(listener) {
+          listeners.add(listener);
+          if (snapshot === undefined) { snapshot = builder.replace({ nodes: nodes(), timeline }); for (const one of listeners) one(); }
+          return () => listeners.delete(listener);
+        },
+        appended(from) {
+          if (snapshot === undefined) return;
+          snapshot = builder.apply({ upserts: nodes(from), timeline });
+          for (const one of listeners) one();
+        },
+      };
+      sources.set(known, source);
+      return source;
     },
   });
   return service;
@@ -101,6 +133,7 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
   const calls = [];
   // What the plugin asked of the host's navigation (layout, uiWorkspace), when a test offers them.
   const nav = [];
+  const conversation = conversationHost(definitions, viewDefs, events, fold);
   const ctx = {
     // A slot this host does not declare never runs its inject, as in DSH.
     slots: {
@@ -121,7 +154,7 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
       $on: (name, listener) => { (remoteListeners[name] ??= new Set()).add(listener); return () => remoteListeners[name].delete(listener); },
     },
     connection: { rpc: { call: async (_channel, method, payload, signal) => { calls.push({ method, payload: structuredClone(payload) }); return answer(method.replace('modelgo.', ''), payload, signal); } } },
-    uiConversation: conversationHost(definitions, viewDefs, events, fold),
+    uiConversation: conversation,
     layout: { selectPanel: (id) => nav.push(['selectPanel', id]) },
     uiWorkspace: { startSession: (...args) => nav.push(['startSession', ...args]) },
     // The host's public session list, with the titles a test gives.
@@ -141,8 +174,10 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
     const instances = new Map();
     let tree;
     let drawn = new Set();
+    let committed = [];
     // Whether a state of this page changed since it was last drawn.
     const own = { changed: false };
+    let draws = 0;
     const expand = (node, at) => {
       if (Array.isArray(node)) return node.map((child, i) => expand(child, `${at}/${child?.props?.key ?? i}`));
       if (node == null || typeof node !== 'object') return node;
@@ -157,12 +192,14 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
       const out = node.type(node.props);
       const { effects } = mine;
       const expanded = expand(out, name);
-      for (const run of effects) run();
+      committed.push(...effects);
       return expanded;
     };
     // A component that is no longer drawn is gone, as in React: its effects are undone and its state is forgotten.
     const leave = () => { for (const [name, { hooks }] of instances) if (!drawn.has(name)) { instances.delete(name); for (const cell of hooks) cell.undo?.(); } };
-    const draw = () => { own.changed = false; drawn = new Set(); tree = expand({ type: component, props: { ...options.inject?.(props.sessionId), ...props } }, ''); leave(); };
+    const render = () => { draws += 1; own.changed = false; drawn = new Set(); tree = expand({ type: component, props: { ...options.inject?.(props.sessionId), ...props } }, ''); leave(); };
+    const commit = () => { for (const run of committed.splice(0)) run(); };
+    const draw = () => { render(); commit(); };
     const settle = async () => { for (let i = 0; i < 12; i += 1) { draw(); await new Promise((done) => setImmediate(done)); } };
     /** As settle(), but drawn only when a state changed, as in React: what nothing asked to be drawn again stays as it was. */
     const react = async () => { for (let i = 0; i < 12; i += 1) { if (own.changed) draw(); await new Promise((done) => setImmediate(done)); } };
@@ -173,6 +210,11 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
     return {
       settle,
       react,
+      // The two halves of a draw, for several components of one page: React renders them all before the effects of any.
+      render,
+      commit,
+      /** How many times it was drawn. */
+      draws: () => draws,
       unmount,
       text: () => text(tree).replace(/\s+/g, ' ').trim(),
       find: (test) => { const found = []; walk(tree, (node) => { if (test(node, text(node).trim())) found.push(node); }); return found; },
@@ -198,5 +240,5 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
   const listening = (name) => remoteListeners[name]?.size ?? 0;
   /** The plugin is taken out of the page: what its effects set up is undone. */
   const dispose = () => { for (const undo of undos.splice(0).reverse()) undo(); };
-  return { slots, definitions, calls, nav, mount, dispose, emit, emitOwn, sheets, listening, visible, hidden, onDocument, onWindow, resize, pageListeners };
+  return { slots, definitions, append: conversation.append, calls, nav, mount, dispose, emit, emitOwn, sheets, listening, visible, hidden, onDocument, onWindow, resize, pageListeners };
 }
