@@ -17,6 +17,9 @@
 - 🆕 When you come back from **Top up**, the plugin checks your available balance for up to 5 minutes and says when it has gone up, and that you can try again only where it is certain to be enough.
 - 🐞 Voice calls now work in a new, empty session. With a default model that works, **Start call** works with no session open: it opens a new one, where you may have to click once more.
 - 🐞 Calls that failed without any usage, for example for lack of balance, no longer count among the calls compared with official prices or those without a price. Amounts are unchanged.
+- 🆕 Voice calls (still off by default) have a microphone switch. Once it says "Not listening", only silence is sent; until then, words from before your click may still go out. Not on within 5 seconds, it is off again: [Privacy](privacy.en.md#voice-calls).
+- 🐞 Voice calls: the floating bar's stop stays usable longer as an answer ends; restarted, the bar leaves other windows of an app it had recognised; stop without a voice task leaves typed work alone; network errors no longer show a wrong microphone state.
+- 👉 After the update, reload open DSH pages before you start a voice call. An old page cannot start one and asks you to reload.
 
 ## 0.15.1
 
