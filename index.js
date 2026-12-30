@@ -23,7 +23,7 @@ import {
 } from '@deepseek-ai/dsh-llm';
 import { credentialRef } from '@deepseek-ai/dsh-credentials';
 import { ModelGoAdapter } from './lib/adapter.js';
-import { AnswerRuns, DEFAULT_CAP, PURPOSE as COMPARE, preselect, quoteOf } from './lib/answer-compare.js';
+import { AnswerRuns, DEFAULT_CAP, LONGEST_PROMPT, PURPOSE as COMPARE, preselect, quoteOf } from './lib/answer-compare.js';
 import { continueWith } from './lib/answer-session.js';
 import { Announcements, announcementsUrlFor, visibleAnnouncements } from './lib/announcements.js';
 import { badgesFor, badgesSupported } from './lib/badges.js';
@@ -43,7 +43,7 @@ import { createPanel, panelRoutes } from './lib/panel.js';
 import { isDefaultPicker, isShown, normalizePicker, presentModels } from './lib/picker.js';
 import { pickerLogoStyle } from './lib/picker-logos.js';
 import { loadOfficial, officialAtCall, officialOnly, officialsOf } from './lib/official.js';
-import { Pricing, catalogUrlFor, estimateCall, priceRow, ratesFor } from './lib/pricing.js';
+import { PRICES_TTL_MS, Pricing, catalogUrlFor, estimateCall, priceRow, ratesFor } from './lib/pricing.js';
 import { APIS, LEVELS, resolveModel } from './lib/profiles.js';
 import { loadRecommendations } from './lib/recommend.js';
 import { SITES, resolveSites, consoleLink } from './lib/sites.js';
@@ -64,6 +64,8 @@ const REGISTRIES = ['https://registry.npmjs.org', 'https://registry.npmmirror.co
 const RECENT_USE_MS = 30 * 24 * 60 * 60 * 1000;
 /** A finished call's record waits this long at most for the first price read, retries included. */
 const PRICE_WAIT_MS = 15 * 1000;
+/** The longest a comparison waits for prices that are due to be read again. */
+const FRESH_WAIT_MS = 5000;
 /** How often the price catalog is looked at for the Insight page's price history; it is read again only once it is due (lib/pricing.js PRICES_TTL_MS). */
 const PRICE_LOOK_MS = 60 * 60 * 1000;
 const OFFICIAL_PRICES = new URL('./data/official-prices.json', import.meta.url);
@@ -567,6 +569,11 @@ export function apply(ctx, config) {
     retryPolicy: () => resolveRetryPolicy(current().retryPolicy, 'modelgo retryPolicy'),
     streamIdleTimeoutMs: () => current().streamIdleTimeoutMs ?? 300_000,
     onUsage,
+    beforeSend: ({ purpose, signal }) => {
+      if (purpose !== COMPARE) return;
+      signal?.throwIfAborted();
+      if (!compareOn()) throw new LlmError('modelgo: answer comparison is off', 'OFF');
+    },
     onRefusal: ({ sessionId, message, refusal }) => refusals.note({ sessionId }, message, refusal),
     badges: (provider, resolved) => (provider === sites()[0].id ? badges(provider, resolved) : undefined),
     resolveAttachments: () => ctx.get('attachments'),
@@ -647,6 +654,8 @@ export function apply(ctx, config) {
     syncImageTool();
     void obeyInsight();
     if (voiceConfig().enabled) void voice.showBar(); else voice.close();
+    // Switched off in the configuration file: as with the switch on the page, nothing goes on.
+    if (!compareOn()) answers.stopAll();
     if (shownPickers !== (shownPickers = pickers())) {
       for (const site of sites()) { try { ctx.emit('llm/models-updated', site.id); } catch (error) { ctx.logger.warn(error); } }
     }
@@ -712,19 +721,44 @@ export function apply(ctx, config) {
   // ------------------------------------------------- one question, several models
   // Only the page's own calls start one (lib/answer-compare.js); there is no tool.
   const compareOn = () => current().answerCompare?.enabled === true;
-  /** What a model charges per million tokens now, for a prompt of this size, peak hours included. */
-  const compareRates = (model) => {
+  /** Prices read within the time after which they are read again (lib/pricing.js): older ones are not compared with. */
+  const recent = (at) => Date.now() - (at ?? -Infinity) < PRICES_TTL_MS;
+  /**
+   * Prices due to be read again are, before anyone decides or pays by them: `pricing` hands out the old ones meanwhile.
+   * Waited for up to FRESH_WAIT_MS. @returns whether the prices held are recent.
+   */
+  const freshPrices = async (site, signal) => {
+    const url = pricesUrl(site);
+    if (!url) return false;
+    const limit = new AbortController();
+    const timer = setTimeout(() => limit.abort(new Error('prices took too long')), FRESH_WAIT_MS);
+    const either = signal ? AbortSignal.any([signal, limit.signal]) : limit.signal;
     try {
-      const price = priceIn(pricesFor(sites()[0]), model);
-      const { input, output } = price ? ratesFor(price, { prompt: 1, time: Date.now() }) : {};
+      // After a failed read the next one would wait a minute; a click asks again at once.
+      await pricing.get(site.id, url, { signal: either, force: !recent(pricing.peek(site.id, url)?.fetchedAt) });
+      await pricing.rest(site.id, url, either);
+    } catch { signal?.throwIfAborted(); } finally { clearTimeout(timer); }
+    return recent(pricesFor(site)?.fetchedAt);
+  };
+  /** What a model charges per million tokens now, for a prompt of this size, peak hours included; none when the price is not recent. */
+  const compareRates = (model, prompt = 1) => {
+    try {
+      const table = pricesFor(sites()[0]);
+      const price = priceIn(table, model);
+      if (!price || !recent(table.hidden?.includes(model) ? table.hiddenAt : table.fetchedAt)) return undefined;
+      const { input, output } = ratesFor(price, { prompt, time: Date.now() });
       return Number.isFinite(input) && Number.isFinite(output) ? { currency: price.currency, input, output } : undefined;
     } catch { return undefined; }
   };
+  /** Whether it may cost more than those rates say: the site lists several service tiers, or a long question is in a dearer band. */
+  const mayCostMore = (model, rates) => {
+    const price = priceIn(pricesFor(sites()[0]), model);
+    const long = compareRates(model, LONGEST_PROMPT);
+    return Boolean(price?.lowestTier || price?.serviceTiers || (long && (long.input > rates.input || long.output > rates.output)));
+  };
   const compareModels = async (signal) => {
     const site = sites()[0];
-    // The prices the button was worked out from may be due again by now.
-    const url = pricesUrl(site);
-    if (url) await pricing.get(site.id, url, { signal }).catch(() => undefined);
+    if (!await freshPrices(site, signal)) throw Object.assign(new Error('the latest prices could not be read'), { code: 'NO_PRICE' });
     return (await modelsFor(site, await keyFor(site), { signal })).items.map(({ model }) => model.id);
   };
   const answers = new AnswerRuns({
@@ -733,10 +767,13 @@ export function apply(ctx, config) {
       provider: sites()[0].id, model, maxTokens: cap, purpose: COMPARE, signal,
       messages: [createUserMessage({ content: [{ type: 'text', text: question }], source: { kind: 'user' } })],
     }),
+    enabled: compareOn,
     rates: compareRates,
     models: compareModels,
     record: ({ model, time, usage, timing }) => {
       const site = sites()[0];
+      // As for any other call: with cost estimates off nothing is recorded.
+      if (!pricingConfig().enabled) return undefined;
       const priced = estimateFor(site, model, usage, time);
       usageLog.record(usageRow({ time, model, purpose: COMPARE, usage, timing, ...priced }));
       recheck(site.id, model);
@@ -752,7 +789,7 @@ export function apply(ctx, config) {
     const site = sites()[0];
     const aside = await standing(site);
     const picker = pickerFor(site.id);
-    const models = ids.filter((id) => isShown(picker, id, aside)).flatMap((id) => { const rates = compareRates(id); return rates ? [{ id, ...(picker.names[id] ? { name: picker.names[id] } : {}), rates }] : []; });
+    const models = ids.filter((id) => isShown(picker, id, aside)).flatMap((id) => { const rates = compareRates(id); return rates ? [{ id, ...(picker.names[id] ? { name: picker.names[id] } : {}), rates, ...(mayCostMore(id, rates) ? { more: true } : {}) }] : []; });
     // What this user calls most, then the models recommended for everyday questions.
     const calls = new Map();
     const since = Date.now() - RECENT_USE_MS;
@@ -1056,9 +1093,9 @@ export function apply(ctx, config) {
     voice,
     answers: {
       enabled: compareOn, runs: answers, offer: compareOffer,
-      carry: async ({ run, entry, near }) => continueWith({ service }, {
+      carry: async ({ run, entry, near }) => continueWith({ service, onError: (error) => ctx.logger.warn(`modelgo: the answer was not carried over: ${redact(error?.message ?? error)}`) }, {
         question: run.question, answer: entry.text, provider: sites()[0].id, model: entry.model, near, askedAt: run.startedAt, answeredAt: run.startedAt + (entry.ms ?? 0),
-      }).catch((error) => { ctx.logger.warn(`modelgo: the answer was not carried over: ${redact(error?.message ?? error)}`); return undefined; }),
+      }),
     },
   });
   ctx.inject(['connection'], (scope) => {

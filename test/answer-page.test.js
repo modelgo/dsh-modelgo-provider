@@ -32,13 +32,15 @@ const open = async (lang, over = {}) => {
     lang, dom: { body: make(), make }, timers: { setTimeout: (run, ms) => { timers.push({ run, ms }); return timers.length; }, clearTimeout: (n) => { if (timers[n - 1]) timers[n - 1].gone = true; } },
     globals: { navigator: { language: lang, clipboard: { writeText: async (text) => { copied.push(text); } } } },
     workspace: { startSession: (...args) => nav.push(['startSession', ...args]), ...(over.noOpen ? {} : { openSession: (id) => { if (over.shut) throw new Error('no such session'); nav.push(['openSession', id]); } }) },
-    session: { selectModel: async (request) => { nav.push(['selectModel', request]); return { ok: true }; } },
+    ...(over.workspaces ? { workspaces: { initializeDefault: async () => { nav.push(['initializeDefault']); return over.workspaces(state); } } } : {}),
+    session: over.noSelect ? undefined : { selectModel: async (request) => { nav.push(['selectModel', request]); return { ok: true }; } },
     answer: async (name, payload) => {
       if (state.refuse[name] === 'LOST') return { ok: false, error: { message: 'socket hang up' } };
       if (state.refuse[name]) return { ok: false, error: { code: `modelgo/${state.refuse[name]}`, message: 'raw words of the Host' } };
+      if (state.hold?.[name]) await state.hold[name];
       const value = {
         answers: () => state.answers, setAnswers: () => { state.answers = { ...state.answers, enabled: payload.enabled }; return {}; }, answerModels: () => state.models,
-        answerState: () => ({ run: state.run }), answerStop: () => ({}), answerHistory: () => ({ runs: state.runs }), answerClear: () => { state.runs = []; state.run = undefined; return {}; }, answerContinue: () => state.carry,
+        answerState: () => ({ run: state.run }), answerStop: () => ({}), answerHistory: () => ({ runs: state.runs }), answerClear: () => { state.runs = []; state.run = undefined; return {}; }, answerContinue: () => (typeof state.carry === 'function' ? state.carry() : state.carry),
         models: () => ({ models: [], showNew: true, untouched: true, pinned: 0, writable: true }), image: () => ({ available: false, enabled: false, model: '', dir: '', models: [], unread: 0 }), account: () => ({ configured: true, source: 'store', masked: 'mgk_…' }),
       };
       if (name === 'answerStart') return state.start(payload);
@@ -212,7 +214,7 @@ test('every refusal has a sentence in every language, and the Host\'s own words 
       if (code === 'PRICE_CHANGED') assert.ok(ui.sent('answerModels').length >= 2, 'the prices are read again');
     }
     assert.equal(said.size, 8);
-    const reasons = ['key', 'gone', 'params', 'forbidden', 'funds', 'busy', 'lost', 'failed', ...Object.keys(REFUSALS)];
+    const reasons = ['off', 'key', 'gone', 'params', 'forbidden', 'funds', 'busy', 'lost', 'failed', ...Object.keys(REFUSALS)];
     const texts = new Set();
     for (const reason of reasons) {
       const ui = await open(lang, { answers: { available: true, enabled: true, writable: true }, run: RUN({ running: false, entries: [{ ...RUN().entries[2], reason }, RUN().entries[0]] }) });
@@ -238,6 +240,7 @@ test('continue: the new conversation is opened with the answer in it and the mod
   await ui.go();
   await ui.press(GO.zh);
   assert.equal(ui.sent('answerContinue')[0].model, 'gpt-5');
+  assert.match(ui.inTab((n, text) => n.type === 'button' && GO.zh.test(text))[0].props.title, /新会话的默认模型/);
   assert.deepEqual(ui.nav, [['openSession', 'session-new']]);
   const dock = [...ui.client.slots.keys()].filter((key) => /input|dock|composer/i.test(key));
   const pages = (sessionId) => dock.map((key) => ui.client.mount(key, { sessionId }));
@@ -256,13 +259,17 @@ test('a new conversation that cannot be opened from the page is said to be in th
 });
 
 test('a DSH that cannot take the answer along gets the question in the message box, copied as well', async () => {
-  for (const over of [{ carry: {} }, { noOpen: true }]) {
+  for (const over of [{ carry: { reason: 'failed' } }, { carry: { reason: 'unsupported' } }, { noOpen: true }, { carry: { reason: 'failed' }, noSelect: true }]) {
     const ui = await open('zh', { run: RUN({ running: false }), ...over });
     await ui.go();
     await ui.press(GO.zh);
     assert.deepEqual(JSON.parse(JSON.stringify(ui.nav)), [['startSession', null, { prompt: 'Why is the sky blue?', whenDraftExists: 'append' }]]);
     assert.deepEqual(ui.copied, ['Why is the sky blue?']);
-    assert.match(ui.text(), /不能带上回答/);
+    assert.match(ui.text(), /没能把回答带过去/);
+    const [dock] = [...ui.client.slots.keys()].filter((key) => /start-model/.test(key));
+    const inside = ui.client.mount(dock, { sessionId: 'session-empty' });
+    await inside.settle();
+    assert.match(textOf(inside.find((n) => n.props.className === 'mgo-peak')), /没能把回答带过来/, 'said in the new conversation, which is what is on screen now');
   }
 });
 
@@ -286,6 +293,202 @@ test('without prices, or with too few models, the tab says why and has nothing t
     assert.match(ui.text(), words);
     assert.equal(ui.inTab((n) => n.type === 'textarea').length, 0);
   }
+});
+
+test('in every language the button says that the model becomes the default for new conversations', async () => {
+  for (const [lang, words] of [['zh', /新会话的默认模型/], ['en', /default for new conversations/], ['ja', /新しい会話の既定/], ['ko', /새 대화의 기본/]]) {
+    const ui = await open(lang, { run: RUN({ running: false }) });
+    await ui.go();
+    assert.match(ui.inTab((n, text) => n.type === 'button' && GO[lang].test(text))[0].props.title, words);
+  }
+});
+
+test('without a workspace DSH is asked for its first one; when there is none nothing is said to have been opened', async () => {
+  let made = false;
+  const ui = await open('zh', { run: RUN({ running: false }), carry: () => (made ? { sessionId: 'session-new' } : { reason: 'workspace' }), workspaces: () => { made = true; return { id: 'w1' }; } });
+  await ui.go();
+  await ui.press(GO.zh);
+  assert.deepEqual(ui.nav, [['initializeDefault'], ['openSession', 'session-new']]);
+  assert.equal(ui.sent('answerContinue').length, 2);
+  for (const workspaces of [undefined, () => undefined, () => { throw new Error('refused'); }]) {
+    const none = await open('zh', { run: RUN({ running: false }), carry: { reason: 'workspace' }, workspaces });
+    await none.go();
+    await none.press(GO.zh);
+    assert.ok(!none.nav.some(([name]) => /Session/.test(name)), 'no conversation is tried');
+    assert.match(none.text(), /还没有工作区/);
+    assert.ok(!/已改为开|已经建好/.test(none.text()));
+    assert.ok(!none.inTab((n, text) => n.type === 'button' && GO.zh.test(text))[0].props.disabled);
+  }
+});
+
+test('one that may be missing from the sidebar says so where it opens', async () => {
+  const ui = await open('zh', { run: RUN({ running: false }), carry: { sessionId: 'session-new', loose: true } });
+  await ui.go();
+  await ui.press(GO.zh);
+  const inside = ui.client.mount([...ui.client.slots.keys()].find((key) => /start-model/.test(key)), { sessionId: 'session-new' });
+  await inside.settle();
+  assert.match(textOf(inside.find((n) => n.props.className === 'mgo-peak')), /可能不在侧边栏/);
+});
+
+test('while a conversation is being opened no second one is, by any of the buttons', async () => {
+  let let_go;
+  const ui = await open('zh', { run: RUN({ running: false }), hold: { answerContinue: new Promise((done) => { let_go = done; }) } });
+  await ui.go();
+  const buttons = () => ui.inTab((n, text) => n.type === 'button' && /用这个继续|正在打开/.test(text));
+  const [one, two] = buttons();
+  // Both clicks before the page is drawn again.
+  one.props.onClick(); (two ?? one).props.onClick();
+  await ui.page.settle();
+  assert.equal(ui.sent('answerContinue').length, 1);
+  assert.ok(buttons().every((button) => button.props.disabled));
+  let_go();
+  await ui.page.settle();
+  assert.equal(ui.nav.filter(([name]) => name === 'openSession').length, 1);
+  assert.ok(buttons().every((button) => !button.props.disabled));
+});
+
+test('when another window is writing, its answers and the way to stop them are shown', async () => {
+  const theirs = RUN({ id: 'c'.repeat(16), question: '另一个窗口问的' });
+  const ui = await open('zh', { start: () => { ui.state.run = theirs; return { ok: false, error: { code: 'modelgo/BUSY', message: 'raw' } }; } });
+  await ui.go();
+  await ui.type('q');
+  await ui.press(SEND.zh);
+  assert.match(ui.text(), /已经有回答在写/);
+  assert.match(ui.text(), /另一个窗口问的/);
+  await ui.press(/^全部停止$/);
+  assert.deepEqual({ ...ui.sent('answerStop')[0] }, { id: theirs.id });
+  // Still being prepared there: looked for until it shows.
+  const early = await open('zh', { start: () => ({ ok: false, error: { code: 'modelgo/BUSY', message: 'raw' } }) });
+  await early.go();
+  await early.type('q');
+  await early.press(SEND.zh);
+  early.state.run = theirs;
+  await early.tick();
+  assert.match(early.text(), /另一个窗口问的/);
+  // And when the user comes back to this window.
+  const back = await open('zh');
+  await back.go();
+  back.state.run = theirs;
+  back.client.onWindow('focus');
+  await back.page.settle();
+  assert.match(back.text(), /另一个窗口问的/);
+});
+
+test('one written by another DSH is read again until it is done', async () => {
+  const theirs = (over) => RUN({ id: 'd'.repeat(16), running: undefined, question: '别的 DSH', entries: RUN().entries.map((entry) => ({ ...entry, ...(entry.state === 'running' ? over : {}) })) });
+  const ui = await open('zh', { runs: [theirs({ elsewhere: true })] });
+  await ui.go();
+  assert.match(ui.text(), /另一个 DSH 还在写/);
+  ui.state.runs = [theirs({ state: 'done', ms: 5000, output: 9, cost: { cost: 0.001, currency: 'USD' } })];
+  await ui.tick(5000);
+  assert.ok(!/另一个 DSH 还在写/.test(ui.text()));
+});
+
+test('one quiet line tells a screen reader that it started, each answer that ends, and the end; not every word', async () => {
+  for (const [lang, words] of [['zh', [/开始/, /claude-sonnet-5.*写完/, /全部/]], ['en', [/started/i, /claude-sonnet-5.*finished/, /All answers/]], ['ja', [/開始/, /claude-sonnet-5.*完了/, /すべて/]], ['ko', [/시작/, /claude-sonnet-5.*완료/, /모든/]]]) {
+    const running = RUN({ entries: RUN().entries.map((entry) => ({ ...entry, state: 'running', text: '', thinking: 0 })) });
+    const ui = await open(lang, { start: () => ({ ok: true, value: running }) });
+    await ui.go();
+    const lines = () => ui.inTab((n) => n.props.role === 'status');
+    assert.equal(lines().length, 1, 'there before anything happens');
+    const said = () => textOf(lines()[0]);
+    assert.equal(said(), '');
+    await ui.type('q');
+    await ui.press(SEND[lang]);
+    assert.match(said(), words[0]);
+    const first = said();
+    ui.state.run = { ...running, entries: running.entries.map((entry, i) => (i === 1 ? { ...entry, text: 'more words' } : entry)) };
+    await ui.tick();
+    assert.equal(said(), first, 'words that arrive are not read out');
+    ui.state.run = { ...running, entries: running.entries.map((entry, i) => (i === 1 ? { ...RUN().entries[0], model: entry.model } : entry)) };
+    await ui.tick();
+    assert.match(said(), words[1]);
+    assert.ok(!words[2].test(said()));
+    ui.state.run = RUN({ running: false, entries: [RUN().entries[0], { ...RUN().entries[0], model: 'claude-sonnet-5' }, RUN().entries[2]] });
+    await ui.tick();
+    assert.match(said(), /glm-5-flash/);
+    assert.match(said(), words[2]);
+    assert.equal(lines().length, 1);
+    assert.equal(ui.inTab((n) => n.type === 'article').flatMap((one) => ui.within(one, (n) => n.props.role === 'alert' || n.props.role === 'status')).length, 0, 'said once');
+  }
+});
+
+test('an old answer to "how far is it" does not put back what was cleared or replaced meanwhile', async () => {
+  let let_go;
+  const ui = await open('zh', { run: RUN({ running: false }) });
+  await ui.go();
+  ui.state.hold = { answerState: new Promise((done) => { let_go = done; }) };
+  ui.client.onWindow('focus');
+  await ui.press(/^清空$/);
+  const late = RUN({ running: false });
+  await ui.press(/^确认全部删除$/);
+  ui.state.run = late;
+  let_go();
+  await ui.page.settle();
+  assert.equal(ui.inTab((n) => n.type === 'article').length, 0);
+});
+
+test('DSH gone: the page says that the connection was lost and goes on by itself when it is back', async () => {
+  const ui = await open('zh');
+  await ui.go();
+  await ui.type('q');
+  await ui.press(SEND.zh);
+  ui.state.refuse.answerState = 'LOST';
+  await ui.tick();
+  assert.ok(!/连接断了/.test(ui.text()), 'one missed answer is nothing');
+  await ui.tick();
+  assert.match(ui.text(), /与 DSH 的连接断了/);
+  assert.match(ui.text(), /Because of/, 'what came stays');
+  assert.equal(ui.inTab((n, text) => n.type === 'button' && /^(全部)?停止$/.test(text)).length, 0);
+  delete ui.state.refuse.answerState;
+  ui.state.run = RUN({ running: false });
+  await ui.tick(2000);
+  assert.ok(!/连接断了/.test(ui.text()));
+});
+
+test('prices that cannot be read: the reason and a way to try again, also in place of the old price', async () => {
+  const none = await open('zh', { refuse: { answerModels: 'NO_PRICE' } });
+  await none.go();
+  assert.match(none.text(), /读不到最新价格/);
+  assert.equal(none.inTab((n) => n.type === 'textarea').length, 0);
+  delete none.state.refuse.answerModels;
+  await none.press(/^重试$/);
+  assert.equal(none.inTab((n) => n.type === 'textarea').length, 1);
+  await none.type('为什么');
+  none.state.refuse.answerModels = 'NO_PRICE';
+  none.page.find((n) => n.props.id === 'mgo-tab-usage')[0].props.onClick();
+  await none.page.settle();
+  await none.go();
+  assert.match(none.text(), /读不到最新价格/);
+  assert.equal(none.inTab((n) => n.props.className === 'mgo-btn primary').length, 0, 'the old price is not offered');
+  assert.equal(none.inTab((n) => n.type === 'textarea')[0].props.value, '为什么', 'the question is kept');
+});
+
+test('models that may cost more than the estimate are named beside it', async () => {
+  for (const lang of LANGS) {
+    const ui = await open(lang, { models: { caps: [2000, 4000, 8000], cap: 4000, models: MODELS.map((model) => (model.id === 'claude-sonnet-5' ? { ...model, more: true } : model)), picked: PICKED } });
+    await ui.go();
+    const [note] = ui.inTab((n) => n.props.className === 'mgo-note' && /My Sonnet/.test(textOf(n)));
+    assert.ok(note, lang);
+    assert.ok(!/gpt-5/.test(textOf(note)));
+    const plain = await open(lang);
+    await plain.go();
+    assert.equal(plain.inTab((n) => n.props.className === 'mgo-note' && /My Sonnet/.test(textOf(n))).length, 0);
+  }
+});
+
+test('the tab comes once DSH has switched it on, not at the click, and the switch waits meanwhile', async () => {
+  let let_go;
+  const ui = await open('zh', { answers: { available: true, enabled: false, writable: true, kept: 0 }, hold: { setAnswers: new Promise((done) => { let_go = done; }) } });
+  const toggle = () => ui.within(ui.panel('models'), (n) => n.props.id === 'mgo-ans-switch')[0];
+  toggle().props.onChange({ target: { checked: true } });
+  await ui.page.settle();
+  assert.deepEqual([toggle().props.checked, toggle().props.disabled], [true, true]);
+  assert.equal(ui.panel('answers'), undefined);
+  let_go();
+  await ui.page.settle();
+  assert.deepEqual([toggle().props.checked, toggle().props.disabled], [true, false]);
+  assert.ok(ui.panel('answers'));
 });
 
 const chrome = chromePath();

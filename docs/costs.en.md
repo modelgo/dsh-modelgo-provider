@@ -33,12 +33,15 @@ The usage DSH shows by itself counts tokens, not money (DSH's `TokenUsage` has n
 
 - **Each model is charged once**, for its own input and output tokens: three models are three charges. Nothing is spent before you click send, and a failed request is not sent again by itself.
 - **The estimate before you send is a range.** The low end is a short answer of 300 tokens, the high end one that uses the whole limit you chose, thinking included. It uses current public ModelGo prices, discounts and peak hours included. If a price changes before you click, nothing is sent and the button shows the new one for you to check.
+- **How recent the prices are.** Public prices are read again every 6 hours. When you open the tab or click send and the last reading is 6 hours old, they are read first, for up to 5 seconds; if the new prices cannot be read, nothing is sent and the page says why. So a change made within the last 6 hours may go unnoticed: the estimate then uses the old price and the charge the new one.
+- **When the estimate may be low.** For a model priced by service tier the lowest tier is used, and for one priced by prompt length the band for short questions. If you choose such a model, a note below the button names it.
 - **Afterwards** the cost is worked out from the usage the API reports. Each model is one entry on the **Usage** tab, marked “answer comparison”.
 - **Stopping, closing the page and quitting:**
   - Stop: the plugin no longer waits for that answer, but the request already sent may still be charged.
   - Closing the page does not stop anything: the answers are finished and charged as usual, and are there when you come back.
   - Quitting DSH or turning the feature off is the same as Stop. If DSH is killed, these calls may be missing from the usage statistics.
 - **When no usage arrives** (stopped, connection lost) the cost is estimated from the text received, marked “about” with a note that it may be higher, and never shown as 0. A request ModelGo refused outright, for example for lack of balance, says “Not charged”. Your ModelGo bill is what counts.
+- **Continue with this** costs nothing, but DSH keeps that model as the default, so **new conversations use it too**. You can change it back in the model picker.
 
 ## The usage dashboard
 

@@ -42,7 +42,7 @@ Off by default. While it is off, it sends no request and writes no file.
 - **Who gets it.** Only when you click send does your question go through ModelGo to the two or three models you chose, one request each. A request holds that question and nothing else: no tools, files, workspace instructions or anything from a conversation. A failed one is not sent again by itself.
 - **What is stored.** One file per comparison under `plugin-data/dsh-modelgo-provider/answers/`, mode `600`: the question, each model's answer, model names, times, lengths, estimated costs and failure categories. No thinking, error text or key. Only the last 20 are kept, older ones are deleted, and none is uploaded.
 - **How to delete it.** **Clear** on the **Answers** tab deletes them all. Turning the switch off stops answers being written but keeps what is stored; the card on the **Models** tab then offers to delete it. Usage records are cleared separately, on the **Usage** tab.
-- **What goes into a conversation.** After **Continue with this**, the question and answer are an ordinary DSH conversation, kept by DSH; clearing comparisons does not delete it. When you go on writing there, they are sent to the model as context. When an older DSH cannot take the answer along, the question is copied to the clipboard.
+- **What goes into a conversation.** After **Continue with this**, the question and answer are an ordinary DSH conversation, kept by DSH; clearing comparisons does not delete it. When you go on writing there, they are sent to the model as context. DSH displays the answer there and may load pictures in it. When the answer cannot be taken along, the question is copied to the clipboard.
 
 ## Voice calls
 
