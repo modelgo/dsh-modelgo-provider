@@ -6,6 +6,7 @@
 
 ## Unreleased
 
+- 🆕 **Pictures for models that cannot see** (off by default, **Models** tab): paste screenshots to text-only models like DeepSeek V4 Pro. A ModelGo model gets and describes each new picture of the turn: one more call each, its cost under the reply.
 - 🆕 With a key saved, one click on **Chat with …** opens a session with a model selected; **Choose another model** is beside it. A default of yours that works is used. If no recommended model does, **Choose models** says how to pick one.
 - 🆕 If you never chose a default and no other provider is added or set up, a recommended ModelGo model becomes the default for new sessions: after you save a key, open DSH’s page or top up, once per profile. In **New session**, send once the model name shows.
 - ⚡ The key field is now at the top of the page, in view without scrolling. The result or the error appears right under it, and screen readers announce it.

@@ -664,7 +664,30 @@ window.__ModuleLoader__.load({
       usageUnpricedShort: (n) => `${n} 次未定价`,
       usageRulesNoPrice: '缺少定价数据，暂无法判断计费档位。',
       usageRulesSome: (n) => `已定价调用均按基础价计费，另有 ${n} 次调用缺少定价。`,
-      usagePurpose: { 'session-title': '生成标题', compaction: '压缩上下文' },
+      usagePurpose: { 'session-title': '生成标题', compaction: '压缩上下文', 'modelgo-vision': '看图' },
+      eyes: {
+        name: '让不会看图的模型也能看图', title: '看图：',
+        about: (names) => `用${names.length ? ` ${names.join('、')} 这类` : ''}只收文字的模型时，也能直接贴截图提问。每张新图会连同你当时那句话，先发给下面选的看图模型写成文字，再交给当前模型。本来就能看图的模型不受影响。`,
+        none: '你的 Key 能用的对话模型都能自己看图，不需要打开。',
+        model: '看图模型', best: '推荐', others: '其他能看图的模型', pick: '请选择', gone: (id) => `${id}（现在不可用）`,
+        cost: (range, most) => `每张新图多调用一次看图模型，${range ? `约 ${range}` : '按用量计费，暂时查不到价格'}，计入用量统计。只看你这次发的和这一轮里工具读到的图，更早的图不会自动去看。同一张图配同一句话不会重复收费；每轮最多看 ${most} 张。`,
+        peak: '高峰时段更贵，这里是现在的价格。', each: (range) => `约 ${range} / 张`,
+        reason: '推荐的几个都便宜，按实测排序：用报错、代码、表格、图表等 10 张测试图比过，排在最前的抄写最准，也最快。',
+        limits: '当前模型看到的是转述，可能漏掉细节，不适合比对像素或数很小的东西。',
+        goneHint: '选定的看图模型现在用不了，贴图暂时会被拦下。请换一个。', pickHint: '请先选一个看图模型，再打开。',
+        rival: '检测到另一个插件已经给这些模型加了看图。两边同时开会互相影响，所以这里先没有生效，请选一个：', useOther: '继续用那个插件', useThis: '改用这里的',
+        unsure: '另一个和看图有关的插件暂时没有给出模型列表，还不能确定两边会不会冲突，所以这里先没有生效，稍后会再查。想马上用，请选“改用这里的”。',
+        instead: '已改用这里的看图。另一个插件里这些模型的看图条目可能会失效，建议在那边关掉。',
+        kept: (n) => `本机存着 ${n} 条识别结果，重启后还能用。`, clear: '清除识别结果', clearSure: '清除？旧对话里的图会失去说明；再用到时要重新发送，并重新计费。', clearYes: '清除', clearNo: '取消', clearFailed: '没有清除成功，请稍后再试。', cleared: '已清除。',
+        said: (id, n) => `${id} 看了 ${n} 张`, cost1: (usd, inside, all) => `约 ${usd}${all ? '（含没看成但已收费的）' : ''}${inside ? '，已算在本轮费用里' : ''}`, noCost: '没有价格数据', free: '没有再花钱',
+        lost: (cost) => `没看成，但看图模型已经收费：${cost}`, keptBefore: (n) => `${n} 张用了之前的识别结果，没有再花钱`,
+        failed: (n, why) => `${n} 张图没看成：${why}`,
+        why: {
+          funds: '余额或额度不够看这张图。补足后重新发送；如果余额被其他进行中的请求占用，等它们结束再发。用的是团队的密钥时，请联系管理员。', key: 'ModelGo 不接受当前的 Key。请在插件页检查 Key，再重新发送这张图。', busy: '看图模型正忙。请稍后重新发送，或在“模型管理”里换一个看图模型。',
+          timeout: '看图用时太久，已停止。请重新发送，或只截取需要的部分。', network: '连不上 ModelGo。请检查网络，再重新发送这张图。', picture: '看图模型读不了这张图。请换成 PNG 或 JPEG，或只截取需要的部分。',
+          empty: '看图模型没有给出内容。请重新发送，或在“模型管理”里换一个看图模型。', limit: (most) => `这一轮已经看满 ${most} 张。请把最需要的图放在新消息里再发。`, other: '看图没有成功。请重新发送，或在“模型管理”里换一个看图模型。',
+        },
+      },
       usageRulesNone: '所选时段内均按基础价计费。',
       usageProjects: '项目',
       usageNoProject: '未关联项目',
@@ -934,7 +957,7 @@ window.__ModuleLoader__.load({
         tokenUse: 'Tokens used', cost: 'Estimated cost', priced: (a, b) => `${a.toLocaleString()} of ${b.toLocaleString()} calls priced`,
         toolTime: (d) => `Tool time ${d}`,
         exclusions: 'Excluded records', noUsage: (n) => `No usage data: ${n.toLocaleString()}`, interrupted: (n) => `Failed or interrupted: ${n.toLocaleString()}`, unmatchedShort: (n) => `Unmatched charges: ${n.toLocaleString()}`,
-        unmatched: (n) => `${n.toLocaleString()} more ModelGo usage ${n === 1 ? 'record has a cost but matches' : 'records have a cost but match'} no call in the session logs (a title being made, or a call cut off, for example), and ${n === 1 ? 'is' : 'are'} not in the estimated cost. The Usage tab has ${n === 1 ? 'it' : 'them'}.`,
+        unmatched: (n) => `${n.toLocaleString()} more ModelGo usage ${n === 1 ? 'record has a cost but matches' : 'records have a cost but match'} no call in the session logs (a title being made, a picture read, or a call cut off, for example), and ${n === 1 ? 'is' : 'are'} not in the estimated cost. The Usage tab has ${n === 1 ? 'it' : 'them'}.`,
         costRule: 'Cost covers only models whose official price has been checked, at the vendor\'s official price at the time of the call; ModelGo calls use the estimate in the usage record.',
         tokensSub: (i, o) => `${i} in · ${o} out`,
         calls: 'Model calls', callsSub: (own, other) => `${own} on ModelGo · ${other} elsewhere`,
@@ -1397,7 +1420,30 @@ window.__ModuleLoader__.load({
       usageUnpricedShort: (n) => `${n} unpriced`,
       usageRulesNoPrice: 'Pricing data is unavailable for this period.',
       usageRulesSome: (n) => `All priced calls used base rates. ${n} ${n === 1 ? 'call lacks' : 'calls lack'} pricing data.`,
-      usagePurpose: { 'session-title': 'session title', compaction: 'compaction' },
+      usagePurpose: { 'session-title': 'session title', compaction: 'compaction', 'modelgo-vision': 'reading a picture' },
+      eyes: {
+        name: 'Pictures for models that cannot see', title: 'Pictures: ',
+        about: (names) => `Paste a screenshot and ask, also with a model that takes text only${names.length ? `, such as ${names.join(' or ')}` : ''}. Each new picture goes, with the message you sent it with, to the model chosen below, which writes down what is in it for the current model. Models that can see are not changed.`,
+        none: 'Every chat model your key can use sees pictures by itself. There is nothing to turn on.',
+        model: 'Model that looks', best: 'Recommended', others: 'Other models that can see', pick: 'Choose one', gone: (id) => `${id} (not available now)`,
+        cost: (range, most) => `One more call per new picture, ${range ? `about ${range}` : 'charged by use, no price known right now'}, counted in Usage. Only the pictures you send now and those a tool reads in this turn are looked at; older ones are not looked at unasked. The same picture with the same message is not charged twice. At most ${most} pictures per turn.`,
+        peak: ' It costs more in peak hours; this is the price now.', each: (range) => `about ${range} each`,
+        reason: 'The recommended ones are all cheap, in the order of our own test with ten pictures (errors, code, tables, charts): the first copied text most exactly and was the fastest. ',
+        limits: 'The current model gets a description. Details can be missing, so it is no good for comparing pixels or counting tiny things.',
+        goneHint: 'The chosen model cannot be used now, so pictures are turned away. Choose another one.', pickHint: 'Choose a model that looks first, then turn this on.',
+        rival: 'Another plugin already gives these models pictures. The two would get in each other\'s way, so nothing is changed here yet. Choose one:', useOther: 'Keep that plugin', useThis: 'Use this one',
+        unsure: 'Another plugin that seems to be about pictures did not say which models it has, so it is not clear whether the two would get in each other\'s way. Nothing is changed here yet, and it is asked again later. To start at once, choose "Use this one".',
+        instead: 'Pictures are read here now. The other plugin\'s entries for these models may stop working; turning it off there is best.',
+        kept: (n) => `${n} ${n === 1 ? 'description is' : 'descriptions are'} kept on this computer and still there after a restart.`, clear: 'Clear descriptions', clearSure: 'Clear them? Pictures in old conversations lose their descriptions; to use one again, send it again, which is charged again.', clearYes: 'Clear', clearNo: 'Cancel', clearFailed: 'They could not be cleared. Try again later.', cleared: 'Cleared.',
+        said: (id, n) => `${id} looked at ${n}`, cost1: (usd, inside, all) => `about ${usd}${all ? ' (with what failed but was charged)' : ''}${inside ? ', included in this turn\'s cost' : ''}`, noCost: 'no price known', free: 'at no further cost',
+        lost: (cost) => `not read, but the model that looks was paid: ${cost}`, keptBefore: (n) => `${n} already described earlier, at no cost`,
+        failed: (n, why) => `${n} ${n === 1 ? 'picture was' : 'pictures were'} not read: ${why}`,
+        why: {
+          funds: 'your balance or limit does not cover it. Add to it, then send the picture again; if other calls that are still running hold the balance, wait until they have finished. With a team\'s key, ask your admin.', key: 'ModelGo does not accept the current key. Check it on the plugin page, then send the picture again.', busy: 'the model that looks is busy. Send the picture again later, or choose another model on the Models tab.',
+          timeout: 'it took too long and was stopped. Send the picture again, or only the part that matters.', network: 'ModelGo could not be reached. Check the network and send the picture again.', picture: 'the model could not take this picture. Send it as PNG or JPEG, or only the part that matters.',
+          empty: 'the model that looks gave no answer. Send the picture again, or choose another model on the Models tab.', limit: (most) => `this turn already had ${most}. Send the ones that matter most in a new message.`, other: 'it did not work. Send the picture again, or choose another model on the Models tab.',
+        },
+      },
       usageRulesNone: 'All calls used base rates.',
       usageProjects: 'Project',
       usageNoProject: 'No linked project',
@@ -2098,6 +2144,12 @@ window.__ModuleLoader__.load({
       .mgo-voice-to{padding:0;border:0;background:none;font:inherit;color:var(--mgo-blue-text);cursor:pointer;border-radius:4px}
       .mgo-voice-to:hover{text-decoration:underline}
       .mgo-voice-card>.mgo-row>svg{flex:none;color:var(--mgo-ink2)}
+      .mgo-eyes{grid-template-columns:minmax(0,1fr)}
+      .mgo-eyes-pick{flex-wrap:wrap}
+      .mgo-eyes-pick label{flex:none;font-size:13px}
+      .mgo-eyes-pick select{flex:1 1 220px;min-width:0;max-width:420px}
+      .mgo-eyes-said{margin:0;font-size:12px;line-height:18px;color:var(--mgo-ink2)}
+      .mgo-eyes-said.bad{color:var(--mgo-warn)}
       .mgo-voice-row{flex-wrap:wrap}
       .mgo-voice-row .mgo-grow{min-width:180px}
       .mgo-voice-button{display:inline-grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:8px;background:none;color:var(--mgo-ink2);cursor:pointer}
@@ -5622,7 +5674,7 @@ window.__ModuleLoader__.load({
             h(CheckPanel, { key: 'check', t, call, version, active: checking && tab === 'usage', onDone: () => { void k.check(); void models.refresh(); } }),
             h(UpdateSettings, { key: 'updates', t, call, allowed: updateAllowed }))]],
         ['insight', t.tabInsight, () => h(InsightPanel, { t, call, active: tab === 'insight' })],
-        ['models', t.tabModels, () => [h(VoiceHint, { key: 'voice', t, onOpen: openVoiceCard }), h(ModelsPanel, { key: 'models', t, left: facts.left, models, prices, fresh: freshValue, call, focus, onImages: () => { setTab('image'); document.getElementById('mgo-tab-image')?.focus(); } })]],
+        ['models', t.tabModels, () => [h(VoiceHint, { key: 'voice', t, onOpen: openVoiceCard }), h(EyesCard, { key: 'eyes', t, call, version, prices: prices.value }), h(ModelsPanel, { key: 'models', t, left: facts.left, models, prices, fresh: freshValue, call, focus, onImages: () => { setTab('image'); document.getElementById('mgo-tab-image')?.focus(); } })]],
         image.data && !image.data.available ? null : ['image', t.tabImage, () => h(ImagePanel, { t, image, call, active: picked === 'image', prices: prices.value, fresh: freshValue })],
       ].filter(Boolean);
       // Without a key the page opens on setting one; with one, on usage.
@@ -7726,7 +7778,7 @@ window.__ModuleLoader__.load({
      * no purpose). A usage line with one of these is a call of its own; any other
      * line may be one of the conversation's answers.
      */
-    const SIDE_PURPOSES = new Set(['compaction', 'session-title', 'auto-review', 'timeline-report']);
+    const SIDE_PURPOSES = new Set(['compaction', 'session-title', 'auto-review', 'timeline-report', 'modelgo-vision']);
     const usageOfEvent = (call) => ({ input: call.usage?.inputTokens ?? 0, output: call.usage?.outputTokens ?? 0, cacheRead: call.usage?.cacheReadTokens ?? 0, cacheWrite: call.usage?.cacheWriteTokens ?? 0 });
     const keyOf = (model, u) => `${model}|${u.input}|${u.output}|${u.cacheRead}|${u.cacheWrite}`;
     /** An answer is written as its call ends; its usage line's end (start + duration) is within this of it. */
@@ -9073,6 +9125,156 @@ window.__ModuleLoader__.load({
         trouble ? h('p', { key: 'trouble', className: 'mgo-msg bad', role: 'alert' }, trouble) : null);
     }
 
+    // ------------------------------------------ pictures for models that cannot see
+    const eyeGlyph = (size) => glyph(size, 'M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8zM8 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z');
+    /** What reading a picture takes, from a plain one to a screen full of text: tokens measured with the recommended models. */
+    const EYE_USE = [{ inputTokens: 700, outputTokens: 150 }, { inputTokens: 3500, outputTokens: 3200 }];
+    /** "$0.0002–0.001" for one picture at the price now; undefined without one. */
+    const eyeRange = (prices, id) => {
+      const price = priceFor(prices, id);
+      if (!price) return undefined;
+      const [low, high] = EYE_USE.map((use) => String(Number(estimateCall(price, use, Date.now()).cost.toPrecision(1))));
+      const sym = SYMBOLS[price.currency];
+      return `${sym ?? ''}${low === high ? low : `${low}–${high}`}${sym ? '' : ` ${price.currency}`}`;
+    };
+
+    /** On the Models tab: the switch, the model that looks, what it costs, and what is kept. */
+    function EyesCard({ t, call, version, prices }) {
+      const w = t.eyes;
+      const [asked, setAsked] = useState(0);
+      const state = useLoad(call, 'vision', `${version}|${asked}`, undefined, true);
+      const [moved, setMoved] = useState({});
+      const [message, setMessage] = useState(undefined);
+      const [sure, setSure] = useState(false);
+      useEffect(() => { if (!state.busy) setMoved({}); }, [state.at]);
+      if (!state.value?.available) return null;
+      const info = { ...state.value, ...moved };
+      const { enabled, model, models, blind, preferred = [] } = info;
+      const costOf = (id) => { const price = priceFor(prices, id); return price ? estimateCall(price, EYE_USE[1], Date.now()).cost : Infinity; };
+      const best = preferred.filter((id) => models.includes(id));
+      const others = models.filter((id) => !best.includes(id)).sort((a, b) => costOf(a) - costOf(b) || a.localeCompare(b));
+      const option = (id) => { const range = eyeRange(prices, id); return h('option', { key: id, value: id }, range ? `${id} · ${w.each(range)}` : id); };
+      const change = (next) => {
+        setMessage(undefined);
+        setMoved(next);
+        call('setVision', next).then(() => { if (next.enabled) eyes.on = true; }, (error) => setMessage(t.saveFailed(describe(t, error)))).then(() => setAsked((n) => n + 1));
+      };
+      const clear = () => {
+        setSure(false);
+        call('visionClear').then((value) => setMessage(value?.cleared ? w.cleared : w.clearFailed), () => setMessage(w.clearFailed)).then(() => setAsked((n) => n + 1));
+      };
+      const usable = models.includes(model);
+      const locked = info.writable === false || Boolean(info.problem);
+      const nothing = !info.problem && !blind.length;
+      const button = (label, onClick, kind = '') => h('button', { type: 'button', className: `mgo-btn ${kind}`, disabled: info.writable === false, onClick }, label);
+      return h('section', { className: 'mgo-voice-card mgo-eyes', 'aria-labelledby': 'mgo-eyes-title' },
+        h('div', { className: 'mgo-row' },
+          eyeGlyph(17),
+          h('h3', { id: 'mgo-eyes-title', className: 'mgo-title mgo-grow' }, w.name),
+          h('input', {
+            id: 'mgo-eyes-switch', type: 'checkbox', role: 'switch', className: 'mgo-switch', 'aria-label': w.name, 'aria-describedby': 'mgo-eyes-about', checked: enabled === true,
+            // Off is always within reach.
+            disabled: info.writable === false || (!enabled && (locked || nothing || !usable)),
+            onChange: (event) => change({ enabled: event.target.checked }),
+          })),
+        h('p', { id: 'mgo-eyes-about', className: 'mgo-note' }, nothing ? w.none : w.about(blind.slice(0, 2))),
+        nothing || info.problem ? null : h('div', { className: 'mgo-row mgo-eyes-pick' },
+          h('label', { htmlFor: 'mgo-eyes-model' }, w.model),
+          h('select', { id: 'mgo-eyes-model', className: 'mgo-in-select', value: model ?? '', disabled: locked, onChange: (event) => change({ model: event.target.value }) },
+            usable ? null : h('option', { value: model ?? '', disabled: true }, model ? w.gone(model) : w.pick),
+            best.length ? h('optgroup', { label: w.best }, best.map(option)) : null,
+            others.length ? h('optgroup', { label: w.others }, others.map(option)) : null)),
+        nothing || info.problem ? null : h('p', { className: 'mgo-note' }, w.cost(usable ? eyeRange(prices, model) : undefined, info.perTurn), usable && priceFor(prices, model)?.peaks?.length ? w.peak : ''),
+        nothing || info.problem ? null : h('p', { className: 'mgo-note' }, best.length ? w.reason : '', w.limits),
+        !info.problem && !nothing && !usable ? h('p', { className: 'mgo-notice warn', role: 'status' }, enabled ? w.goneHint : w.pickHint) : null,
+        info.rival && enabled ? h('div', { className: 'mgo-notice warn', role: 'alert' }, h('p', null, w.rival),
+          h('div', { className: 'mgo-row' }, button(w.useOther, () => change({ enabled: false })), button(w.useThis, () => change({ instead: true }), 'primary'))) : null,
+        info.unsure && enabled ? h('div', { className: 'mgo-notice warn', role: 'status' }, h('p', null, w.unsure),
+          h('div', { className: 'mgo-row' }, button(w.useThis, () => change({ instead: true })))) : null,
+        enabled && info.instead ? h('p', { className: 'mgo-note' }, w.instead) : null,
+        info.kept || sure ? h('div', { className: 'mgo-row mgo-voice-row' }, h('p', { className: 'mgo-note mgo-grow' }, sure ? w.clearSure : w.kept(info.kept)),
+          sure ? [h('span', { key: 'yes' }, button(w.clearYes, clear, 'danger')), h('span', { key: 'no' }, button(w.clearNo, () => setSure(false)))] : button(w.clear, () => { setMessage(undefined); setSure(true); }, 'quiet')) : null,
+        message ? h('p', { className: 'mgo-note', role: 'status' }, message) : null);
+    }
+
+    /**
+     * What was read for the conversations on this page, one list per session. Asked once when a session is first drawn; again
+     * only while picture reading is on, when its newest turn has gone further.
+     */
+    const eyes = {
+      on: false, call: undefined, sessions: new Map(), listeners: new Set(),
+      want(id, turn, n) {
+        if (!eyes.call || !id || !Number.isFinite(turn)) return;
+        const one = eyes.sessions.get(id) ?? eyes.sessions.set(id, { top: -1, rows: [] }).get(id);
+        const top = turn * 1e6 + n;
+        if (top <= one.top) return;
+        one.top = top;
+        eyes.ask(id, one);
+      },
+      ask(id, one) {
+        if (one.asking || (one.read && !eyes.on)) return;
+        // All replies of a conversation are drawn together: one question for them.
+        one.asking = setTimeout(async () => {
+          const { top } = one;
+          try {
+            const { on, rows } = await eyes.call('visionSaid', { sessionId: id });
+            one.read = true;
+            eyes.on = on === true;
+            if (Array.isArray(rows) && (rows.length || one.rows.length)) { one.rows = rows; for (const listener of [...eyes.listeners]) listener(); }
+          } catch { /* a line less under a reply; asked again as the conversation goes on */ }
+          one.asking = undefined;
+          if (one.top > top) eyes.ask(id, one);
+        }, 60);
+      },
+    };
+    const NO_ROWS = Object.freeze([]);
+    function useEyes(sessionId, turn, n) {
+      const [, redraw] = useState(0);
+      useEffect(() => { const look = () => redraw((k) => k + 1); eyes.listeners.add(look); return () => { eyes.listeners.delete(look); }; }, []);
+      useEffect(() => { eyes.want(sessionId, turn, n); }, [sessionId, turn, n]);
+      return eyes.sessions.get(sessionId)?.rows ?? NO_ROWS;
+    }
+    /** A turn's calls with those that read its pictures, and the same for the turns before it: what they cost is part of the turn. */
+    const eyed = new WeakMap();
+    const withEyes = (value, rows) => {
+      if (!value || !rows.length) return value;
+      const done = eyed.get(rows) ?? eyed.set(rows, new WeakMap()).get(rows);
+      if (done.has(value)) return done.get(value);
+      const mine = rows.filter((row) => row.m && row.u === value.turn && row.usage.inputTokens + row.usage.outputTokens > 0).map((row) => ({ model: row.m, time: row.at, usage: row.usage }));
+      const whole = { ...value, calls: [...mine, ...value.calls], before: withEyes(value.before, rows) };
+      done.set(value, whole);
+      return whole;
+    };
+
+    /** Under a reply: which model looked at how many pictures and for how much, and what was not read and why. */
+    function EyesSaid({ t, rows, inside }) {
+      const w = t.eyes;
+      const table = usePrices();
+      const sums = rows.filter((row) => row.by);
+      const calls = rows.filter((row) => row.m);
+      const read = sums.reduce((n, row) => n + row.read, 0);
+      const kept = sums.reduce((n, row) => n + row.kept, 0);
+      const failed = new Map();
+      for (const row of sums) for (const [why, n] of Object.entries(row.failed ?? {})) failed.set(why, { n: (failed.get(why)?.n ?? 0) + n, most: row.most });
+      // What was charged: a call that brought nothing can be among them.
+      const paid = calls.filter((row) => row.usage.inputTokens + row.usage.outputTokens > 0);
+      const estimates = paid.map((row) => { const price = priceFor(table, row.m); return price && estimateCall(price, row.usage, row.at); });
+      const known = estimates.length > 0 && estimates.every(Boolean);
+      const cost = known ? w.cost1(money(estimates.reduce((sum, one) => sum + one.cost, 0), estimates[0].currency), inside, read > 0 && paid.length > read)
+        // No call of this conversation: another one paid for it.
+        : read && !calls.length ? w.free : table?.enabled ? w.noCost : null;
+      const names = [...new Set(sums.filter((row) => row.read).map((row) => row.by))].join(', ');
+      const parts = [
+        read ? w.said(names, read) : null,
+        read ? cost : paid.length && cost ? w.lost(cost) : null,
+        kept ? w.keptBefore(kept) : null,
+      ].filter(Boolean);
+      return [
+        parts.length ? h('p', { key: 'said', className: 'mgo-eyes-said' }, w.title, parts.join(' · ')) : null,
+        ...[...failed].map(([why, { n, most }]) => { const words = w.why[why] ?? w.why.other; return h('p', { key: why, className: 'mgo-eyes-said bad', role: 'status' }, w.failed(n, typeof words === 'function' ? words(most) : words)); }),
+      ];
+    }
+
     /** Under a turn that failed because the key was not taken: why, and the way to replace it (the page opens with the field there). */
     function KeyNotice({ t }) {
       const open = hostNav.openKey();
@@ -9116,10 +9318,13 @@ window.__ModuleLoader__.load({
       useEffect(() => { if (cost?.calls.length) turnLedger.note(sessionId, cost); }, [sessionId, cost]);
       const blocked = turn?.data?.get(TURN_BLOCKED);
       const refusal = useRefusal({ sessionId }, blocked?.text);
-      const action = cost?.calls.length ? h(TurnCost, { t, value: cost }) : null;
-      if (!images.length && !refusal) return action;
+      const seen = useEyes(sessionId, turn?.turn, (cost?.calls.length ?? 0) * 2 + (blocked ? 1 : 0));
+      const mine = seen.filter((row) => row.u === turn?.turn);
+      const action = cost?.calls.length ? h(TurnCost, { t, value: withEyes(cost, seen) }) : null;
+      if (!images.length && !refusal && !mine.length) return action;
       return h('div', { className: 'mgo-tool' },
         images.length ? h(Gallery, { t, images, openFile }) : null,
+        mine.length ? h(EyesSaid, { key: 'eyes', t, rows: mine, inside: Boolean(cost?.calls.length) }) : null,
         action,
         refusal?.by === KEY_REFUSED ? h(KeyNotice, { key: 'key', t }) : refusal ? h(BlockedNotice, { key: 'blocked', t, by: refusal.by, text: blocked.text, retry: refusal.retry, turn: blocked.turn, seq: blocked.seq, sessionId }) : null);
     }
@@ -10456,12 +10661,13 @@ window.__ModuleLoader__.load({
           // The call bar over the whole window and the button in a conversation's header. A host without the
           // overlay has neither: a call whose state cannot be seen everywhere is not offered.
           voice.call = caller(connection);
+          eyes.call = caller(connection);
           const voiceSlots = [
             scope.slots.inject('shell.overlay', () => { voice.overlay = true; return scope.slots.register({ name: 'shell.overlay', id: `${PACKAGE}/voice`, order: 50 }, VoiceBar); }),
             scope.slots.inject('conversation.session.header.utilities', () => scope.slots.register({ name: 'conversation.session.header.utilities', id: `${PACKAGE}/voice`, order: 50 }, VoiceButton)),
           ].filter((off) => typeof off === 'function');
           scope.effect(() => () => { voice.engine?.end(); for (const off of voiceSlots) off(); voice.overlay = false; voice.call = undefined; });
-          scope.effect(() => () => { connection = undefined; pageConnection = undefined; });
+          scope.effect(() => () => { connection = undefined; pageConnection = undefined; eyes.call = undefined; });
           // "ModelGo" in the sidebar: the plugin's whole page, key first. A host
           // without the sidebar's panel list or the keyed main column never
           // declares them, and the entry simply does not appear.

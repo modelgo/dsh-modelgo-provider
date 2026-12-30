@@ -149,7 +149,7 @@ export const REFUSALS = {
  * @param options.unlisted - `{ id: protocols }`: models it answers for that its list does not name.
  * @param options.chat - `(body) => undefined | { text } | { call: { name, args } }`, or a promise of it: what a Chat Completions request gets, instead of the usual reply.
  * @param options.onList - called as the model list is asked for; an HTTP status it answers with is the refusal sent instead.
- * @param options.refuse - () => why to refuse chats, a name in {@link REFUSALS}, or undefined.
+ * @param options.refuse - (body) => why to refuse chats, a name in {@link REFUSALS}, or undefined.
  * @returns the origin, every request seen so far, and a close function.
  */
 export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-sonnet-5'], imageDelayMs = 0, catalog = CATALOG, catalogDelayMs = 0, hidden = [], hiddenDelayMs = 0, usage = { input: 5, cached: 0, output: 3 }, thinkMs = 0, listing = {}, onList, keyInfo, refuse, gemini, unlisted = {}, chat } = {}) {
@@ -187,7 +187,7 @@ export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-so
       res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'private, no-store', ...headers });
       return res.end(JSON.stringify(answer));
     }
-    const refused = req.method === 'POST' && ['/v1/chat/completions', '/v1/messages'].includes(route) ? refuse?.() : undefined;
+    const refused = req.method === 'POST' && ['/v1/chat/completions', '/v1/messages'].includes(route) ? refuse?.(payload) : undefined;
     if (refused) {
       const [message, metadata, status = 402] = REFUSALS[refused];
       const error = { message, code: status, metadata: { request_id: 'gw_mock', ...metadata } };

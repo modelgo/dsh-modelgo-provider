@@ -54,6 +54,8 @@ import { startBar } from './lib/voice-bar.js';
 import { IDLE_SECONDS, Voice } from './lib/voice.js';
 import { VoiceGate, isVoiceTask } from './lib/voice-gate.js';
 import { noteFor } from './lib/voice-words.js';
+import { PER_TURN, PREFERRED, Rival, SETTLE_MS, Vision, eyeOf, rivalIn } from './lib/vision.js';
+import { VisionStore } from './lib/vision-store.js';
 
 /** The account's home directory, whatever HOME says here: a new terminal starts from this one. */
 const userHome = () => { try { return os.userInfo().homedir; } catch { return undefined; } };
@@ -133,6 +135,12 @@ export const Config = z.object({
     enabled: z.boolean().default(false).description('Offer the model a tool that generates images. Each call is charged at ModelGo prices.'),
     model: z.string().description('Image model id. The tool is offered only once one is set.'),
   }).description('Image generation from a conversation.'),
+  vision: z.object({
+    enabled: z.boolean().default(false).description('Let models that take no pictures work with them: each picture of the current turn is sent once, with the user\'s words of that turn, to the ModelGo model chosen here, and what that one writes about it goes to the conversation\'s model instead. One more call per new picture, charged by use. Models that take pictures are not changed.'),
+    model: z.string().description('The model that looks at the pictures. Empty picks the first of the plugin\'s own choices the key can use and the user has not hidden.'),
+    perTurn: z.number().step(1).min(PER_TURN.min).max(PER_TURN.max).default(PER_TURN.default).description('The most pictures looked at in one turn of a conversation, so that a task cannot go on spending on them.'),
+    instead: z.boolean().default(false).description('Do this also while another plugin offers the same models with pictures. That plugin\'s entries for them can stop working.'),
+  }).description('Pictures for models that cannot see.'),
   pricing: z.object({
     enabled: z.boolean().default(true).description('Read ModelGo\'s published prices from the site\'s public catalog (no key is sent) to estimate what each call costs. Estimated at ModelGo\'s published prices, not your actual bill. Your ModelGo bill is what counts.'),
     catalogURL: z.string().description('Catalog address; empty picks the one that matches the site address.'),
@@ -705,12 +713,68 @@ export function apply(ctx, config) {
     if (!last?.rows?.some((row) => row.id === model) || JSON.parse(last.shown).includes(model)) return;
     onPrices(siteId).catch((error) => ctx.logger.warn(error));
   };
-  ctx.on('agent/created', () => { for (const { id } of sites()) for (const model of selectedNow(id)) recheck(id, model); });
+  ctx.on('agent/created', () => { rival.settle(); lookForRival(); for (const { id } of sites()) for (const model of selectedNow(id)) recheck(id, model); });
 
   // ModelGo calls in flight: an automatic update waits until there are none (lib/updates.js).
   // Counts from the load: what ran before a reload is not known here (see Activity).
   const activity = new Activity(undefined, { since: Date.now() });
+  // Each profile installs its own copy from its own registry, so each keeps its own update record.
+  // DSH's launcher names the profile in its User-Agent (`dsh-profile/<name>`, percent-encoded), DSH 0.2.1
+  // only by where the plugin is installed under this DSH home (see profileOf). A name that is not a plain
+  // file name is hashed, an unknown one gets a record of its own (profileKeyOf); it never leaves this computer.
+  const realHome = (() => { try { return realpathSync(dshHome); } catch { return dshHome; } })();
+  const profileName = profileOf({ userAgent: attributionHeaders()['user-agent'], file: fileURLToPath(import.meta.url), home: realHome });
+  const profileKey = profileKeyOf(profileName);
+
+  // ------------------------------------------ pictures for models that cannot see
+  // Off until the user turns it on; off, no model is announced differently and no request is changed (lib/vision.js).
+  const visionConfig = () => {
+    const { enabled, model, perTurn, instead } = current().vision ?? {};
+    const most = Number.isInteger(perTurn) ? perTurn : PER_TURN.default;
+    return { enabled: enabled === true, model: model || undefined, instead: instead === true, perTurn: Math.min(PER_TURN.max, Math.max(PER_TURN.min, most)) };
+  };
+  const modelsChanged = () => { for (const { id } of sites()) { try { ctx.emit('llm/models-updated', id); } catch (error) { ctx.logger.warn(error); } } };
+  const visionLog = (error) => { if (error?.code !== 'MISSING_CREDENTIAL') ctx.logger.warn(`modelgo: pictures: ${redact(error?.code ?? error?.message ?? error)}`); };
+  const rival = new Rival({
+    file: path.join(dataDir, `vision-${profileKey}.json`),
+    look: async () => {
+      const { items } = await capture(sites()[0].id).models({ signal: lifetime.signal });
+      return rivalIn(ctx.llm, { own: sites().map((site) => site.id), blind: new Set(items.filter(({ model }) => !model.input.includes('image')).map(({ model }) => model.id)) });
+    },
+    chosen: () => visionConfig().instead,
+    changed: modelsChanged,
+    onError: visionLog,
+  });
+  const lookForRival = async () => { if (visionConfig().enabled) await rival.check(); };
+  // Taken out of the picker by the user, not merely left out by default.
+  const hiddenByUser = (id) => !isShown(pickerFor(sites()[0].id), id);
+  const vision = new Vision({ config: visionConfig, rival, hidden: hiddenByUser, store: new VisionStore({ file: path.join(dataDir, 'vision.jsonl'), onError: visionLog }) });
+  let visionWas = JSON.stringify(visionConfig());
+  const obeyVision = async () => {
+    const was = JSON.parse(visionWas);
+    const now = visionConfig();
+    if (visionWas !== (visionWas = JSON.stringify(now))) {
+      if (was.enabled && !now.enabled) await rival.forget();
+      modelsChanged();
+    }
+    await lookForRival();
+  };
+  // On from the start: looked at once more when every plugin has had time to load, for a host where no conversation is opened.
+  if (visionConfig().enabled) {
+    ctx.effect(() => {
+      const timer = setTimeout(() => void lookForRival(), SETTLE_MS + 500);
+      timer.unref?.();
+      return () => clearTimeout(timer);
+    });
+  }
+  const imageAccess = (attachments, ref) => resolveImageAttachmentAccess(attachments, (hostPath) => ctx.get('fs')?.processPathFromHostPath(hostPath), ref);
+  /** Where a picture is kept, for programs of a conversation; undefined where DSH has no such file for them. */
+  const pictureFile = (ref) => {
+    const attachments = ctx.get('attachments');
+    try { return attachments && imageAccess(attachments, ref)?.readonlyPath; } catch { return undefined; }
+  };
   const adapter = new ModelGoAdapter({
+    vision,
     beginCall: () => activity.begin(),
     site: siteFor,
     capture,
@@ -724,7 +788,8 @@ export function apply(ctx, config) {
     onRefusal: ({ sessionId, rev, message, refusal, request }) => refusals.note({ sessionId }, message, refusal, request, rev),
     badges: (provider, resolved) => (provider === sites()[0].id ? badges(provider, resolved) : undefined),
     resolveAttachments: () => ctx.get('attachments'),
-    resolveImageAccess: (attachments, ref) => resolveImageAttachmentAccess(attachments, (hostPath) => ctx.get('fs')?.processPathFromHostPath(hostPath), ref),
+    pictureFile,
+    resolveImageAccess: imageAccess,
   });
 
   // ------------------------------------------------------------ provider routes
@@ -780,6 +845,7 @@ export function apply(ctx, config) {
     directory?.(); directory = undefined; directoryKey = undefined;
   });
   ctx.on('llm/adapters-updated', () => {
+    void lookForRival();
     const routes = sites().filter((site) => site.enabled).map((site) => site.id);
     if (routes.length !== registeredRoutes.length || routes.some((r, i) => r !== registeredRoutes[i])) ensureRegistration();
   });
@@ -800,6 +866,7 @@ export function apply(ctx, config) {
     try { ensureRegistration(); } catch (error) { ctx.logger.error(error); }
     syncImageTool();
     void obeyInsight();
+    void obeyVision();
     if (voiceConfig().enabled) void voice.showBar(); else voice.close();
     if (shownPickers !== (shownPickers = pickers())) {
       for (const site of sites()) { try { ctx.emit('llm/models-updated', site.id); } catch (error) { ctx.logger.warn(error); } }
@@ -865,13 +932,6 @@ export function apply(ctx, config) {
 
   // ----------------------------------------------------------- plugin updates
   // The host's plugin manager does the installing; this only decides when (lib/updates.js).
-  // Each profile installs its own copy from its own registry, so each keeps its own update record.
-  // DSH's launcher names the profile in its User-Agent (`dsh-profile/<name>`, percent-encoded), DSH 0.2.1
-  // only by where the plugin is installed under this DSH home (see profileOf). A name that is not a plain
-  // file name is hashed, an unknown one gets a record of its own (profileKeyOf); it never leaves this computer.
-  const realHome = (() => { try { return realpathSync(dshHome); } catch { return dshHome; } })();
-  const profileName = profileOf({ userAgent: attributionHeaders()['user-agent'], file: fileURLToPath(import.meta.url), home: realHome });
-  const profileKey = profileKeyOf(profileName);
   // Where the host has no version list: whether this profile depends on the plugin by an npm version,
   // not a folder, a tarball or a Git address (`file:`, `link:`, a URL), which "uninstall and install again" does not fit.
   const installedFromNpm = () => {
@@ -980,7 +1040,7 @@ export function apply(ctx, config) {
     callId: () => voice.call?.id,
   });
   // The task's state is what DSH writes down about the session, nothing else (lib/voice-task.js).
-  ctx.on('session/event', (session, event) => { gate.sessionEvent(session, event); voice.sessionEvent(session, event); });
+  ctx.on('session/event', (session, event) => { vision.sessionEvent(session?.id, event); gate.sessionEvent(session, event); voice.sessionEvent(session, event); });
   ctx.on('tools/pre-execute', (exec, next) => gate.preExecute(exec, next));
   ctx.on('tools/result', (exec, result) => { gate.result(exec, result); });
   // What the main model should know about a task given by voice goes in behind it, folded away like DSH's own context.
@@ -1142,6 +1202,19 @@ export function apply(ctx, config) {
       clear: () => insight.clear(),
       off: insightOff,
       obey: obeyInsight,
+    },
+    vision: {
+      config: visionConfig,
+      /** Whether another plugin is in the way now; the user is on the page, so every plugin has loaded. */
+      rival: async () => { rival.settle(); await lookForRival(); return visionConfig().enabled && !rival.clear() && rival.there(); },
+      /** Another plugin could not say which models it has: nothing is read until it does. */
+      unsure: () => visionConfig().enabled && rival.unsure(),
+      eyeOf: (items, model) => eyeOf(items, model, hiddenByUser),
+      preferred: PREFERRED,
+      obey: obeyVision,
+      kept: async () => { await vision.store.sync(); return vision.store.readings.size; },
+      said: (sessionId) => vision.said(sessionId),
+      clear: () => vision.clear(),
     },
     settings: () => ctx.get('settings'),
     settingsNs,

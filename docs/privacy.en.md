@@ -19,6 +19,8 @@
   - `plugin-data/dsh-modelgo-provider/seen-models-modelgo.json`, mode `600`: the ids of the models already seen (the Models tab was opened while they were counted, or they were there on the first run), to tell what is new next time;
   - `plugin-data/dsh-modelgo-provider/first-model-<profile>.json` and `called.json`, mode `600`: two marks, one that this profile's default model has been set, one that ModelGo was used while cost estimates were off. No model name, time or key in them;
   - `plugin-data/dsh-modelgo-provider/usage-modelgo.jsonl` and its archives `usage-modelgo.*.jsonl`, mode `600`: usage records (time, session ID, model, token counts, estimated cost and its currency, the cost at the official price when comparable, timing and failure category, estimated tokens per class of input; no conversation, error text or key); an archive wholly past 90 days or behind the newest 50,000 calls is deleted; cleared from the dashboard;
+  - `plugin-data/dsh-modelgo-provider/vision.jsonl`, mode `600`: what the model that looks wrote down (it can contain text from the picture), the picture's number and session ID, the model used and its token counts, but not the picture itself or the key; kept for 90 days and at most about 8 MB, cleared from the **Models** tab. Only there once picture reading has been on;
+  - `plugin-data/dsh-modelgo-provider/vision-<profile>.json`: whether another plugin that does the same was found, and nothing else;
   - `plugin-data/dsh-modelgo-provider/images/`: images made with the image tool, each file mode `600`, kept until you delete them;
   - `plugin-data/dsh-modelgo-provider/updates-<profile>.json`: the update record, one per profile (`updates-_unknown.json` when the profile cannot be told), with when it last looked, the version on offer, how the last update went and DSH's reason for a failure; nothing about you. Beside it, for a moment, `updates-<profile>.<id>.receipt.json`: DSH's answer to one update, left by the copy DSH stopped and removed once read;
   - your profile's `cordis.patch.yml`: the choices you make on the plugin page (models shown, names, image tool, peak pricing alerts). Never the key. If you never chose a default model and no other provider is added or set up, the plugin also has DSH record the default model for new sessions here, [at most once](costs.en.md#which-model-a-first-conversation-uses).
@@ -35,6 +37,18 @@
 - **Shown, not kept.** The title and last message on a session's card and, once you open the session, the text of messages, the system prompt, tool results, commands (up to the first 2000 characters of each, with how many more there are) and their output, the paths of files read and written, and the messages and tasks of subagents are read from the log as you look at them, sent to this page only, and written to no file. Commands and output are shown as they are, so a key in one of them is shown too; mind that before you share your screen or a screenshot. The lists of the sessions you looked at last and the last messages stay in memory until DSH exits, or you clear the figures or turn Insight off.
 - **How to clear it.** **Clear Insight figures** at the foot of the **Insight** tab deletes `insight/`; the session logs and the prices stay, and opening the tab again works the figures out anew. **Turn Insight off** (or setting `insight.enabled` to `false` in the configuration while DSH is running) stops the reading at once and deletes `insight/`, `insight-state.json` and `insight-prices.json`.
 - **Several profiles.** The profiles in one DSH folder share these files. Turning Insight off in one deletes the figures and prices of the others too; the next time they open Insight the figures are worked out anew, and prices are noted from then on. A profile that starts with Insight already off only reads and notes nothing; it deletes no file.
+
+## Pictures for models that cannot see
+
+Off by default. Once on, this happens only when the conversation's model takes no pictures:
+
+- **Who gets the picture.** Pictures you paste, and those the model reads with tools such as `read_image`, go through ModelGo to the provider of the model you chose on the card. The current model's provider never gets the picture, only the text written about it.
+- **What goes along.** What you wrote in that turn (at most 2,000 characters; of a longer text its beginning and end), and the picture's number and size. For a sub-agent, a scheduled task or a goal, that text is the task it was given. File names and locations on this computer, of the picture and of other attachments, are not sent unless you wrote them in the message yourself. Nothing else of the conversation is sent.
+- **What the current model gets.** Besides the description, the picture's file name, its size and where it is kept on this computer, so that it can put the picture into a project when you ask. Models that can see get these from DSH as well.
+- **What stays on your computer.** The text written about it, in `vision.jsonl`; it can contain text from the picture. **Clear descriptions** in the **Models** tab deletes all of it. The pictures and session logs DSH keeps are not touched.
+- **Other plugins.** To stay out of the way of a plugin that does the same, this one asks DSH which models are offered by sources whose name is about ModelGo or vision. That stays on this computer.
+
+Cover passwords, identity papers and customer data before you paste a picture.
 
 ## Voice calls
 
