@@ -147,49 +147,52 @@ test('the four states, each with its own mark, and the task as the log has it', 
 test('nothing in the bar confirms anything: waiting for a click, it only leads to the conversation', async () => {
   const it = await page();
   await it.open({ task: task({ state: 'waiting' }) });
-  assert.deepEqual(it.bar.find((node) => node.type === 'button').map((node) => node.props['aria-label'] ?? node.children.join('')), ['结束通话', '去会话里确认', '停止 Esc']);
+  assert.deepEqual(it.bar.find((node) => node.type === 'button').map((node) => node.props['aria-label'] ?? node.children.join('')), ['麦克风已打开', '结束通话', '去会话里确认', '停止 Esc']);
 });
 
 test('paused: the microphone is let go, and only the user\'s click opens it again', async () => {
-  const it = await page();
+  const acts = {};
+  const it = await page({ acts });
   await it.open();
   await it.say({ t: 'view', view: base({ phase: 'paused', mic: false, task: task() }) });
   assert.equal(it.tracks[0].stopped, true);
   assert.equal(it.bar.find((node) => node.props['aria-label'] === '麦克风已关闭').length, 1);
   // Even if the Host said so.
-  await it.say({ t: 'view', view: base({ mic: true, task: task() }) }, { t: 'view', view: base({ phase: 'paused', mic: false, task: task() }) });
+  await it.say({ t: 'view', view: base({ mic: true, turn: 1, task: task() }) }, { t: 'view', view: base({ phase: 'paused', mic: false, turn: 2, task: task() }) });
   assert.equal(it.tracks.length, 1);
+  acts.resume = async () => ({ ok: true, value: { mic: true, muted: false, turn: 3 } });
   await it.click('继续通话');
   assert.equal(it.tracks.length, 2);
   assert.equal(it.acts().at(-1).action, 'resume');
   // The Host's first word after that still is about the pause it is leaving.
-  await it.say({ t: 'view', view: base({ phase: 'connecting', task: task() }) });
-  assert.equal(it.tracks[1].stopped, undefined);
+  await it.say({ t: 'view', view: base({ phase: 'paused', mic: false, turn: 2, task: task() }) }, { t: 'view', view: base({ phase: 'connecting', turn: 3, task: task() }) });
+  assert.deepEqual([it.tracks[1].stopped, it.tracks[1].enabled], [undefined, true]);
 });
 
 test('gone on talking, and refused at once: the microphone is closed, in whatever order the news comes, and can be opened again', async () => {
-  const on = { t: 'view', view: base({ phase: 'connecting', task: task() }) };
-  const off = { t: 'view', view: base({ phase: 'paused', mic: false, problem: 'MISSING_CREDENTIAL', task: task() }) };
+  const on = { t: 'view', view: base({ phase: 'connecting', turn: 2, task: task() }) };
+  const off = { t: 'view', view: base({ phase: 'paused', mic: false, turn: 3, problem: 'MISSING_CREDENTIAL', task: task() }) };
   const ways = {
-    'the lines before the answer': (it) => async () => { await it.say(on, off); return { ok: true, value: { mic: false } }; },
-    'the lines before the answer, which is older': (it) => async () => { await it.say(on, off); return { ok: true, value: { mic: true } }; },
-    'the answer before the lines': (it) => async () => { setTimeout(() => { it.lines.enqueue(new TextEncoder().encode(`${JSON.stringify(on)}\n${JSON.stringify(off)}\n`)); }, 5); return { ok: true, value: { mic: true } }; },
-    'only the answer': () => async () => ({ ok: true, value: { mic: false } }),
+    'the lines before the answer': (it) => async () => { await it.say(on, off); return { ok: true, value: { mic: false, muted: false, turn: 3 } }; },
+    'the lines before the answer, which is older': (it) => async () => { await it.say(on, off); return { ok: true, value: { mic: true, muted: false, turn: 2 } }; },
+    'the answer before the lines': (it) => async () => { setTimeout(() => { it.lines.enqueue(new TextEncoder().encode(`${JSON.stringify(on)}\n${JSON.stringify(off)}\n`)); }, 5); return { ok: true, value: { mic: true, muted: false, turn: 2 } }; },
+    'only the answer': () => async () => ({ ok: true, value: { mic: false, muted: false, turn: 3 } }),
     'the call to the Host fails': () => async () => { throw new Error('network'); },
     'the Host refuses': () => async () => ({ ok: false, error: { code: 'modelgo/NO_CALL', message: 'over' } }),
   };
   for (const [way, make] of Object.entries(ways)) {
-    const acts = {};
+    // Where the call to the Host fails, nobody knows whether it arrived: the page asks how the switch stands, and here it had not.
+    const acts = { mute: async () => ({ ok: true, value: { mic: false, muted: true, turn: 3 } }) };
     const it = await page({ acts });
     acts.resume = make(it);
     await it.open({ task: task() });
-    await it.say({ t: 'view', view: base({ phase: 'paused', mic: false, task: task() }) });
+    await it.say({ t: 'view', view: base({ phase: 'paused', mic: false, turn: 1, task: task() }) });
     await it.click('继续通话');
     await new Promise((resolve) => { setTimeout(resolve, 15); }); await turns(); await it.bar.settle();
     assert.equal(it.tracks.length, 2, way);
     assert.equal(it.tracks[1].stopped, true, way);
     assert.equal(it.bar.find((node) => node.props['aria-label'] === '麦克风已关闭').length, 1, way);
-    acts.resume = async () => { await it.say(on); return { ok: true, value: { mic: true } }; };
+    acts.resume = async () => { await it.say({ t: 'view', view: base({ phase: 'connecting', turn: 4, task: task() }) }); return { ok: true, value: { mic: true, muted: false, turn: 4 } }; };
     await it.click('继续通话');
     assert.equal(it.tracks.length, 3, way);
     assert.equal(it.tracks[2].stopped, undefined, way);
@@ -197,14 +200,14 @@ test('gone on talking, and refused at once: the microphone is closed, in whateve
 });
 
 test('a line from before the click on "go on" does not close the microphone it opened', async () => {
-  const it = await page({ acts: { resume: async () => ({ ok: true, value: { mic: true } }) } });
+  const it = await page({ acts: { resume: async () => ({ ok: true, value: { mic: true, muted: false, turn: 2 } }) } });
   await it.open({ task: task() });
-  const paused = { t: 'view', view: base({ phase: 'paused', mic: false, task: task() }) };
-  await it.say(paused);
+  const paused = (turn) => ({ t: 'view', view: base({ phase: 'paused', mic: false, turn, task: task() }) });
+  await it.say(paused(1));
   await it.click('继续通话');
-  await it.say(paused, { t: 'view', view: base({ phase: 'connecting', task: task() }) }, { t: 'view', view: base({ task: task() }) });
+  await it.say(paused(1), { t: 'view', view: base({ phase: 'connecting', turn: 2, task: task() }) }, { t: 'view', view: base({ turn: 2, task: task() }) });
   assert.equal(it.tracks[1].stopped, undefined);
-  await it.say(paused);
+  await it.say(paused(3));
   assert.equal(it.tracks[1].stopped, true);
 });
 

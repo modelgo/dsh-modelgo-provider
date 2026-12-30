@@ -4,6 +4,10 @@
 
 🆕 New · ⚡ Changed · 🐞 Fixed · 👉 For you to do after updating
 
+## Unreleased
+
+- 🆕 Voice calls (still off by default) have a microphone switch on the call bar and the floating bar. While off, only silence is sent and unsent sound is dropped, also after a reconnect. Only your click there turns it on: [Privacy](privacy.en.md#voice-calls).
+
 ## 0.15.1
 
 `2026-12-30`
