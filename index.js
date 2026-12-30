@@ -35,9 +35,9 @@ import { providerAddresses, providerKinds } from './lib/insight-provider.js';
 import { InsightStore, LISTS_MS } from './lib/insight-store.js';
 import { PriceHistory } from './lib/insight-price.js';
 import { TEAM_CHARS, TEAM_MAX, TEAM_MS, sessionInsight, summarizeInsight, teamMember, topOf } from './lib/insight-summary.js';
-import { KeyInfo } from './lib/key-info.js';
+import { KeyInfo, spendable } from './lib/key-info.js';
 import { Refusals } from './lib/refusal.js';
-import { FirstNote, defaultListed, defaultNow, firstModel, loadFirstChatRule, othersInstalled, othersWork, setDefault } from './lib/first-chat.js';
+import { FirstNote, defaultListed, defaultNow, firstModel, loadFirstChatRule, modelWithin, othersInstalled, othersWork, setAside, setDefault } from './lib/first-chat.js';
 import { SeenModels } from './lib/new-models.js';
 import { createPanel, panelRoutes } from './lib/panel.js';
 import { isDefaultPicker, isShown, normalizePicker, presentModels } from './lib/picker.js';
@@ -69,10 +69,14 @@ const PRICE_LOOK_MS = 60 * 60 * 1000;
 const OFFICIAL_PRICES = new URL('./data/official-prices.json', import.meta.url);
 const RECOMMENDATIONS = new URL('./data/recommendations.json', import.meta.url);
 const FIRST_CHAT = new URL('./data/first-chat.json', import.meta.url);
+/** A balance older than this is asked for again when a call was refused. */
+const LEFT_MS = 30 * 1000;
 /** A model list this old still says what can be used now, for the page's main button. */
 const FIRST_LIST_MS = 60 * 1000;
-/** How long prices are waited for before the first model is picked without them. */
+/** How long prices and the balance are waited for before the first model is picked without them. */
 const FIRST_PRICES_MS = 3000;
+/** The same for the balance when DSH's page just opened: asked for with the model list, it seldom takes longer than that. */
+const FIRST_LEFT_MS = 700;
 
 /** The currency most of a table's prices are in: the site's (undefined for an empty table). */
 function siteCurrencyOf(prices) {
@@ -500,6 +504,44 @@ export function apply(ctx, config) {
   // Models by use, shipped with the plugin; read once. No list, nothing recommended.
   let recommendationList;
   const recommendations = () => (recommendationList ??= { list: loadRecommendations(RECOMMENDATIONS) }).list;
+  // What picks it, shipped with the plugin (data/first-chat.json); read once.
+  let firstRule;
+  /** What the key may still spend (lib/key-info.js `spendable`), or undefined when that is not known. */
+  const leftNow = async (site, options) => spendable(await keyInfo.get(site, await keyFor(site), options));
+  /** The same for picking a first model, which does not wait longer than `ms`: undefined where it takes too long or cannot be read. */
+  const leftSoon = (site, ms, options) => Promise.race([leftNow(site, options).catch(() => undefined), sleep(ms, undefined, { ref: false })]);
+  /** What one request to a model sets aside now, `{ amount, currency }`, or undefined without a price or a size. An estimate: ModelGo does not say. */
+  const reserveOf = ({ id, items, table, inputTokens, maxTokens }) => {
+    const found = items.find(({ model }) => model.id === id);
+    const price = table?.prices?.[id];
+    if (!found || !price || !(inputTokens > 0)) return undefined;
+    const amount = setAside({ price, maxTokens: Math.min(maxTokens ?? found.model.maxTokens, found.ceiling ?? Infinity), inputTokens, time: Date.now() });
+    return Number.isFinite(amount) ? { amount, currency: price.currency ?? 'USD' } : undefined;
+  };
+  /**
+   * The figures of a call the balance or a limit did not cover: `left` (what can be spent), `need` (about what that request
+   * sets aside), `model`, and `other`, a recommended model that what is left covers. Each is left out where it is not known.
+   * `enough`: what is left covers the call by now, or the estimate is too low; no figures then, as they would contradict the refusal.
+   */
+  const shortfall = async (where, text, { signal } = {}) => {
+    const noted = refusals.find(where, text);
+    if (!noted?.request) return {};
+    const site = sites()[0];
+    firstRule ??= { rule: loadFirstChatRule(FIRST_CHAT) };
+    const { request } = noted;
+    const url = pricesUrl(site);
+    const [{ items, served }, left, table] = await Promise.all([
+      modelsFor(site, await keyFor(site), { signal }), leftNow(site, { signal, maxAgeMs: LEFT_MS }).catch(() => undefined),
+      url ? pricing.get(site.id, url, { signal }).catch(() => undefined) : undefined,
+    ]);
+    const need = reserveOf({ id: request.model, items, table, ...request });
+    if (!left || !need || left.currency !== need.currency) return { model: request.model };
+    if (left.canSpend >= need.amount) return { model: request.model, enough: true };
+    const known = await standing(site);
+    const picker = pickerFor(site.id);
+    const other = modelWithin({ canSpend: left.canSpend, request, rule: firstRule.rule?.currency === left.currency ? firstRule.rule : undefined, list: recommendations(), models: items.map(({ model }) => model), served, table, shown: (id) => isShown(picker, id, known) });
+    return { model: request.model, left, need, ...(other ? { other: { id: other.id, name: picker.names[other.id] || other.name } } : {}) };
+  };
   /** Whether calls to a site can be made at all: it is on, and DSH routes to it. */
   const routed = (site) => site.enabled && registeredRoutes.includes(site.id);
   /** Prices to choose a first model by: those of today, waited for a little if `wait`; else undefined, and the ones shipped with the list count. */
@@ -514,19 +556,21 @@ export function apply(ctx, config) {
    * as the site gives it: `options` say how old one may be (lib/catalog.js `get`), and with `wait: false` that prices are not
    * waited for. Throws when it cannot be read.
    */
-  let firstRule;
   const firstModelNow = async (site, { wait = true, ...options }) => {
     firstRule ??= { rule: loadFirstChatRule(FIRST_CHAT) };
     const apiKey = await keyFor(site);
+    const leftAsked = leftSoon(site, wait ? FIRST_PRICES_MS : FIRST_LEFT_MS, { signal: options.signal });
     const served = (await listFor(site, apiKey, options)).entries.filter(isChatModel).map((entry) => entry.id);
     const { items } = await modelsFor(site, apiKey, { signal: options.signal });
-    const [table, known] = await Promise.all([pricesOfToday(site, wait), standing(site)]);
+    const [table, known, left] = await Promise.all([pricesOfToday(site, wait), standing(site), leftAsked]);
     const picker = pickerFor(site.id);
+    const { rule } = firstRule;
     const shown = (id) => isShown(picker, id, known);
     return {
       offered: (id) => served.includes(id) && shown(id) && items.some(({ model }) => model.id === id && model.input.includes('text')),
+      reserve: (id) => reserveOf({ id, items, table, inputTokens: rule?.inputTokens }),
       names: new Map(items.map(({ model }) => [model.id, picker.names[model.id] || model.name || model.id])),
-      first: firstModel({ rule: firstRule.rule, list: recommendations(), models: items.map(({ model }) => model), served, table, shown }),
+      first: firstModel({ rule, list: recommendations(), models: items.map(({ model }) => model), served, table, shown, canSpend: left?.currency === rule?.currency ? left?.canSpend : undefined }),
     };
   };
   /** The package behind an entry of DSH's configuration; undefined where DSH does not say. */
@@ -589,9 +633,10 @@ export function apply(ctx, config) {
     const now = defaultNow(host);
     if (now && now.selection.provider !== site.id && await defaultListed(host, now)) return { yours: { mine: false, id: now.selection.model, name: now.selection.model } };
     if (!routed(site)) return { off: true };
-    const { offered, names, first } = await firstModelNow(site, { signal, maxAgeMs: FIRST_LIST_MS });
-    if (now?.selection.provider === site.id && offered(now.selection.model)) return { yours: { mine: true, id: now.selection.model, name: names.get(now.selection.model) ?? now.selection.model } };
-    return first ? { model: { id: first.id, name: names.get(first.id) ?? first.name }, ...(now?.chosen && now.selection.model ? { instead: now.selection.model } : {}) } : {};
+    const { offered, names, first, reserve } = await firstModelNow(site, { signal, maxAgeMs: FIRST_LIST_MS });
+    const sets = (id) => { const amount = reserve(id); return amount ? { reserve: amount } : {}; };
+    if (now?.selection.provider === site.id && offered(now.selection.model)) return { yours: { mine: true, id: now.selection.model, name: names.get(now.selection.model) ?? now.selection.model, ...sets(now.selection.model) } };
+    return first ? { model: { id: first.id, name: names.get(first.id) ?? first.name, ...sets(first.id) }, ...(now?.chosen && now.selection.model ? { instead: now.selection.model } : {}) } : {};
   };
   // The models already seen on the Models tab, one list per site, beside the price cache (lib/new-models.js).
   const seenModels = new SeenModels(path.join(dataDir, `seen-models-${sites()[0].id}.json`));
@@ -665,7 +710,7 @@ export function apply(ctx, config) {
     retryPolicy: () => resolveRetryPolicy(current().retryPolicy, 'modelgo retryPolicy'),
     streamIdleTimeoutMs: () => current().streamIdleTimeoutMs ?? 300_000,
     onUsage,
-    onRefusal: ({ sessionId, message, refusal }) => refusals.note({ sessionId }, message, refusal),
+    onRefusal: ({ sessionId, message, refusal, request }) => refusals.note({ sessionId }, message, refusal, request),
     badges: (provider, resolved) => (provider === sites()[0].id ? badges(provider, resolved) : undefined),
     resolveAttachments: () => ctx.get('attachments'),
     resolveImageAccess: (attachments, ref) => resolveImageAttachmentAccess(attachments, (hostPath) => ctx.get('fs')?.processPathFromHostPath(hostPath), ref),
@@ -985,6 +1030,9 @@ export function apply(ctx, config) {
     recommendations,
     firstChat,
     setFirst,
+    shortfall,
+    // For the recommended models: what a usual first question sets aside with each.
+    reserve: (id, items, table) => { firstRule ??= { rule: loadFirstChatRule(FIRST_CHAT) }; return reserveOf({ id, items, table, inputTokens: firstRule.rule?.inputTokens }); },
     announcements: async (site) => {
       const url = announcementsUrlFor(site.baseURL, current().pricing?.catalogURL);
       if (!url) return undefined;

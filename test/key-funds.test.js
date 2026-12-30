@@ -224,8 +224,8 @@ const through = async (failure) => {
   let left;
   for await (const out of watched([chunk], (message, refusal) => { noted = refusal; refusals.note({ sessionId: 's1' }, message, refusal); })) {
     assert.deepEqual(chunk, before, 'what came is not changed');
-    assert.deepEqual(out, noted ? { ...before, reason: { ...before.reason, failure: { ...failure, code: 'QUOTA' } } } : before, 'nothing is added to the text');
-    if (!noted || failure.code === 'QUOTA') assert.equal(out, chunk);
+    assert.deepEqual(out, noted && !/unavailable/.test(noted) ? { ...before, reason: { ...before.reason, failure: { ...failure, code: 'QUOTA' } } } : before, 'nothing is added to the text');
+    if (!noted || /unavailable/.test(noted) || failure.code === 'QUOTA') assert.equal(out, chunk);
     left = out.reason.failure;
   }
   return left;
@@ -301,8 +301,8 @@ const BALANCE = { error_code: 'TENANT_BALANCE_INSUFFICIENT', block_layer: 'tenan
 const FUNDS = { ...BALANCE, reason: 'reservation_exceeds_funds' };
 /** By the reason the page is told: what the answer holds, the words in Chinese and English, and whether topping up is offered. */
 const CASES = {
-  billing_insufficient: [BALANCE, /账户余额不足.*充值后点“重试”/, /balance is too low/, true],
-  reservation_exceeds_funds: [FUNDS, /余额已用完，或不够预留这次请求.*请充值后点“重试”；还有余额时，也可以换一个便宜些的模型/, /used up, or cannot cover this request.*Top up.*with balance left, a cheaper model/, true],
+  billing_insufficient: [BALANCE, /账户余额已用完.*充值后点“重试”/, /balance is used up/, true],
+  reservation_exceeds_funds: [FUNDS, /余额不够预留这次请求.*没用完的部分会退回.*充值后点“重试”，也可以换一个便宜些的模型/, /does not cover this request.*returned.*Top up.*a cheaper model/, true],
   temporary_hold: [{ ...FUNDS, shortfall_cause: 'temporary_hold' }, /被其他进行中的请求占用.*不用充值/, /held by other calls.*No need to top up/, false],
   member_budget_limit_reached: [{ error_code: 'MEMBER_BUDGET_LIMIT_REACHED' }, /剩余成员预算不够.*管理员调高预算/, /left of your member budget/, false],
   workspace_budget_limit_reached: [{ error_code: 'WORKSPACE_BUDGET_LIMIT_REACHED' }, /所在空间的剩余预算不够.*管理员调高预算/, /left of the workspace budget/, false],
@@ -352,10 +352,10 @@ test('any other failure is left to DSH: nothing is guessed from a sentence, a pa
   const others = [
     ...['billing_insufficient2', 'billing_insufficient_v2', 'billing_insufficient-v2', 'BILLING_INSUFFICIENT', 'x_billing_insufficient', 'billing_unavailable', 'provider_payment_required', 'policy', '', 7, {}].flatMap((name) => wire(cls(name))),
     ...wire({ ...yes, app_error_id: 4023 }), ...wire({ ...yes, app_error_id: 9 }), ...wire({ ...cls('billing_insufficient2'), app_error_id: 4021 }), ...wire({ app_error_id: 4026 }), ...wire({}),
-    ...[403, 429, 500, 502, 503].flatMap((status) => wire(yes, { status })),
+    ...[403, 429, 500, 502].flatMap((status) => wire(yes, { status })),
     ...wire({}, { message: JSON.stringify({ metadata: yes }) }), ...wire(cls('provider_payment_required'), { status: 502, message: '{"error_class":"billing_insufficient"}' }),
     `${wire(yes)[0].slice(0, -1)}... [truncated 9 chars]`, '402 insufficient billing balance', '402: {"message":"Insufficient credits"}', JSON.stringify({ metadata: yes }), undefined,
-    `503 upstream error (402): ${JSON.stringify({ metadata: { app_error_id: 4021 } })}`, `402: ${JSON.stringify({ code: 503, metadata: yes })}`,
+    `402: ${JSON.stringify({ code: 503, metadata: yes })}`,
     ...[[4021], { toString: 1 }, true, ['4021'], 4021.5, '4021 ', '0x0FB5', ''].flatMap((app_error_id) => wire({ app_error_id })),
   ];
   for (const message of others) {
@@ -364,7 +364,13 @@ test('any other failure is left to DSH: nothing is guessed from a sentence, a pa
     assert.equal(view.text(), '');
   }
   // The status DSH kept counts, whatever the text starts with.
-  for (const status of [403, 503]) assert.equal((await failed(await through({ status, message: wire(yes)[0] }))).noticed, false);
+  assert.equal((await failed(await through({ status: 403, message: wire(yes)[0] }))).noticed, false);
+  // A 503 is never about money, whatever else it says.
+  for (const failure of [{ status: 503, message: wire(yes)[0] }, { message: wire(yes, { status: 503 })[0] }, { message: `503 upstream error (402): ${JSON.stringify({ metadata: { app_error_id: 4021 } })}` }]) {
+    const { view } = await failed(await through(failure));
+    assert.match(view.text(), /ModelGo 暂时不可用.*和你的余额无关/);
+    assert.equal(topup(view), undefined);
+  }
   assert.equal((await failed(await through({ status: 402, message: JSON.stringify({ metadata: yes }) }))).noticed, true);
 });
 
@@ -374,7 +380,7 @@ test('only a failure the plugin noted for that conversation gets the notice: no 
   const failure = await through({ code: 'QUOTA', message: own });
   assert.equal((await failed(failure)).noticed, true);
   assert.equal((await failed(failure, { sessionId: 's2' })).noticed, false, 'the same words in another conversation');
-  assert.equal((await failed({ ...failure, status: 503 })).noticed, false, 'another status');
+  assert.equal((await failed({ ...failure, status: 500 })).noticed, false, 'another status');
   assert.equal((await failed(failure, { refusal: () => ({}) })).noticed, false, 'DSH started again: nothing noted');
   assert.equal((await failed(failure, { refusal: () => { throw new Error('connection closed'); } })).noticed, false);
   assert.equal((await failed(failure, { refusal: () => ({ by: 'toString', retry: true }) })).noticed, false);

@@ -320,6 +320,46 @@ test('the switch says what it means; on, there is a start button and the day\'s 
   assert.equal(it.tracks[0].stopped, true, 'switched off, the call is over here too');
 });
 
+const DOCK = 'conversation.input.dock#@model-go/dsh-modelgo-provider/start-model';
+const callButton = (main) => main.find((node, text) => node.type === 'button' && text === '开始通话')[0];
+const KEYED = { models: { available: true, stamp: 's', models: [{ id: 'm1', name: 'm1', shown: true }] }, usable: { count: 1 } };
+
+test('a new conversation, with nothing said in it, is one a call can take place in', async () => {
+  const it = await page({ header: false });
+  const { main } = await section(it);
+  assert.equal(callButton(main).props.disabled, true);
+  await it.client.mount(DOCK, { sessionId: 's7' }).settle();
+  await main.settle();
+  assert.equal(callButton(main).props.disabled, false);
+  callButton(main).props.onClick();
+  await turns();
+  assert.equal(it.fetches[0].body.payload.sessionId, 's7');
+});
+
+test('no conversation yet, but a default model that works: the call opens one, and an earlier one drawn first is not it', async () => {
+  const rows = { old: { blank: false }, new: { blank: true } };
+  const it = await page({ header: false, answers: { ...KEYED, firstChat: { yours: { mine: true, id: 'm1', name: 'm1' } } }, sessionList: { getSnapshot: () => ({ byId: rows }), subscribe: () => () => {} } });
+  const { main, card } = await section(it);
+  assert.match(wordsOf(card), /会打开一个新会话，在里面通话/);
+  assert.equal(callButton(main).props.disabled, false);
+  callButton(main).props.onClick();
+  assert.equal(it.started, 1);
+  await it.client.mount(DOCK, { sessionId: 'old' }).settle();
+  assert.equal(it.fetches.length, 0);
+  await it.client.mount(DOCK, { sessionId: 'new' }).settle();
+  await turns();
+  assert.deepEqual(it.fetches.map(({ body }) => body.payload.sessionId), ['new']);
+  await it.client.mount(DOCK, { sessionId: 'new' }).settle();
+  assert.equal(it.fetches.length, 1, 'once');
+});
+
+test('no conversation and no default model that works: the button is off, with why and what to do beside it', async () => {
+  const it = await page({ header: false, answers: { ...KEYED, firstChat: { model: { id: 'm1', name: 'm1' } } } });
+  const { main, card } = await section(it);
+  assert.equal(callButton(main).props.disabled, true);
+  assert.match(wordsOf(card), /还没有能用的默认模型。先到“模型管理”选一个模型，点“开始会话”，再回来开始通话/);
+});
+
 test('what was read before the switch was moved does not move it back', async () => {
   const it = await page({ enabled: false });
   let arrive;

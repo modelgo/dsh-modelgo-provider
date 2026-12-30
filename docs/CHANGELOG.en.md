@@ -12,6 +12,11 @@
 - ⚡ When a key cannot be saved, the page says so and why: incomplete or deleted, no permission, a server problem, or no connection. Saved on two pages of one DSH, the later key holds. If the model list fails, see **Details**.
 - 🆕 When the key stops working in a conversation, a note under the reply says why and takes you to **Replace key**.
 - ⚡ With no usage recorded yet, the **Voice call** card is below the button that starts a conversation.
+- 🆕 The page tells you early when your balance may not cover one request, and Pick by use lists the models it covers first. Requests are never stopped. Nothing is shown where the balance cannot be seen.
+- 🆕 When a request needs more than your balance, the note gives both amounts, and **Continue with …** retries with a model you can afford. A used-up balance, money on hold, a limit and a billing outage are each explained.
+- 🆕 When you come back from **Top up**, the plugin checks for the money for up to 5 minutes and says when you can try again.
+- 🐞 Voice calls now work in a new, empty session. With a default model that works, **Start call** works with no session open: it opens a new one.
+- 🐞 Calls that failed without any usage, for example for lack of balance, no longer count among the calls compared with official prices or those without a price. Amounts are unchanged.
 
 ## 0.15.1
 
