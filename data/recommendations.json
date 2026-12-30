@@ -1,5 +1,5 @@
 {
-  "checked": "2026-12-28",
+  "checked": "2026-12-30",
   "currency": "USD",
   "prices": {
     "claude-fable-5.2": {
@@ -13,10 +13,6 @@
     "gpt-6.2-sol": {
       "input": 1.64,
       "output": 8.2
-    },
-    "gemini-4-carbon": {
-      "input": 4,
-      "output": 20
     },
     "gemini-4-hydrogen": {
       "input": 1.5,
@@ -114,7 +110,7 @@
             "variant": "High",
             "score": 61,
             "cost": 16,
-            "latencyMs": 22581
+            "latencyMs": 23732
           },
           "source": {
             "fields": [
@@ -123,14 +119,14 @@
           }
         },
         {
-          "id": "gemini-4-carbon",
+          "id": "gemini-4-neon",
           "position": "balanced",
           "basis": {
             "vendor": "Google",
-            "variant": "Medium",
-            "score": 58,
-            "cost": 8,
-            "latencyMs": 29519
+            "variant": "High",
+            "score": 60,
+            "cost": 6,
+            "latencyMs": 29887
           },
           "source": {
             "fields": [
@@ -147,7 +143,7 @@
             "variant": "High",
             "score": 51,
             "cost": 3,
-            "latencyMs": 17550
+            "latencyMs": 15688
           },
           "source": {
             "fields": [
