@@ -54,8 +54,8 @@ test('the self-check says every result in Chinese and in English', () => {
 });
 
 test('a voice call has every word it shows in four languages; Japanese and Korean may leave out only what the page shows in Chinese or English', () => {
-  // The section on the plugin's page (VoiceSection) and the line that leads to it, never on the bar of a call.
-  const section = ['about', 'quick', 'quickAbout', 'bar', 'barAbout', 'hint', 'hintGo', 'tips', 'turnOn', 'today', 'estimate', 'uncounted', 'noSession', 'where', 'needNew', 'needSecure'];
+  // The section on the plugin's page (VoiceSection), the line that leads to it, and the line above the message box in a conversation opened for a call (CallHere); never on the bar of a call.
+  const section = ['about', 'quick', 'quickAbout', 'bar', 'barAbout', 'hint', 'hintGo', 'tips', 'turnOn', 'today', 'estimate', 'uncounted', 'noSession', 'where', 'whereNew', 'whereThere', 'opening', 'here', 'noModel', 'needNew', 'needSecure'];
   assert.ok(words(VOICE.zh).length > 60);
   for (const lang of ['zh', 'en', 'ja', 'ko']) {
     compare(VOICE.zh, VOICE[lang], lang, ['ja', 'ko'].includes(lang) ? section : []);

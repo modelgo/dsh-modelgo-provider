@@ -118,7 +118,7 @@ const IMAGE_PROTOCOL = { 'gpt-image-2': ['openai_images', 'openai_images_edits']
 const TOPUP = 'Your available balance cannot cover this request. Add funds or reduce the request size, then retry. Top up at https://console.modelgo.ai/billing?from=api_reservation_exceeds_funds';
 const BUDGET = 'This request exceeds the configured budget. Adjust the budget in the console or contact your administrator.';
 const BALANCE = { error_class: 'billing_insufficient', app_error_id: 4021, error_code: 'TENANT_BALANCE_INSUFFICIENT', block_layer: 'tenant_billing' };
-/** The gateway's refusals for want of money: what it says, and `error.metadata`. All are HTTP 402, before any model is called. */
+/** Sample refusals, by name: the message, `error.metadata`, and the HTTP status where that is not 402. */
 export const REFUSALS = {
   billing_insufficient: [TOPUP, BALANCE],
   reservation_exceeds_funds: [TOPUP, { ...BALANCE, reason: 'reservation_exceeds_funds' }],
@@ -127,6 +127,8 @@ export const REFUSALS = {
   workspace_budget_limit_reached: [BUDGET, { error_class: 'workspace_budget_limit_reached', app_error_id: 4023, error_code: 'WORKSPACE_BUDGET_LIMIT_REACHED' }],
   key_budget_limit_reached: [BUDGET, { error_class: 'key_budget_limit_reached', app_error_id: 4025, error_code: 'KEY_BUDGET_LIMIT_REACHED' }],
   api_key_limit_reached: [BUDGET, { error_class: 'api_key_limit_reached', app_error_id: 4022 }],
+  billing_unavailable: ['Billing is temporarily unavailable. Please try again later.', { error_class: 'billing_unavailable', app_error_id: 5033 }, 503],
+  service_unavailable: ['Service temporarily unavailable.', {}, 503],
 };
 
 /**
@@ -147,7 +149,7 @@ export const REFUSALS = {
  * @param options.unlisted - `{ id: protocols }`: models it answers for that its list does not name.
  * @param options.chat - `(body) => undefined | { text } | { call: { name, args } }`, or a promise of it: what a Chat Completions request gets, instead of the usual reply.
  * @param options.onList - called as the model list is asked for; an HTTP status it answers with is the refusal sent instead.
- * @param options.refuse - () => why to refuse chats (402), a name in {@link REFUSALS}, or undefined.
+ * @param options.refuse - () => why to refuse chats, a name in {@link REFUSALS}, or undefined.
  * @returns the origin, every request seen so far, and a close function.
  */
 export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-sonnet-5'], imageDelayMs = 0, catalog = CATALOG, catalogDelayMs = 0, hidden = [], hiddenDelayMs = 0, usage = { input: 5, cached: 0, output: 3 }, thinkMs = 0, listing = {}, onList, keyInfo, refuse, gemini, unlisted = {}, chat } = {}) {
@@ -187,11 +189,11 @@ export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-so
     }
     const refused = req.method === 'POST' && ['/v1/chat/completions', '/v1/messages'].includes(route) ? refuse?.() : undefined;
     if (refused) {
-      const [message, metadata] = REFUSALS[refused];
-      const error = { message, code: 402, metadata: { request_id: 'gw_mock', ...metadata } };
-      return json(res, 402, route === '/v1/messages'
-        ? { type: 'error', error: { type: 'billing_error', ...error }, request_id: 'gw_mock' }
-        : { error: { type: 'insufficient_quota', param: null, ...error }, trace_id: 'mock' });
+      const [message, metadata, status = 402] = REFUSALS[refused];
+      const error = { message, code: status, metadata: { request_id: 'gw_mock', ...metadata } };
+      return json(res, status, route === '/v1/messages'
+        ? { type: 'error', error: { type: status === 402 ? 'billing_error' : 'api_error', ...error }, request_id: 'gw_mock' }
+        : { error: { type: status === 402 ? 'insufficient_quota' : 'server_error', param: null, ...error }, trace_id: 'mock' });
     }
     if (req.method === 'GET' && route === '/v1/models') {
       const status = await onList?.();
