@@ -583,7 +583,7 @@ const wired = async (plugin, chunks) => {
   await plugin.call('answerModels');
   const { inner } = await plugin.adapter.bind('modelgo');
   const sent = [];
-  inner.stream = async function* stream(request) { sent.push(request); yield* chunks ?? [{ type: 'text-delta', text: 'pong' }, { type: 'usage', usage: usage() }, { type: 'finish', reason: { kind: 'stop' } }]; };
+  inner.stream = async function* stream(request) { sent.push(request); yield* typeof chunks === 'function' ? chunks(request) : chunks ?? [{ type: 'text-delta', text: 'pong' }, { type: 'usage', usage: usage() }, { type: 'finish', reason: { kind: 'stop' } }]; };
   return sent;
 };
 const over = (plugin) => until(async () => { const { run } = (await plugin.call('answerState')).value; return run && !run.running && run; }, 'the answers');
@@ -609,6 +609,33 @@ test('through the real adapter each call is counted once, at peak price in peak 
     assert.ok(Math.abs(rows.find((row) => row.m === 'gpt-5').c - cost) < 1e-9);
     assert.ok(Math.abs(run.entries.find((entry) => entry.model === 'gpt-5').cost.cost - cost) < 1e-9);
   }, { catalog })();
+});
+
+test('stopped after the requests went out but before a word came back: they may be charged, so each is estimated and counted', async () => {
+  for (const [how, stop] of [
+    ['the stop button', (plugin) => plugin.call('answerStop', { id: id(1) })],
+    ['the switch on the page', (plugin) => plugin.call('setAnswers', { enabled: false })],
+    ['the configuration file', (plugin) => plugin.configure({ ...plugin.config, answerCompare: { enabled: false } })],
+  ]) {
+    await withPlugin(ON, async ({ plugin }) => {
+      // All of the plugin's own wiring up to DSH's library that sends: that takes the request, and nothing ever comes back.
+      const sent = await wired(plugin, hang());
+      assert.equal((await press(plugin)).ok, true, how);
+      await until(() => sent.length === 2, 'both requests to go out');
+      await stop(plugin);
+      const run = await over(plugin);
+      assert.deepEqual(sent.map((request) => request.model).sort(), ['claude-sonnet-5', 'gpt-5'], how);
+      for (const entry of run.entries) {
+        assert.deepEqual([entry.state, entry.text, entry.unsent, entry.about, entry.free], ['stopped', '', undefined, true, false], `${how}: ${entry.model}`);
+        assert.ok(entry.cost?.cost > 0, `${how}: ${entry.model} has an estimated cost`);
+      }
+      const rows = await until(() => usageRows().length >= 2 && usageRows(), 'the usage rows');
+      // Nor are they counted again when the aborted requests end.
+      await new Promise((done) => setTimeout(done, 50));
+      assert.deepEqual(usageRows().map((row) => row.m).sort(), ['claude-sonnet-5', 'gpt-5'], how);
+      assert.ok(rows.every((row) => row.p === PURPOSE && row.c > 0), how);
+    })();
+  }
 });
 
 test('turned off while the key is read, before the start or on the way out, also before DSH says so: nothing reaches the site', async () => {
