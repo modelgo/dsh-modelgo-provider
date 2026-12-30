@@ -39,7 +39,7 @@ The usage DSH shows by itself counts tokens, not money (DSH's `TokenUsage` has n
 - **When the estimate may be low.** For a model priced by service tier the lowest tier is used, and for one priced by prompt length the band for short questions. If you choose such a model, a note below the button names it.
 - **Afterwards** the cost is worked out from the usage the API reports. Each model is one entry on the **Usage** tab, marked “answer comparison”.
 - **Stopping, closing the page and quitting:**
-  - Stop: the plugin no longer waits for that answer, but the request already sent may still be charged.
+  - Stop: the plugin no longer waits for that answer, but the request already sent may still be charged. One that had not gone out yet says “This request was not sent”: it costs nothing and is not in the usage statistics.
   - Closing the page does not stop anything: the answers are finished and charged as usual, and are there when you come back.
   - Quitting DSH or turning the feature off is the same as Stop. If DSH is killed, these calls may be missing from the usage statistics.
 - **When no usage arrives** (stopped, connection lost) the cost is estimated from the text received, marked “about” with a note that it may be higher, and never shown as 0. A request ModelGo refused outright, for example for lack of balance, says “Not charged”. Your ModelGo bill is what counts.

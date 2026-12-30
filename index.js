@@ -803,6 +803,7 @@ export function apply(ctx, config) {
       if (purpose !== COMPARE) return;
       signal?.throwIfAborted();
       if (!answersOn()) throw new LlmError('modelgo: answer comparison is off', 'OFF');
+      leaving.get(signal)?.();
     },
     onRefusal: ({ sessionId, rev, message, refusal, request }) => refusals.note({ sessionId }, message, refusal, request, rev),
     badges: (provider, resolved) => (provider === sites()[0].id ? badges(provider, resolved) : undefined),
@@ -1060,6 +1061,8 @@ export function apply(ctx, config) {
   // ------------------------------------------------- one question, several models
   // Only the page's own calls start one (lib/answer-compare.js); there is no tool.
   const answersOn = () => current().answerCompare?.enabled === true;
+  /** By the signal of a request: what to call when it goes out (`beforeSend`). */
+  const leaving = new WeakMap();
   /** What a model charges per million tokens now, for a prompt of this size, peak hours included; none when the price cannot be relied on. */
   const compareRates = (model, prompt = 1) => {
     try {
@@ -1086,10 +1089,13 @@ export function apply(ctx, config) {
   };
   const answers = new AnswerRuns({
     // Straight to this plugin's own adapter: nothing of DSH's or another plugin's adds to the request or sends it again.
-    ask: ({ model, question, cap, signal }) => adapter.stream({
-      provider: sites()[0].id, model, maxTokens: cap, purpose: COMPARE, signal,
-      messages: [createUserMessage({ content: [{ type: 'text', text: question }], source: { kind: 'user' } })],
-    }),
+    ask: ({ model, question, cap, signal, sending }) => {
+      leaving.set(signal, sending);
+      return adapter.stream({
+        provider: sites()[0].id, model, maxTokens: cap, purpose: COMPARE, signal,
+        messages: [createUserMessage({ content: [{ type: 'text', text: question }], source: { kind: 'user' } })],
+      });
+    },
     enabled: answersOn,
     rates: compareRates,
     models: compareModels,

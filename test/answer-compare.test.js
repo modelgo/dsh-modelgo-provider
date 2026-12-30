@@ -38,7 +38,7 @@ const make = (answers = {}, over = {}) => {
   const recorded = [];
   const errors = [];
   const runs = new AnswerRuns({
-    ask: (request) => { asked.push(request); return answers[request.model]?.(request) ?? (async function* plain() { yield { type: 'text-delta', text: `from ${request.model}` }; yield { type: 'usage', usage: usage() }; yield { type: 'finish', reason: { kind: 'stop' } }; })(); },
+    ask: (request) => { asked.push(request); if (!over.held?.includes(request.model)) request.sending?.(); return answers[request.model]?.(request) ?? (async function* plain() { yield { type: 'text-delta', text: `from ${request.model}` }; yield { type: 'usage', usage: usage() }; yield { type: 'finish', reason: { kind: 'stop' } }; })(); },
     rates: (model) => RATES[model], models: async () => ['a', 'b', 'c', 'yen', 'unpriced'],
     record: (row) => { recorded.push(row); return { cost: (row.usage.inputTokens * RATES[row.model].input + row.usage.outputTokens * RATES[row.model].output) / 1e6, currency: 'USD' }; },
     dir, onError: (error) => errors.push(error), ...over,
@@ -168,6 +168,29 @@ test('one can be stopped and the rest go on; what it wrote is counted as an esti
   assert.ok(b.cost.cost > 0, 'even with nothing received the question was sent');
   await new Promise((done) => setTimeout(done, 20));
   assert.equal(it.recorded.length, 2, 'the end of the aborted request is not counted again');
+});
+
+test('one that never went out is not counted and costs nothing, stopped or failed; its neighbour is counted as before', async () => {
+  const it = make({ a: hang(), b: hang(), c: async function* c() { throw Object.assign(new Error('the model list could not be read'), { code: 'TRANSPORT' }); } }, { held: ['a', 'c'] });
+  await it.start({ models: ['a', 'b', 'c'] });
+  await until(() => it.runs.view().entries[2].state === 'failed', 'the failure');
+  it.runs.stop(id(1));
+  const [a, b, c] = it.runs.view().entries;
+  assert.deepEqual([a.state, a.unsent, a.free, a.about, a.cost, a.output], ['stopped', true, true, false, undefined, 0]);
+  assert.deepEqual([c.state, c.unsent, c.free, c.about, c.cost], ['failed', true, true, false, undefined]);
+  assert.deepEqual([b.unsent, b.about], [undefined, true]);
+  assert.deepEqual(it.recorded.map((row) => row.model), ['b']);
+  assert.equal(make({}, { dir: it.dir }).runs.history()[0].entries[0].unsent, true, 'kept so');
+});
+
+test('a clock set back while the answers are written: no time is below nothing, and the comparison is still there after a restart', async () => {
+  let clock = Date.now();
+  const it = make({ a: async function* a() { clock -= 5000; yield { type: 'text-delta', text: 'late' }; yield { type: 'finish', reason: { kind: 'stop' } }; } }, { now: () => clock });
+  await it.start();
+  const run = await it.ended();
+  assert.deepEqual([run.elapsed, run.entries[0].firstMs, run.entries[0].outputMs, run.entries[0].ms], [0, 0, 0, 0]);
+  assert.ok(it.recorded.every(({ timing }) => timing.totalMs >= 0));
+  assert.equal(make({}, { dir: it.dir, now: () => clock + 10_000 }).runs.history().length, 1);
 });
 
 test('when the plugin is unloaded what is under way ends, counted and written down, and nothing new starts', async () => {
@@ -611,7 +634,8 @@ test('turned off while the key is read, before the start or on the way out, also
       const { run } = await until(async () => { const { value } = await plugin.call('answerState'); return !value.run?.running && value; }, 'the end');
       await new Promise((done) => setTimeout(done, 30));
       assert.equal(sent.length, 0, slow);
-      if (calls === 2) assert.deepEqual(run.entries.map(({ state, reason, free }) => [state, reason, free]), Array(2).fill(told ? ['stopped', undefined, false] : ['failed', 'off', true]));
+      if (calls === 2) assert.deepEqual(run.entries.map(({ state, reason, free }) => [state, reason, free]), Array(2).fill(told ? ['stopped', undefined, true] : ['failed', 'off', true]));
+      if (calls === 2) assert.deepEqual([run.entries.map(({ unsent, cost, about }) => [unsent, cost, about]), usageRows().length], [Array(2).fill([true, undefined, false]), 0], 'nothing was sent, so nothing is counted');
     }, { extra: { credentials } })();
   }
 });

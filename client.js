@@ -568,6 +568,7 @@ window.__ModuleLoader__.load({
       cmpDismiss: '收起',
       cmpTook: (s) => `${s} 秒`,
       cmpAbt: (price) => `约 ${price}`,
+      cmpHeld: '请先看一眼新价格，按钮马上可以点。',
       cmpNoCost: '费用未知',
       cmpCancelled: '已取消。',
       cmpInterrupted: 'DSH 停止或插件重新加载，这张没有等到结果。',
@@ -1417,6 +1418,7 @@ window.__ModuleLoader__.load({
       cmpDismiss: 'Close results',
       cmpTook: (s) => `${s} s`,
       cmpAbt: (price) => `about ${price}`,
+      cmpHeld: 'Check the new price first. The button is back in a moment.',
       cmpNoCost: 'cost unknown',
       cmpCancelled: 'Cancelled.',
       cmpInterrupted: 'DSH stopped or the plugin was reloaded before this image arrived.',
@@ -2144,6 +2146,7 @@ window.__ModuleLoader__.load({
       cmpDismiss: '結果を閉じる',
       cmpTook: (s) => `${s} 秒`,
       cmpAbt: (price) => `約 ${price}`,
+      cmpHeld: '新しい価格をご確認ください。ボタンはすぐに押せます。',
       cmpNoCost: '費用不明',
       cmpCancelled: 'キャンセルしました。',
       cmpInterrupted: 'DSH の停止またはプラグインの再読み込みにより、この画像を受け取れませんでした。',
@@ -2305,6 +2308,7 @@ window.__ModuleLoader__.load({
       cmpDismiss: '결과 닫기',
       cmpTook: (s) => `${s}초`,
       cmpAbt: (price) => `약 ${price}`,
+      cmpHeld: '새 가격을 먼저 확인하세요. 버튼은 곧 누를 수 있습니다.',
       cmpNoCost: '비용 알 수 없음',
       cmpCancelled: '취소했습니다.',
       cmpInterrupted: 'DSH가 중지되었거나 플러그인이 다시 로드되어 이 이미지를 받지 못했습니다.',
@@ -4504,6 +4508,36 @@ window.__ModuleLoader__.load({
       return { ...state, load, refresh };
     }
 
+    /** How long a price that has just changed stays on a button before the button can be pressed: longer than a double click. */
+    const PRICE_SEEN_MS = 1200;
+    /**
+     * The button that spends, held back after a click that was refused because its price or its models had changed: until the new
+     * price is there and has been on screen for a moment. Else the second half of a double click would accept it unseen.
+     * @param read - when the prices on screen were read; undefined while there are none to rely on.
+     * @param models - the chosen models, as one text: after one was gone, another choice brings another price.
+     */
+    function usePriceSeen(read, models) {
+      const [held, setHeld] = useState(undefined);
+      const now = useRef(read);
+      now.current = read;
+      const gone = useRef(undefined);
+      useEffect(() => { if (gone.current !== undefined && gone.current !== models) { gone.current = models; setHeld({}); } }, [models]);
+      useEffect(() => {
+        if (!held || read === undefined || held.old === read) return undefined;
+        const timer = setTimeout(() => setHeld(undefined), PRICE_SEEN_MS);
+        return () => clearTimeout(timer);
+      }, [held, read]);
+      return {
+        held: held !== undefined,
+        refused(code) {
+          if (!['PRICE_CHANGED', 'MODEL_GONE'].includes(code)) return;
+          gone.current = code === 'MODEL_GONE' ? models : undefined;
+          setHeld({ old: now.current });
+        },
+        started() { gone.current = undefined; },
+      };
+    }
+
     /** What stands in for a tab's content while there is none. */
     function Pending({ t, state }) {
       if (!state.error) return h('p', { className: 'mgo-empty', role: 'status' }, t.loading);
@@ -5470,21 +5504,28 @@ window.__ModuleLoader__.load({
       // Until the user chooses: the three that cost least, as long as they are offered.
       const cheapest = () => [...priced].sort((a, b) => a.quotes[shape].high - b.quotes[shape].high).slice(0, COMPARE_MAX).map((model) => model.id);
       const chosen = (picked ?? cheapest()).filter((id) => quoteOf(id));
+      const seen = usePriceSeen(state.busy || state.error || data?.pricesUnread ? undefined : state.at, chosen.join());
+      // Drawing again was refused for its price: the next one a picture shows is new.
+      const againMoved = useRef(false);
       const text = prompt.trim();
       const quotes = chosen.map(quoteOf);
       const total = quotes.length && quotes.every((quote) => quote.currency === quotes[0].currency)
         ? quotes.reduce((sum, quote) => ({ ...sum, low: sum.low + quote.low, high: sum.high + quote.high + (quote.perChar ?? 0) * text.length }), { currency: quotes[0].currency, low: 0, high: 0 }) : undefined;
       const start = async (payload) => {
-        if (busy || run?.running) return false;
+        if (busy || run?.running || (seen.held && !payload.again)) return false;
         setBusy(true);
         setMessage(undefined);
         try {
           const answer = await call('imageRunStart', { ...payload, id: newRunId() });
           setLost(false);
           setRun(answer);
+          seen.started();
+          againMoved.current = false;
           return true;
         } catch (error) {
           setMessage(t.cmpFail[error?.code] ?? (error?.code ? t.loadFailed(describe(t, error)) : t.cmpStartLost));
+          seen.refused(error?.code);
+          if (payload.again && error?.code === 'PRICE_CHANGED') againMoved.current = true;
           // The price or the models moved, or it may have started after all: shown as they are now.
           void state.load();
           return false;
@@ -5492,7 +5533,7 @@ window.__ModuleLoader__.load({
       };
       return {
         state, data, enabled, models, priced, quoteOf, chosen, total, prompt, setPrompt, shape, setShape, run, busy, lost, message,
-        available: data?.available === true,
+        available: data?.available === true, held: seen.held, againMoved,
         toggle: (on) => {
           setWanted(on);
           setMessage(undefined);
@@ -5563,8 +5604,8 @@ window.__ModuleLoader__.load({
           h('div', { className: 'mgo-cmp-shapes', role: 'group', 'aria-label': t.cmpShape }, ['square', 'landscape', 'portrait'].map((id) => h('button', {
             key: id, type: 'button', 'aria-pressed': shape === id, disabled: working, onClick: () => compare.setShape(id),
           }, h('i', { className: id, 'aria-hidden': true }), t.cmpShapes[id]))),
-          need ? h('span', { className: 'mgo-note' }, need) : null,
-          h('button', { type: 'button', className: 'mgo-btn primary', disabled: working || Boolean(need) || !total, onClick: compare.compare },
+          need ? h('span', { className: 'mgo-note' }, need) : compare.held ? h('span', { className: 'mgo-note' }, t.cmpHeld) : null,
+          h('button', { type: 'button', className: 'mgo-btn primary', disabled: working || Boolean(need) || !total || compare.held, onClick: compare.compare },
             busy ? t.cmpStarting : total && chosen.length > 1 ? t.cmpGo(chosen.length, priceRange(total, true)) : t.cmpGoIdle)),
         h('p', { key: 'once', className: 'mgo-note' }, t.cmpOnce),
       ];
@@ -5595,6 +5636,13 @@ window.__ModuleLoader__.load({
       const [busy, setBusy] = useState(false);
       const [missing, setMissing] = useState(false);
       useEffect(() => { setCopied(false); setAsking(false); setFailed(false); setMissing(false); dialog.current?.showModal(); }, [file]);
+      // After a refusal the new price is looked at first, from when it is here.
+      const [held, setHeld] = useState(() => compare.againMoved.current);
+      useEffect(() => {
+        if (!held || waiting) return undefined;
+        const timer = setTimeout(() => { compare.againMoved.current = false; setHeld(false); }, PRICE_SEEN_MS);
+        return () => clearTimeout(timer);
+      }, [held, waiting]);
       const close = () => dialog.current?.close();
       const remove = async () => {
         setBusy(true);
@@ -5609,7 +5657,7 @@ window.__ModuleLoader__.load({
             h('button', { type: 'button', className: 'mgo-btn', onClick: async () => setCopied(await copyText(record.prompt)) }, copied ? t.copied : t.artCopy)),
           h('p', null, record.prompt),
           h('p', { className: 'mgo-note' }, facts.filter(Boolean).join(' · '))) : missing ? null : h('p', { className: 'mgo-note' }, t.hisNone),
-        record ? h('p', { className: 'mgo-note' }, waiting ? t.loading : !again ? t.hisAgainOff : record.quote ? t.hisAgainNote : t.hisAgainNo) : null,
+        record ? h('p', { className: 'mgo-note' }, waiting ? t.loading : !again ? t.hisAgainOff : record.quote ? (held ? t.cmpHeld : t.hisAgainNote) : t.hisAgainNo) : null,
         asking ? h('p', { className: 'mgo-notice' }, t.hisDeleteNote) : null,
         failed ? h('p', { className: 'mgo-notice bad', role: 'alert' }, t.hisDeleteFail) : null,
         h('div', { className: 'mgo-row mgo-img-actions' },
@@ -5617,7 +5665,7 @@ window.__ModuleLoader__.load({
           missing ? null : h('a', { className: 'mgo-link', href: imageURL(file), download: file }, t.download),
           missing && !record ? null : h('button', { type: 'button', className: 'mgo-btn danger', disabled: busy, onClick: () => (asking ? void remove() : setAsking(true)) }, asking ? t.hisDeleteSure : t.hisDelete),
           asking ? h('button', { type: 'button', className: 'mgo-btn', onClick: () => setAsking(false) }, t.cancel) : null,
-          record?.quote && again && !asking ? h('button', { type: 'button', className: 'mgo-btn primary', disabled: compare.busy || Boolean(compare.run?.running), onClick: () => { close(); void compare.again(file, record.quote); } }, t.hisAgain(priceRange(record.quote, true))) : null,
+          record?.quote && again && !asking ? h('button', { type: 'button', className: 'mgo-btn primary', disabled: held || compare.busy || Boolean(compare.run?.running), onClick: () => { close(); void compare.again(file, record.quote); } }, t.hisAgain(priceRange(record.quote, true))) : null,
           asking ? null : h('button', { type: 'button', className: 'mgo-btn', onClick: close }, t.closeImage)));
     }
 
@@ -11459,6 +11507,7 @@ window.__ModuleLoader__.load({
         now: '这次的回答', stopAll: '全部停止', stop: '停止', waiting: '等待回答…', thinking: '正在思考…', total: (cost) => `合计约 ${cost}`, partial: '（不含还在写的）',
         first: '首字', ms: '总耗时', soFar: '已用时', length: '长度', cost: '费用', chars: (n) => `${n} 字`, tokens: (n) => `${n} tokens`, thought: (n) => `，思考 ${n}`, spent: (cost) => `约 ${cost}`, free: '没有计费', noAnswer: '—',
         guess: '没有收到用量，费用按已收到的文字估算，实际可能更高，以 ModelGo 账单为准。', cut: '写到了上限，回答可能不完整。', empty: '模型没有写出文字。',
+        held: '请先看一眼新价格，按钮马上可以点。', unsent: '这个请求没有发出。',
         stopped: '已停止。已经发出的请求仍可能计费。', interrupted: 'DSH 退出或插件重新加载时中断了。已经发出的请求仍可能计费。', elsewhere: '另一个 DSH 还在写。',
         go: '用这个继续', going: '正在打开…', goHint: '开一个新会话，选好这个模型，带上这次的问题和回答。这个模型也会成为新会话的默认模型。', noPlace: '还没有工作区，开不了新会话。请先在侧边栏新建一个工作区，再回来点“用这个继续”。', loose: '这个会话可能不在侧边栏的列表里，需要的话请先把内容存下来。', halfHere: '没能把回答带过来，这是一个空会话。输入框里没有问题的话，直接粘贴即可，已经复制好了。', goHalf: '没能把回答带过去，已改为开一个空会话。输入框里没有问题的话，直接粘贴即可，已经复制好了。', goMade: '新会话已经建好，但没能自动打开。请在侧边栏的会话列表里点开它，并选好模型。', goLost: '没能打开会话，请稍后再试。',
         old: '最近的对比', oldNote: '最近 20 次存在这台电脑上，包括问题和回答，不会上传。', noOld: '还没有更早的对比。', clear: '清空', clearSure: '确认全部删除', cancel: '取消', cleared: '已全部删除。', unsaved: '这次对比没能存到这台电脑，请检查磁盘空间。', retry: '重试', loading: '正在读取…',
@@ -11488,6 +11537,7 @@ window.__ModuleLoader__.load({
         now: 'Answers', stopAll: 'Stop all', stop: 'Stop', waiting: 'Waiting for an answer…', thinking: 'Thinking…', total: (cost) => `About ${cost} in total`, partial: ' (without answers still being written)',
         first: 'First text', ms: 'Total time', soFar: 'So far', length: 'Length', cost: 'Cost', chars: (n) => `${n} characters`, tokens: (n) => `${n} tokens`, thought: (n) => `, ${n} thinking`, spent: (cost) => `about ${cost}`, free: 'Not charged', noAnswer: '—',
         guess: 'No usage was received, so the cost is estimated from the text that arrived. It may be higher; your ModelGo bill is what counts.', cut: 'It reached the limit, so the answer may be incomplete.', empty: 'The model wrote no text.',
+        held: 'Check the new price first. The button is back in a moment.', unsent: 'This request was not sent.',
         stopped: 'Stopped. The request already sent may still be charged.', interrupted: 'Cut short when DSH quit or the plugin was reloaded. The request already sent may still be charged.', elsewhere: 'Another DSH is still writing this.',
         go: 'Continue with this', going: 'Opening…', goHint: 'Opens a new conversation with this model selected and this question and answer in it. The model also becomes the default for new conversations.', noPlace: 'There is no workspace yet, so no conversation can be opened. Create a workspace in the sidebar, then come back and choose “Continue with this”.', loose: 'This conversation may be missing from the list in the sidebar. Save what you need from it.', halfHere: 'The answer could not be brought along, so this conversation is empty. If the question is not in the message box, paste it: it has been copied.', goHalf: 'The answer could not be taken along, so an empty conversation was opened. If the question is not in the message box, paste it: it has been copied.', goMade: 'The new conversation was made but could not be opened from here. Open it from the list in the sidebar and choose the model there.', goLost: 'The conversation could not be opened. Try again later.',
         old: 'Recent comparisons', oldNote: 'The last 20 are kept on this computer, questions and answers included. They are not uploaded.', noOld: 'No earlier comparisons yet.', clear: 'Clear', clearSure: 'Yes, delete all', cancel: 'Cancel', cleared: 'All deleted.', unsaved: 'This comparison could not be saved on this computer. Check the disk space.', retry: 'Try again', loading: 'Loading…',
@@ -11517,6 +11567,7 @@ window.__ModuleLoader__.load({
         now: '今回の回答', stopAll: 'すべて停止', stop: '停止', waiting: '回答を待っています…', thinking: '思考中…', total: (cost) => `合計 約 ${cost}`, partial: '（作成中の回答を除く）',
         first: '最初の文字', ms: '合計時間', soFar: '経過時間', length: '長さ', cost: '費用', chars: (n) => `${n} 文字`, tokens: (n) => `${n} トークン`, thought: (n) => `、思考 ${n}`, spent: (cost) => `約 ${cost}`, free: '課金なし', noAnswer: '—',
         guess: '使用量が届かなかったため、受け取った文章から費用を推定しています。実際はこれより高いことがあります。ModelGo の請求書をご確認ください。', cut: '出力上限に達したため、回答が途中で終わっている可能性があります。', empty: 'モデルは文章を出力しませんでした。',
+        held: '新しい価格をご確認ください。ボタンはすぐに押せます。', unsent: 'このリクエストは送信していません。',
         stopped: '停止しました。送信済みのリクエストは課金されることがあります。', interrupted: 'DSH の終了かプラグインの再読み込みで中断しました。送信済みのリクエストは課金されることがあります。', elsewhere: '別の DSH がまだ作成中です。',
         go: 'これで続ける', going: '開いています…', goHint: 'このモデルを選んだ新しい会話を、今回の質問と回答が入った状態で開きます。このモデルは新しい会話の既定にもなります。', noPlace: 'ワークスペースがまだないため、会話を開けません。サイドバーでワークスペースを作成してから、もう一度「これで続ける」を押してください。', loose: 'この会話はサイドバーの一覧に表示されないことがあります。必要な内容は保存してください。', halfHere: '回答を引き継げなかったため、この会話は空です。入力欄に質問がなければ、コピー済みなので貼り付けてください。', goHalf: '回答を引き継げなかったため、空の会話を開きました。入力欄に質問がなければ、コピー済みなので貼り付けてください。', goMade: '新しい会話は作成しましたが、自動で開けませんでした。サイドバーの一覧から開き、モデルを選んでください。', goLost: '会話を開けませんでした。しばらくしてからお試しください。',
         old: '最近の比較', oldNote: '直近 20 回分を、質問と回答を含めてこのパソコンに保存します。アップロードはしません。', noOld: '以前の比較はまだありません。', clear: '消去', clearSure: 'すべて削除する', cancel: 'キャンセル', cleared: 'すべて削除しました。', unsaved: 'この比較をこのパソコンに保存できませんでした。ディスクの空き容量をご確認ください。', retry: '再試行', loading: '読み込み中…',
@@ -11546,6 +11597,7 @@ window.__ModuleLoader__.load({
         now: '이번 답변', stopAll: '모두 중지', stop: '중지', waiting: '답변을 기다리는 중…', thinking: '추론하는 중…', total: (cost) => `합계 약 ${cost}`, partial: ' (작성 중인 답변 제외)',
         first: '첫 글자', ms: '총 소요 시간', soFar: '경과 시간', length: '길이', cost: '비용', chars: (n) => `${n}자`, tokens: (n) => `${n}토큰`, thought: (n) => `, 추론 ${n}`, spent: (cost) => `약 ${cost}`, free: '요금 없음', noAnswer: '—',
         guess: '사용량을 받지 못해 도착한 글을 기준으로 비용을 추정했습니다. 실제로는 더 높을 수 있으니 ModelGo 청구서를 확인하세요.', cut: '최대 출력에 도달해 답변이 끝나지 않았을 수 있습니다.', empty: '모델이 글을 쓰지 않았습니다.',
+        held: '새 가격을 먼저 확인하세요. 버튼은 곧 누를 수 있습니다.', unsent: '이 요청은 보내지 않았습니다.',
         stopped: '중지했습니다. 이미 보낸 요청에는 요금이 부과될 수 있습니다.', interrupted: 'DSH가 종료되었거나 플러그인이 다시 로드되어 중단되었습니다. 이미 보낸 요청에는 요금이 부과될 수 있습니다.', elsewhere: '다른 DSH가 아직 작성 중입니다.',
         go: '이 모델로 계속', going: '여는 중…', goHint: '이 모델을 선택하고 이번 질문과 답변을 담은 새 대화를 엽니다. 이 모델은 새 대화의 기본 모델도 됩니다.', noPlace: '아직 워크스페이스가 없어 대화를 열 수 없습니다. 사이드바에서 워크스페이스를 만든 뒤 돌아와 “이 모델로 계속”을 누르세요.', loose: '이 대화는 사이드바 목록에 보이지 않을 수 있습니다. 필요한 내용은 저장해 두세요.', halfHere: '답변을 옮기지 못해 이 대화는 비어 있습니다. 입력란에 질문이 없으면 붙여 넣으세요. 이미 복사해 두었습니다.', goHalf: '답변을 옮기지 못해 빈 대화를 열었습니다. 입력란에 질문이 없으면 붙여 넣으세요. 이미 복사해 두었습니다.', goMade: '새 대화는 만들었지만 자동으로 열지 못했습니다. 사이드바 목록에서 열고 모델을 선택하세요.', goLost: '대화를 열지 못했습니다. 잠시 후 다시 시도하세요.',
         old: '최근 비교', oldNote: '최근 20회를 질문과 답변까지 이 컴퓨터에 저장합니다. 업로드하지 않습니다.', noOld: '이전 비교가 아직 없습니다.', clear: '지우기', clearSure: '모두 삭제', cancel: '취소', cleared: '모두 삭제했습니다.', unsaved: '이번 비교를 이 컴퓨터에 저장하지 못했습니다. 디스크 공간을 확인하세요.', retry: '다시 시도', loading: '불러오는 중…',
@@ -11658,7 +11710,7 @@ window.__ModuleLoader__.load({
       const live = running && !entry.elsewhere && !lost;
       const { cost } = entry;
       const count = (n) => n.toLocaleString();
-      const note = entry.elsewhere ? w.elsewhere : entry.state === 'stopped' ? w.stopped : entry.state === 'interrupted' ? w.interrupted : entry.state === 'failed' ? undefined : entry.cut ? w.cut : undefined;
+      const note = entry.elsewhere ? w.elsewhere : entry.unsent ? (entry.reason === 'off' ? undefined : w.unsent) : entry.state === 'stopped' ? w.stopped : entry.state === 'interrupted' ? w.interrupted : entry.state === 'failed' ? undefined : entry.cut ? w.cut : undefined;
       const fact = (name, value, more) => h('div', { key: name }, h('dt', null, name), h('dd', null, value, more ? h('span', null, more) : null));
       return h('article', { className: 'mgo-ans-one', 'aria-label': entry.model, 'aria-busy': live },
         h('div', { className: 'mgo-ans-head' },
@@ -11776,7 +11828,8 @@ window.__ModuleLoader__.load({
       const total = answerSum(picked.map(quoteFor));
       const { balance } = value ?? {};
       const poor = total && balance && balance.currency === total.currency && total.high > balance.amount;
-      const ready = Boolean(text) && text.length <= ANSWER_LONGEST && picked.length >= 2 && total && !running && !sending;
+      const seen = usePriceSeen(offer.busy || offer.error ? undefined : offer.at, picked.join());
+      const ready = !seen.held && Boolean(text) && text.length <= ANSWER_LONGEST && picked.length >= 2 && total && !running && !sending;
       const toggle = (id) => { setMessage(undefined); setChosen(picked.includes(id) ? picked.filter((one) => one !== id) : [...picked, id]); };
 
       const send = async () => {
@@ -11785,11 +11838,13 @@ window.__ModuleLoader__.load({
         const id = Array.from({ length: 16 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
         try {
           setRun(await call('answerStart', { id, question: text, models: picked, cap: limit, expect: total }));
+          seen.started();
           setListing(false);
           setStarted((n) => n + 1);
         } catch (error) {
           if (error?.code) {
             say(error);
+            seen.refused(error.code);
             // The price and the models on screen are out of date.
             if (['PRICE_CHANGED', 'MODEL_GONE'].includes(error.code)) setAgain((n) => n + 1);
             // Another window's: it is shown here, with the way to stop it.
@@ -11881,7 +11936,8 @@ window.__ModuleLoader__.load({
             poor ? h('p', { key: 'poor', className: 'mgo-notice warn' }, w.poor(money(balance.amount, balance.currency))) : null,
             // The prices on screen are old and the new ones cannot be had: no price is offered.
             offer.error ? h('div', { key: 'go', className: 'mgo-notice bad' }, h('span', { className: 'mgo-grow', role: 'alert' }, offerFailed), h('button', { type: 'button', className: 'mgo-btn', onClick: () => void offer.load() }, w.retry)) : h('div', { key: 'go', className: 'mgo-row' },
-              h('button', { type: 'button', className: 'mgo-btn primary', disabled: !ready, onClick: () => void send() }, sending ? w.sending : total && picked.length >= 2 ? w.send(picked.length, answerRange(total)) : w.sendPlain)),
+              h('button', { type: 'button', className: 'mgo-btn primary', disabled: !ready, onClick: () => void send() }, sending ? w.sending : total && picked.length >= 2 ? w.send(picked.length, answerRange(total)) : w.sendPlain),
+              seen.held ? h('span', { className: 'mgo-note' }, w.held) : null),
             h('p', { key: 'est', className: 'mgo-note' }, w.estimate),
             dearer.length ? h('p', { key: 'more', className: 'mgo-note' }, w.more(dearer.join(w.and))) : null,
           ];

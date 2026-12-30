@@ -220,6 +220,52 @@ test('a start that was refused says why in words, never the Host\'s, and shows t
   assert.match(lost.text(), /不确定有没有开始/);
 });
 
+/** What is due within `ms` happens. */
+const elapse = async (ui, ms) => { for (const timer of ui.timers.filter((t) => t.ms <= ms && !t.gone && !t.ran)) { timer.ran = true; timer.run(); } await ui.page.settle(); };
+const dearer = (ui) => () => { ui().state.compare = { ...ui().state.compare, models: MODELS.map((m) => ({ ...m, quotes: Object.fromEntries(Object.entries(m.quotes).map(([shape, q]) => [shape, { ...q, low: q.low * 3, high: q.high * 3 }])) })) }; return { ok: false, error: { code: 'modelgo/PRICE_CHANGED', message: 'x' } }; };
+
+test('the price has just changed: a double click does not start at the new one, which has to be seen first', async () => {
+  const held = { zh: /请先看一眼新价格/, en: /Check the new price first/, ja: /新しい価格をご確認ください/, ko: /새 가격을 먼저 확인하세요/ };
+  for (const lang of LANGS) {
+    for (const gap of [90, 350]) {
+      const ui = await open(lang, { start: dearer(() => ui) });
+      await ui.type('猫');
+      const before = textOf(ui.button(GO[lang]));
+      await ui.press(GO[lang]);
+      await elapse(ui, gap);
+      assert.notEqual(textOf(ui.button(GO[lang])), before);
+      assert.equal(ui.button(GO[lang]).props.disabled, true, `${gap} ms later`);
+      assert.match(ui.text(), held[lang]);
+      // A click that got through all the same.
+      ui.button(GO[lang]).props.onClick();
+      await ui.page.settle();
+      assert.equal(ui.sent('imageRunStart').length, 1);
+      await elapse(ui, 1500);
+      assert.equal(ui.button(GO[lang]).props.disabled, false);
+      assert.doesNotMatch(ui.text(), held[lang]);
+    }
+  }
+});
+
+test('drawing again: after a price that changed, the new one has to be seen first when the picture is opened again', async () => {
+  const ui = await open('zh', { start: dearer(() => ui) });
+  await ui.press(/^生成历史$/);
+  const look = async () => { ui.inTab((n) => n.type === 'button' && n.props.title === RECORD.prompt)[0].props.onClick(); await ui.page.settle(); };
+  await look();
+  assert.equal(ui.button(/^再画一次/).props.disabled, false, 'at first nothing is held back');
+  await ui.press(/^再画一次/);
+  ui.inTab((n) => n.type === 'dialog')[0]?.props.onClose();
+  await ui.page.settle();
+  await elapse(ui, 1500);
+  ui.state.history.records[FILES[0]] = { ...RECORD, quote: usd(0.045) };
+  await look();
+  for (const gap of [90, 350]) { await elapse(ui, gap); assert.equal(ui.button(/^再画一次，约 \$0\.045/).props.disabled, true, `${gap} ms later`); }
+  assert.match(textOf(ui.inTab((n) => n.type === 'dialog')), /请先看一眼新价格/);
+  await elapse(ui, 1500);
+  assert.equal(ui.button(/^再画一次/).props.disabled, false);
+  assert.equal(ui.sent('imageRunStart').length, 1);
+});
+
 test('cut short by DSH stopping: said, with the charge left open, until it is closed; also while the switch is off', async () => {
   const run = { id: 'b'.repeat(16), running: false, left: true, entries: [{ model: 'flux-3-1-image', state: 'interrupted', charged: true }, { model: 'gpt-image-dear', state: 'done' }] };
   const ui = await open('zh', { compare: { available: true, enabled: false, writable: true, run } });

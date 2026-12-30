@@ -226,6 +226,80 @@ test('every refusal has a sentence in every language, and the Host\'s own words 
   }
 });
 
+/** What is due within `ms` happens. */
+const elapse = async (ui, ms) => { for (const timer of ui.timers.filter((t) => t.ms <= ms && !t.gone && !t.ran)) { timer.ran = true; timer.run(); } await ui.page.settle(); };
+
+test('the price has just changed: a double click does not send at the new one, which has to be seen first', async () => {
+  const held = { zh: /请先看一眼新价格/, en: /Check the new price first/, ja: /新しい価格をご確認ください/, ko: /새 가격을 먼저 확인하세요/ };
+  for (const lang of LANGS) {
+    for (const gap of [90, 350]) {
+      const ui = await open(lang, { start: () => { ui.state.models = { ...ui.state.models, models: MODELS.map((m) => ({ ...m, rates: rates(m.rates.input * 10, m.rates.output * 10) })) }; ui.state.start = () => ({ ok: true, value: RUN() }); return { ok: false, error: { code: 'modelgo/PRICE_CHANGED', message: 'x' } }; } });
+      const button = () => ui.inTab((n, text) => n.type === 'button' && SEND[lang].test(text))[0];
+      await ui.go();
+      await ui.type('q');
+      const before = textOf(button());
+      await ui.press(SEND[lang]);
+      await elapse(ui, gap);
+      assert.notEqual(textOf(button()), before, 'the new price');
+      assert.equal(button().props.disabled, true, `${gap} ms later`);
+      assert.match(ui.text(), held[lang]);
+      assert.ok(ui.inTab((n) => n.props.role === 'alert').length, 'and why nothing was sent');
+      await elapse(ui, 1500);
+      assert.equal(button().props.disabled, false);
+      assert.doesNotMatch(ui.text(), held[lang]);
+      await ui.press(SEND[lang]);
+      assert.equal(ui.sent('answerStart').length, 2);
+    }
+  }
+});
+
+test('the pause counts from when the new price is on the button, however long that read takes', async () => {
+  let give;
+  const ui = await open('zh', { start: () => { ui.state.hold = { answerModels: new Promise((done) => { give = done; }) }; return { ok: false, error: { code: 'modelgo/PRICE_CHANGED', message: 'x' } }; } });
+  const button = () => ui.inTab((n, text) => n.type === 'button' && SEND.zh.test(text))[0];
+  await ui.go();
+  await ui.type('q');
+  await ui.press(SEND.zh);
+  await elapse(ui, 1500);
+  assert.equal(button().props.disabled, true, 'still the old price');
+  give();
+  await ui.page.settle();
+  assert.equal(button().props.disabled, true);
+  await elapse(ui, 1500);
+  assert.equal(button().props.disabled, false);
+});
+
+test('a model is gone and another one is chosen: its price has to be seen first too, and typing goes on without a pause', async () => {
+  const ui = await open('zh', { start: () => ({ ok: false, error: { code: 'modelgo/MODEL_GONE', message: 'x' } }) });
+  const button = () => ui.inTab((n, text) => n.type === 'button' && /^发给 \d 个模型/.test(text))[0];
+  await ui.go();
+  await ui.type('q');
+  await ui.press(SEND.zh);
+  await elapse(ui, 1500);
+  assert.equal(button().props.disabled, false);
+  ui.inTab((n) => n.type === 'input' && n.props['aria-label'] === 'gpt-5')[0].props.onChange();
+  await ui.page.settle();
+  assert.equal(button().props.disabled, true);
+  assert.match(ui.text(), /请先看一眼新价格/);
+  await elapse(ui, 1500);
+  assert.equal(button().props.disabled, false);
+  await ui.type('another question');
+  assert.equal(button().props.disabled, false);
+});
+
+test('a request that never went out: the card says so, and nothing of a charge', async () => {
+  for (const [lang, words, maybe] of [['zh', /这个请求没有发出/, /仍可能计费/], ['en', /This request was not sent/, /may still be charged/], ['ja', /このリクエストは送信していません/, /課金されることがあります/], ['ko', /이 요청은 보내지 않았습니다/, /부과될 수 있습니다/]]) {
+    for (const state of ['stopped', 'interrupted', 'failed']) {
+      const entry = { model: 'gpt-5', state, ...(state === 'failed' ? { reason: 'lost' } : {}), quote, text: '', thinking: 0, ms: 3, output: 0, free: true, about: false, unsent: true };
+      const ui = await open(lang, { answers: { available: true, enabled: true, writable: true }, run: RUN({ running: false, entries: [entry, RUN().entries[0]] }) });
+      await ui.go();
+      const card = textOf(ui.inTab((n) => n.type === 'article')[0]);
+      assert.match(card, words, `${lang} ${state}`);
+      assert.doesNotMatch(card, maybe);
+    }
+  }
+});
+
 test('a reply that never came: when the run did start it is shown, not sent again', async () => {
   let started;
   const ui = await open('zh', { start: (payload) => { started = payload.id; ui.state.run = RUN({ id: started }); return { ok: false, error: { message: 'socket hang up' } }; } });
