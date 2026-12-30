@@ -337,6 +337,128 @@ test('the switch says what it means; on, there is a start button and the day\'s 
   assert.equal(it.tracks[0].stopped, true, 'switched off, the call is over here too');
 });
 
+const DOCK = 'conversation.input.dock#@model-go/dsh-modelgo-provider/start-model';
+const callButton = (main) => main.find((node, text) => node.type === 'button' && text === '开始通话')[0];
+const KEYED = { models: { available: true, stamp: 's', models: [{ id: 'm1', name: 'm1', shown: true }] }, usable: { count: 1 } };
+
+test('a new conversation, with nothing said in it, is one a call can take place in', async () => {
+  const it = await page({ header: false });
+  const { main } = await section(it);
+  assert.equal(callButton(main).props.disabled, true);
+  await it.client.mount(DOCK, { sessionId: 's7' }).settle();
+  await main.settle();
+  assert.equal(callButton(main).props.disabled, false);
+  callButton(main).props.onClick({ isTrusted: true });
+  await turns();
+  assert.equal(it.fetches[0].body.payload.sessionId, 's7');
+});
+
+const READY = { ...KEYED, firstChat: { yours: { mine: true, id: 'm1', name: 'm1' } } };
+/** A page with no conversation and a default model that works, on its own clock. */
+const without = async (more = {}) => {
+  const at = { now: 1_800_000_000_000 };
+  const timers = [];
+  const it = await page({
+    header: false, answers: READY, sessionList: { getSnapshot: () => ({ byId: { old: { blank: false }, other: { blank: true }, new: { blank: true } } }), subscribe: () => () => {} }, clock: () => at.now,
+    timers: { setTimeout: (run, ms) => { timers.push({ run, at: at.now + ms }); return timers.length; }, clearTimeout: (id) => { if (timers[id - 1]) timers[id - 1].run = undefined; } }, ...more,
+  });
+  const drawn = await section(it);
+  return Object.assign(it, drawn, {
+    press: async (...event) => { callButton(drawn.main).props.onClick(...(event.length ? event : [{ isTrusted: true }])); await turns(); await drawn.main.settle(); },
+    draw: async (sessionId) => { const row = it.client.mount(DOCK, { sessionId }); await row.settle(); await turns(); await drawn.main.settle(); return row; },
+    later: async (ms) => { at.now += ms; for (const timer of timers.filter((one) => one.run && one.at <= at.now)) { const { run } = timer; timer.run = undefined; run(); } await drawn.main.settle(); },
+    asked: () => [it.tracks.length, it.fetches.map(({ body }) => body.payload.sessionId)],
+  });
+};
+
+test('no conversation yet, but a default model that works: the call opens one the host names, and starts in that one alone, once', async () => {
+  const it = await without({ naming: true });
+  assert.match(wordsOf(it.card), /会打开一个新会话，在里面通话/);
+  assert.equal(callButton(it.main).props.disabled, false);
+  await it.press();
+  assert.equal(it.started, 1);
+  assert.equal(callButton(it.main), undefined, 'the button says it is opening one');
+  const waits = it.main.find((node, text) => node.type === 'button' && /正在打开新会话/.test(text))[0];
+  assert.equal(waits.props.disabled, true);
+  waits.props.onClick({ isTrusted: true });
+  assert.equal(it.started, 1, 'a second click opens no second one');
+  it.name('new');
+  await it.draw('new');
+  assert.deepEqual(it.asked(), [1, ['new']]);
+  await it.draw('new');
+  assert.deepEqual(it.asked(), [1, ['new']], 'once');
+});
+
+test('where the host does not say which conversation it opens, no call starts by itself: the click is made there', async () => {
+  const it = await without();
+  assert.match(wordsOf(it.card), /会打开一个新会话，请在那里再点一次“开始通话”/);
+  await it.press();
+  await it.press().catch(() => {});
+  assert.equal(it.started, 1);
+  await it.draw('old');
+  const row = await it.draw('other');
+  assert.deepEqual(it.asked(), [0, []]);
+  assert.match(row.text(), /新会话已经打开/);
+  const go = row.find((node, text) => node.type === 'button' && text === '开始通话')[0];
+  go.props.onClick({ isTrusted: false });
+  await turns();
+  assert.deepEqual(it.asked(), [0, []]);
+  go.props.onClick({ isTrusted: true });
+  await turns();
+  await row.settle();
+  assert.deepEqual(it.asked(), [1, ['other']]);
+  assert.equal(row.text(), '');
+  // Over again: what led to that call is not said a second time.
+  await it.say({ t: 'hello', callId: 'c1' });
+  await it.click('结束通话');
+  await turns();
+  await it.bar.settle();
+  await row.settle();
+  assert.equal(row.text(), '');
+});
+
+test('a call that waits for its conversation is off with the switch, after twenty seconds, and when the page or the way there is left', async () => {
+  const ends = {
+    switch: async (it) => { it.main.find((node) => node.props.id === 'mgo-voice-switch')[0].props.onChange({ target: { checked: false } }); await it.main.settle(); it.name('new'); },
+    time: async (it) => { it.name('new'); await it.later(20_001); assert.equal(callButton(it.main).props.disabled, false); },
+    page: async (it) => { it.main.unmount(); it.name('new'); },
+    another: async (it) => { it.name('new'); await it.client.mount(DOCK, { sessionId: 'old' }).settle(); },
+    hidden: async (it) => { it.name('new'); it.client.hidden(); },
+  };
+  for (const [name, end] of Object.entries(ends)) {
+    const it = await without({ naming: true });
+    await it.press();
+    await end(it);
+    await it.client.mount(DOCK, { sessionId: 'new' }).settle();
+    await turns();
+    assert.deepEqual(it.asked(), [0, []], name);
+  }
+  const off = await without();
+  await off.press();
+  off.main.find((node) => node.props.id === 'mgo-voice-switch')[0].props.onChange({ target: { checked: false } });
+  await off.main.settle();
+  assert.equal((await off.draw('new')).text(), '');
+});
+
+test('a click made by a script opens no conversation and no microphone', async () => {
+  for (const event of [undefined, {}, { isTrusted: false }, { isTrusted: true, nativeEvent: { isTrusted: false } }]) {
+    const it = await without({ naming: true });
+    await it.press(event);
+    assert.equal(it.started, undefined);
+    const head = await page();
+    head.button.find((node) => node.type === 'button')[0].props.onClick(event);
+    await turns();
+    assert.equal(head.tracks.length, 0);
+  }
+});
+
+test('no conversation and no default model that works: the button is off, with why and what to do beside it', async () => {
+  const it = await page({ header: false, answers: { ...KEYED, firstChat: { model: { id: 'm1', name: 'm1' } } } });
+  const { main, card } = await section(it);
+  assert.equal(callButton(main).props.disabled, true);
+  assert.match(wordsOf(card), /还没有能用的默认模型。先到“模型管理”选一个模型，点“开始会话”，再回来开始通话/);
+});
+
 test('what was read before the switch was moved does not move it back', async () => {
   const it = await page({ enabled: false });
   let arrive;

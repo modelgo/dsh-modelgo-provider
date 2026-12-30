@@ -85,6 +85,7 @@ export MODELGO_API_KEY=mgk_...
 | ⏰ **Avoid peak-hour prices** | Tells you when the conversation's model is in peak hours, and which models cost less right now. |
 | 🎨 **Generate images in a conversation** | Turn it on in the **Images** tab, then ask for a picture; off by default, and **every image is charged**. You can also have 2–3 models draw one prompt and compare them side by side. |
 | 🎙️ **Hand over tasks by talking** | **Voice call**: talk, and interrupt at any time; off by default, turned on in the **Usage** tab, and **charged by use**. |
+| 👁️ **Screenshots for models that cannot see** | A model that sees describes the picture to the current one; off by default, turned on in the **Models** tab, and **charged by use**. |
 | 🩺 **Find out why a model does not work** | **Self-check and updates**, at the foot of the **Usage** tab, goes through the network, key and models, and says what to do next. |
 | 🔄 **Update the plugin** | The page says when a new version is out, and two clicks install it; automatic updates are off by default. |
 

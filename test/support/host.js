@@ -19,7 +19,7 @@ const STUBS = {
     export const createUserMessage = (input) => Object.freeze({ id: 'note', role: 'user', ...input });
     export const RetryPolicySchema = {};
     export const attributionHeaders = () => ({ 'user-agent': 'deepseek-harness/' + (globalThis.mockDshVersion ?? '0.3.0-rc.3') + ' (+https://example.invalid)' + (globalThis.mockDshProfile ? ' dsh-profile/' + globalThis.mockDshProfile : '') });
-    export const resolveImageAttachmentAccess = () => undefined;
+    export const resolveImageAttachmentAccess = (attachments, map, ref) => { const host = attachments.imageHostPath?.(ref); const readonlyPath = host && map(host); return readonlyPath ? { readonlyPath } : undefined; };
     export const resolveRetryPolicy = (policy) => policy;`,
   '@deepseek-ai/dsh-credentials': 'export const credentialRef = (name) => name;',
   '@deepseek-ai/dsh-llm-pi-ai': 'export class PiAiAdapter { constructor(config) { this.config = config; } }',

@@ -11,12 +11,18 @@
 - 🆕 Images can be deleted in **History**, along with their record.
 - ⚡ 20 example prompts instead of 4, with **Next** to move through them. The **Images** tab is now in Japanese and Korean too.
 - ⚡ FLUX in chat: a size in pixels such as `1024x1024` is now stopped before it is sent, at no charge, and the model is told which aspect ratios, resolutions and qualities it can use instead. Ratio and resolution could not be set for FLUX before.
+- 🆕 **Pictures for models that cannot see** (off by default, **Models** tab): paste screenshots to text-only models like DeepSeek V4 Pro. A ModelGo model gets and describes each new picture of the turn: one more call each, its cost under the reply.
 - 🆕 With a key saved, one click on **Chat with …** opens a session with a model selected; **Choose another model** is beside it. A default of yours that works is used. If no recommended model does, **Choose models** says how to pick one.
-- 🆕 If you never chose a default and no other provider is added or set up, a recommended ModelGo model becomes the default for new sessions: after you save a key or open DSH’s page, once per profile. In **New session**, send once the model name shows.
+- 🆕 If you never chose a default and no other provider is added or set up, a recommended ModelGo model becomes the default for new sessions: after you save a key, open DSH’s page or top up, once per profile. In **New session**, send once the model name shows.
 - ⚡ The key field is now at the top of the page, in view without scrolling. The result or the error appears right under it, and screen readers announce it.
 - ⚡ When a key cannot be saved, the page says so and why: incomplete or deleted, no permission, a server problem, or no connection. Saved on two pages of one DSH, the later key holds. If the model list fails, see **Details**.
 - 🆕 When the key stops working in a conversation, a note under the reply says why and takes you to **Replace key**.
 - ⚡ With no usage recorded yet, the **Voice call** card is below the button that starts a conversation.
+- 🆕 The page tells you early when your balance may not cover one request, and Pick by use lists the models it covers first. Requests are never stopped. Nothing is shown where the balance cannot be seen.
+- 🆕 When a request needs more than your balance, the note gives both amounts, and **Continue with …** retries with a model you can afford. A used-up balance, money on hold, a limit and a billing outage are each explained.
+- 🆕 When you come back from **Top up**, the plugin checks your available balance for up to 5 minutes and says when it has gone up, and that you can try again only where it is certain to be enough.
+- 🐞 Voice calls now work in a new, empty session. With a default model that works, **Start call** works with no session open: it opens a new one, where you may have to click once more.
+- 🐞 Calls that failed without any usage, for example for lack of balance, no longer count among the calls compared with official prices or those without a price. Amounts are unchanged.
 - 🆕 Voice calls (still off by default) have a microphone switch. Once it says "Not listening", only silence is sent; until then, words from before your click may still go out. Not on within 5 seconds, it is off again: [Privacy](privacy.en.md#voice-calls).
 - 🐞 Voice calls: the floating bar's stop stays usable longer as an answer ends; restarted, the bar leaves other windows of an app it had recognised; stop without a voice task leaves typed work alone; network errors no longer show a wrong microphone state.
 - 👉 After the update, reload open DSH pages before you start a voice call. An old page cannot start one and asks you to reload.

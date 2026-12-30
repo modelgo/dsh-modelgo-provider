@@ -37,9 +37,9 @@ import { providerAddresses, providerKinds } from './lib/insight-provider.js';
 import { InsightStore, LISTS_MS } from './lib/insight-store.js';
 import { PriceHistory } from './lib/insight-price.js';
 import { TEAM_CHARS, TEAM_MAX, TEAM_MS, sessionInsight, summarizeInsight, teamMember, topOf } from './lib/insight-summary.js';
-import { KeyInfo } from './lib/key-info.js';
+import { KeyInfo, spendable } from './lib/key-info.js';
 import { Refusals } from './lib/refusal.js';
-import { FirstNote, defaultListed, defaultNow, firstModel, loadFirstChatRule, othersInstalled, othersWork, setDefault } from './lib/first-chat.js';
+import { FirstNote, defaultListed, defaultNow, firstModel, loadFirstChatRule, modelWithin, othersInstalled, othersWork, setAside, setDefault } from './lib/first-chat.js';
 import { SeenModels } from './lib/new-models.js';
 import { createPanel, panelRoutes } from './lib/panel.js';
 import { isDefaultPicker, isShown, normalizePicker, presentModels } from './lib/picker.js';
@@ -56,6 +56,8 @@ import { startBar } from './lib/voice-bar.js';
 import { IDLE_SECONDS, Voice } from './lib/voice.js';
 import { VoiceGate, isVoiceTask } from './lib/voice-gate.js';
 import { noteFor } from './lib/voice-words.js';
+import { PER_TURN, PREFERRED, Rival, SETTLE_MS, Vision, eyeOf, rivalIn } from './lib/vision.js';
+import { VisionStore } from './lib/vision-store.js';
 
 /** The account's home directory, whatever HOME says here: a new terminal starts from this one. */
 const userHome = () => { try { return os.userInfo().homedir; } catch { return undefined; } };
@@ -73,10 +75,14 @@ const PRICE_LOOK_MS = 60 * 60 * 1000;
 const OFFICIAL_PRICES = new URL('./data/official-prices.json', import.meta.url);
 const RECOMMENDATIONS = new URL('./data/recommendations.json', import.meta.url);
 const FIRST_CHAT = new URL('./data/first-chat.json', import.meta.url);
+/** A balance older than this is asked for again when a call was refused. */
+const LEFT_MS = 30 * 1000;
 /** A model list this old still says what can be used now, for the page's main button. */
 const FIRST_LIST_MS = 60 * 1000;
-/** How long prices are waited for before the first model is picked without them. */
+/** How long prices and the balance are waited for before the first model is picked without them. */
 const FIRST_PRICES_MS = 3000;
+/** The same for the balance when DSH's page just opened: asked for with the model list, it seldom takes longer than that. */
+const FIRST_LEFT_MS = 700;
 
 /** The currency most of a table's prices are in: the site's (undefined for an empty table). */
 function siteCurrencyOf(prices) {
@@ -136,6 +142,12 @@ export const Config = z.object({
   imageCompare: z.object({
     enabled: z.boolean().default(false).description('On the Images tab: draw one prompt with two or three models at once, started only by your click and charged per picture. Also keeps each picture\'s prompt, model and parameters beside it on this computer, for the ones made in conversations too.'),
   }).description('Image comparison and prompt history.'),
+  vision: z.object({
+    enabled: z.boolean().default(false).description('Let models that take no pictures work with them: each picture of the current turn is sent once, with the user\'s words of that turn, to the ModelGo model chosen here, and what that one writes about it goes to the conversation\'s model instead. One more call per new picture, charged by use. Models that take pictures are not changed.'),
+    model: z.string().description('The model that looks at the pictures. Empty picks the first of the plugin\'s own choices the key can use and the user has not hidden.'),
+    perTurn: z.number().step(1).min(PER_TURN.min).max(PER_TURN.max).default(PER_TURN.default).description('The most pictures looked at in one turn of a conversation, so that a task cannot go on spending on them.'),
+    instead: z.boolean().default(false).description('Do this also while another plugin offers the same models with pictures. That plugin\'s entries for them can stop working.'),
+  }).description('Pictures for models that cannot see.'),
   pricing: z.object({
     enabled: z.boolean().default(true).description('Read ModelGo\'s published prices from the site\'s public catalog (no key is sent) to estimate what each call costs. Estimated at ModelGo\'s published prices, not your actual bill. Your ModelGo bill is what counts.'),
     catalogURL: z.string().description('Catalog address; empty picks the one that matches the site address.'),
@@ -464,10 +476,10 @@ export function apply(ctx, config) {
   };
 
   /** The models one site serves for this key, resolved to pi-ai models. */
-  const modelsFor = async (site, apiKey, { signal } = {}) => {
+  const modelsFor = async (site, apiKey, { signal, force } = {}) => {
     const explicit = site.models;
     let listed;
-    try { listed = await listFor(site, apiKey, { signal }); } catch (error) { if (!explicit.length || signal?.aborted) throw error; }
+    try { listed = await listFor(site, apiKey, { signal, force }); } catch (error) { if (!explicit.length || signal?.aborted) throw error; }
     const byId = new Map((listed?.entries ?? []).map((entry) => [entry.id, entry]));
     const wanted = explicit.length
       ? explicit.map((override) => ({ entry: byId.get(override.id) ?? { id: override.id }, override }))
@@ -496,6 +508,7 @@ export function apply(ctx, config) {
       apiKeyRef: credentialRef(site.apiKeyEnv),
       requireApiKey,
       models: async (opts) => modelsFor(site, await requireApiKey(), opts),
+      rev: async () => keyInfo.rev(site, await requireApiKey()),
     };
   };
 
@@ -507,6 +520,53 @@ export function apply(ctx, config) {
   // Models by use, shipped with the plugin; read once. No list, nothing recommended.
   let recommendationList;
   const recommendations = () => (recommendationList ??= { list: loadRecommendations(RECOMMENDATIONS) }).list;
+  // What picks it, shipped with the plugin (data/first-chat.json); read once.
+  let firstRule;
+  /** What the key may still spend (lib/key-info.js `spendable`), or undefined when that is not known. */
+  const leftNow = async (site, options) => spendable(await keyInfo.get(site, await keyFor(site), options));
+  /** The same for picking a first model, which does not wait longer than `ms`: undefined where it takes too long or cannot be read. */
+  const leftSoon = (site, ms, options) => Promise.race([leftNow(site, options).catch(() => undefined), sleep(ms, undefined, { ref: false })]);
+  /** What one request to a model sets aside now, `{ amount, currency }`, or undefined without a price or a size. An estimate: ModelGo does not say. */
+  const reserveOf = ({ id, items, table, inputTokens, maxTokens }) => {
+    const found = items.find(({ model }) => model.id === id);
+    const price = table?.prices?.[id];
+    if (!found || !price || !(inputTokens > 0)) return undefined;
+    const amount = setAside({ price, maxTokens: Math.min(maxTokens ?? found.model.maxTokens, found.ceiling ?? Infinity), inputTokens, time: Date.now() });
+    return Number.isFinite(amount) ? { amount, currency: price.currency ?? 'USD' } : undefined;
+  };
+  /**
+   * The figures of a call the balance or a limit did not cover: `available` (the balance), `left` (what can be spent), `need`
+   * (about what that request sets aside), `model`, and `other`, a recommended model that what is left covers. Each is left out
+   * where it is not known. `enough`: what is left covers the call by now, or the estimate is too low; no `need` then, as it
+   * would contradict the refusal. `changed`: the call was sent with another key or to another site, and nothing is said of it.
+   */
+  const shortfall = async (where, text, { signal, fresh = false } = {}) => {
+    const noted = refusals.find(where, text);
+    if (!noted) return {};
+    const site = structuredClone(sites()[0]);
+    const key = await keyFor(site).catch(() => undefined);
+    const rev = key ? keyInfo.rev(site, key) : undefined;
+    if (!rev || noted.rev !== rev) return { changed: true };
+    const answer = await keyInfo.get(site, key, { signal, maxAgeMs: LEFT_MS }).catch(() => ({}));
+    const left = spendable(answer);
+    const available = answer.state === 'ok' ? answer.info?.balance?.available : undefined;
+    const known = { rev, ...(available === undefined ? {} : { available }), ...(left ? { left } : {}) };
+    if (!noted.request) return known;
+    firstRule ??= { rule: loadFirstChatRule(FIRST_CHAT) };
+    const { request } = noted;
+    const url = pricesUrl(site);
+    const [{ items, served }, table] = await Promise.all([
+      modelsFor(site, key, { signal, force: fresh }),
+      url ? pricing.get(site.id, url, { signal }).catch(() => undefined) : undefined,
+    ]);
+    const need = reserveOf({ id: request.model, items, table, ...request });
+    if (!left || !need || left.currency !== need.currency) return { ...known, model: request.model };
+    if (left.canSpend >= need.amount) return { ...known, model: request.model, enough: true };
+    const stands = await standing(site);
+    const picker = pickerFor(site.id);
+    const other = modelWithin({ canSpend: left.canSpend, request, rule: firstRule.rule?.currency === left.currency ? firstRule.rule : undefined, list: recommendations(), models: items.map(({ model, ceiling }) => ({ ...model, ceiling })), served, table, shown: (id) => isShown(picker, id, stands) });
+    return { ...known, model: request.model, need, ...(other ? { other: { id: other.id, name: picker.names[other.id] || other.name } } : {}) };
+  };
   /** Whether calls to a site can be made at all: it is on, and DSH routes to it. */
   const routed = (site) => site.enabled && registeredRoutes.includes(site.id);
   /** Prices to choose a first model by: those of today, waited for a little if `wait`; else undefined, and the ones shipped with the list count. */
@@ -521,19 +581,21 @@ export function apply(ctx, config) {
    * as the site gives it: `options` say how old one may be (lib/catalog.js `get`), and with `wait: false` that prices are not
    * waited for. Throws when it cannot be read.
    */
-  let firstRule;
   const firstModelNow = async (site, { wait = true, ...options }) => {
     firstRule ??= { rule: loadFirstChatRule(FIRST_CHAT) };
     const apiKey = await keyFor(site);
+    const leftAsked = leftSoon(site, wait ? FIRST_PRICES_MS : FIRST_LEFT_MS, { signal: options.signal });
     const served = (await listFor(site, apiKey, options)).entries.filter(isChatModel).map((entry) => entry.id);
     const { items } = await modelsFor(site, apiKey, { signal: options.signal });
-    const [table, known] = await Promise.all([pricesOfToday(site, wait), standing(site)]);
+    const [table, known, left] = await Promise.all([pricesOfToday(site, wait), standing(site), leftAsked]);
     const picker = pickerFor(site.id);
+    const { rule } = firstRule;
     const shown = (id) => isShown(picker, id, known);
     return {
       offered: (id) => served.includes(id) && shown(id) && items.some(({ model }) => model.id === id && model.input.includes('text')),
+      reserve: (id) => reserveOf({ id, items, table, inputTokens: rule?.inputTokens }),
       names: new Map(items.map(({ model }) => [model.id, picker.names[model.id] || model.name || model.id])),
-      first: firstModel({ rule: firstRule.rule, list: recommendations(), models: items.map(({ model }) => model), served, table, shown }),
+      first: firstModel({ rule, list: recommendations(), models: items.map(({ model }) => model), served, table, shown, canSpend: left?.currency === rule?.currency ? left?.canSpend : undefined }),
     };
   };
   /** The package behind an entry of DSH's configuration; undefined where DSH does not say. */
@@ -541,7 +603,7 @@ export function apply(ctx, config) {
   const dshModels = () => ({ settings: ctx.get('settings'), credentials: ctx.get('credentials'), llm: ctx.llm, account: ctx.get('deepseekAccount'), ref: credentialRef, packageOf, own: sites().map((site) => site.id) });
   /**
    * Someone with a key who never chose a model, and has only DSH's own providers besides, without a key, gets one for new
-   * conversations. Asked for by a page only: once a key was saved there, and once when DSH's chat page opens (`opened`), for a
+   * conversations. Asked for by a page only: once a key was saved there, once a top-up was seen there, and once when DSH's chat page opens (`opened`), for a
    * key saved before; someone may write at once then, so new prices are not waited for. DSH's settings service writes it, as
    * when a model is picked in a conversation. Once per profile at most, and whatever is not certain leaves the default alone:
    * the main button does without it.
@@ -567,7 +629,8 @@ export function apply(ctx, config) {
       const others = await othersWork(host);
       if (others !== 'no') return others === 'unsure' ? { later: true } : {};
       const { first, names } = await listed;
-      if (!first) return {};
+      // One the balance does not cover is nobody's default: it is picked once there is a balance for it.
+      if (!first || first.short) return {};
       // All of it once more after the waiting, the default last: from there to the write nothing is waited for.
       const still = await othersWork(dshModels());
       if (still !== 'no') return still === 'unsure' ? { later: true } : {};
@@ -596,9 +659,10 @@ export function apply(ctx, config) {
     const now = defaultNow(host);
     if (now && now.selection.provider !== site.id && await defaultListed(host, now)) return { yours: { mine: false, id: now.selection.model, name: now.selection.model } };
     if (!routed(site)) return { off: true };
-    const { offered, names, first } = await firstModelNow(site, { signal, maxAgeMs: FIRST_LIST_MS });
-    if (now?.selection.provider === site.id && offered(now.selection.model)) return { yours: { mine: true, id: now.selection.model, name: names.get(now.selection.model) ?? now.selection.model } };
-    return first ? { model: { id: first.id, name: names.get(first.id) ?? first.name }, ...(now?.chosen && now.selection.model ? { instead: now.selection.model } : {}) } : {};
+    const { offered, names, first, reserve } = await firstModelNow(site, { signal, maxAgeMs: FIRST_LIST_MS });
+    const sets = (id) => { const amount = reserve(id); return amount ? { reserve: amount } : {}; };
+    if (now?.selection.provider === site.id && offered(now.selection.model)) return { yours: { mine: true, id: now.selection.model, name: names.get(now.selection.model) ?? now.selection.model, ...sets(now.selection.model) } };
+    return first ? { model: { id: first.id, name: names.get(first.id) ?? first.name, ...sets(first.id), ...(first.short ? { short: true } : {}) }, ...(now?.chosen && now.selection.model ? { instead: now.selection.model } : {}) } : {};
   };
   // The models already seen on the Models tab, one list per site, beside the price cache (lib/new-models.js).
   const seenModels = new SeenModels(path.join(dataDir, `seen-models-${sites()[0].id}.json`));
@@ -656,12 +720,68 @@ export function apply(ctx, config) {
     if (!last?.rows?.some((row) => row.id === model) || JSON.parse(last.shown).includes(model)) return;
     onPrices(siteId).catch((error) => ctx.logger.warn(error));
   };
-  ctx.on('agent/created', () => { for (const { id } of sites()) for (const model of selectedNow(id)) recheck(id, model); });
+  ctx.on('agent/created', () => { rival.settle(); lookForRival(); for (const { id } of sites()) for (const model of selectedNow(id)) recheck(id, model); });
 
   // ModelGo calls in flight: an automatic update waits until there are none (lib/updates.js).
   // Counts from the load: what ran before a reload is not known here (see Activity).
   const activity = new Activity(undefined, { since: Date.now() });
+  // Each profile installs its own copy from its own registry, so each keeps its own update record.
+  // DSH's launcher names the profile in its User-Agent (`dsh-profile/<name>`, percent-encoded), DSH 0.2.1
+  // only by where the plugin is installed under this DSH home (see profileOf). A name that is not a plain
+  // file name is hashed, an unknown one gets a record of its own (profileKeyOf); it never leaves this computer.
+  const realHome = (() => { try { return realpathSync(dshHome); } catch { return dshHome; } })();
+  const profileName = profileOf({ userAgent: attributionHeaders()['user-agent'], file: fileURLToPath(import.meta.url), home: realHome });
+  const profileKey = profileKeyOf(profileName);
+
+  // ------------------------------------------ pictures for models that cannot see
+  // Off until the user turns it on; off, no model is announced differently and no request is changed (lib/vision.js).
+  const visionConfig = () => {
+    const { enabled, model, perTurn, instead } = current().vision ?? {};
+    const most = Number.isInteger(perTurn) ? perTurn : PER_TURN.default;
+    return { enabled: enabled === true, model: model || undefined, instead: instead === true, perTurn: Math.min(PER_TURN.max, Math.max(PER_TURN.min, most)) };
+  };
+  const modelsChanged = () => { for (const { id } of sites()) { try { ctx.emit('llm/models-updated', id); } catch (error) { ctx.logger.warn(error); } } };
+  const visionLog = (error) => { if (error?.code !== 'MISSING_CREDENTIAL') ctx.logger.warn(`modelgo: pictures: ${redact(error?.code ?? error?.message ?? error)}`); };
+  const rival = new Rival({
+    file: path.join(dataDir, `vision-${profileKey}.json`),
+    look: async () => {
+      const { items } = await capture(sites()[0].id).models({ signal: lifetime.signal });
+      return rivalIn(ctx.llm, { own: sites().map((site) => site.id), blind: new Set(items.filter(({ model }) => !model.input.includes('image')).map(({ model }) => model.id)) });
+    },
+    chosen: () => visionConfig().instead,
+    changed: modelsChanged,
+    onError: visionLog,
+  });
+  const lookForRival = async () => { if (visionConfig().enabled) await rival.check(); };
+  // Taken out of the picker by the user, not merely left out by default.
+  const hiddenByUser = (id) => !isShown(pickerFor(sites()[0].id), id);
+  const vision = new Vision({ config: visionConfig, rival, hidden: hiddenByUser, store: new VisionStore({ file: path.join(dataDir, 'vision.jsonl'), onError: visionLog }) });
+  let visionWas = JSON.stringify(visionConfig());
+  const obeyVision = async () => {
+    const was = JSON.parse(visionWas);
+    const now = visionConfig();
+    if (visionWas !== (visionWas = JSON.stringify(now))) {
+      if (was.enabled && !now.enabled) await rival.forget();
+      modelsChanged();
+    }
+    await lookForRival();
+  };
+  // On from the start: looked at once more when every plugin has had time to load, for a host where no conversation is opened.
+  if (visionConfig().enabled) {
+    ctx.effect(() => {
+      const timer = setTimeout(() => void lookForRival(), SETTLE_MS + 500);
+      timer.unref?.();
+      return () => clearTimeout(timer);
+    });
+  }
+  const imageAccess = (attachments, ref) => resolveImageAttachmentAccess(attachments, (hostPath) => ctx.get('fs')?.processPathFromHostPath(hostPath), ref);
+  /** Where a picture is kept, for programs of a conversation; undefined where DSH has no such file for them. */
+  const pictureFile = (ref) => {
+    const attachments = ctx.get('attachments');
+    try { return attachments && imageAccess(attachments, ref)?.readonlyPath; } catch { return undefined; }
+  };
   const adapter = new ModelGoAdapter({
+    vision,
     beginCall: () => activity.begin(),
     site: siteFor,
     capture,
@@ -672,10 +792,11 @@ export function apply(ctx, config) {
     retryPolicy: () => resolveRetryPolicy(current().retryPolicy, 'modelgo retryPolicy'),
     streamIdleTimeoutMs: () => current().streamIdleTimeoutMs ?? 300_000,
     onUsage,
-    onRefusal: ({ sessionId, message, refusal }) => refusals.note({ sessionId }, message, refusal),
+    onRefusal: ({ sessionId, rev, message, refusal, request }) => refusals.note({ sessionId }, message, refusal, request, rev),
     badges: (provider, resolved) => (provider === sites()[0].id ? badges(provider, resolved) : undefined),
     resolveAttachments: () => ctx.get('attachments'),
-    resolveImageAccess: (attachments, ref) => resolveImageAttachmentAccess(attachments, (hostPath) => ctx.get('fs')?.processPathFromHostPath(hostPath), ref),
+    pictureFile,
+    resolveImageAccess: imageAccess,
   });
 
   // ------------------------------------------------------------ provider routes
@@ -731,6 +852,7 @@ export function apply(ctx, config) {
     directory?.(); directory = undefined; directoryKey = undefined;
   });
   ctx.on('llm/adapters-updated', () => {
+    void lookForRival();
     const routes = sites().filter((site) => site.enabled).map((site) => site.id);
     if (routes.length !== registeredRoutes.length || routes.some((r, i) => r !== registeredRoutes[i])) ensureRegistration();
   });
@@ -751,6 +873,7 @@ export function apply(ctx, config) {
     try { ensureRegistration(); } catch (error) { ctx.logger.error(error); }
     syncImageTool();
     void obeyInsight();
+    void obeyVision();
     if (voiceConfig().enabled) void voice.showBar(); else voice.close();
     if (shownPickers !== (shownPickers = pickers())) {
       for (const site of sites()) { try { ctx.emit('llm/models-updated', site.id); } catch (error) { ctx.logger.warn(error); } }
@@ -922,13 +1045,6 @@ export function apply(ctx, config) {
 
   // ----------------------------------------------------------- plugin updates
   // The host's plugin manager does the installing; this only decides when (lib/updates.js).
-  // Each profile installs its own copy from its own registry, so each keeps its own update record.
-  // DSH's launcher names the profile in its User-Agent (`dsh-profile/<name>`, percent-encoded), DSH 0.2.1
-  // only by where the plugin is installed under this DSH home (see profileOf). A name that is not a plain
-  // file name is hashed, an unknown one gets a record of its own (profileKeyOf); it never leaves this computer.
-  const realHome = (() => { try { return realpathSync(dshHome); } catch { return dshHome; } })();
-  const profileName = profileOf({ userAgent: attributionHeaders()['user-agent'], file: fileURLToPath(import.meta.url), home: realHome });
-  const profileKey = profileKeyOf(profileName);
   // Where the host has no version list: whether this profile depends on the plugin by an npm version,
   // not a folder, a tarball or a Git address (`file:`, `link:`, a URL), which "uninstall and install again" does not fit.
   const installedFromNpm = () => {
@@ -1037,7 +1153,7 @@ export function apply(ctx, config) {
     callId: () => voice.call?.id,
   });
   // The task's state is what DSH writes down about the session, nothing else (lib/voice-task.js).
-  ctx.on('session/event', (session, event) => { gate.sessionEvent(session, event); voice.sessionEvent(session, event); });
+  ctx.on('session/event', (session, event) => { vision.sessionEvent(session?.id, event); gate.sessionEvent(session, event); voice.sessionEvent(session, event); });
   ctx.on('tools/pre-execute', (exec, next) => gate.preExecute(exec, next));
   ctx.on('tools/result', (exec, result) => { gate.result(exec, result); });
   // What the main model should know about a task given by voice goes in behind it, folded away like DSH's own context.
@@ -1099,6 +1215,9 @@ export function apply(ctx, config) {
     recommendations,
     firstChat,
     setFirst,
+    shortfall,
+    // For the recommended models: what a usual first question sets aside with each.
+    reserve: (id, items, table) => { firstRule ??= { rule: loadFirstChatRule(FIRST_CHAT) }; return reserveOf({ id, items, table, inputTokens: firstRule.rule?.inputTokens }); },
     announcements: async (site) => {
       const url = announcementsUrlFor(site.baseURL, current().pricing?.catalogURL);
       if (!url) return undefined;
@@ -1197,6 +1316,19 @@ export function apply(ctx, config) {
       clear: () => insight.clear(),
       off: insightOff,
       obey: obeyInsight,
+    },
+    vision: {
+      config: visionConfig,
+      /** Whether another plugin is in the way now; the user is on the page, so every plugin has loaded. */
+      rival: async () => { rival.settle(); await lookForRival(); return visionConfig().enabled && !rival.clear() && rival.there(); },
+      /** Another plugin could not say which models it has: nothing is read until it does. */
+      unsure: () => visionConfig().enabled && rival.unsure(),
+      eyeOf: (items, model) => eyeOf(items, model, hiddenByUser),
+      preferred: PREFERRED,
+      obey: obeyVision,
+      kept: async () => { await vision.store.sync(); return vision.store.readings.size; },
+      said: (sessionId) => vision.said(sessionId),
+      clear: () => vision.clear(),
     },
     settings: () => ctx.get('settings'),
     settingsNs,

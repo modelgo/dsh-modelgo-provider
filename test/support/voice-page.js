@@ -10,9 +10,10 @@ export const task = (more = {}) => ({ state: 'running', open: true, title: 'æŸ¥é
 
 /**
  * A page with a microphone the test speaks into, a loudspeaker it reads, and a Host whose lines it writes, or with a real
- * one: `host` ({ open(payload, signal), answer(name, payload) }).
+ * one: `host` ({ open(payload, signal), answer(name, payload) }). `header: false`: no conversation with a header was opened. `answers`: what
+ * the rest of the page is told, by the name of the call. `naming`: the host names the conversation it opens, when `it.name(id)` says.
  */
-export async function page({ enabled = true, lang = 'zh', deny, session = {}, undeclared, browser = true, info = {}, acts = {}, insecure, timers, windowMore, clock, host, worklet } = {}) {
+export async function page({ worklet, enabled = true, lang = 'zh', deny, session = {}, undeclared, browser = true, info = {}, acts = {}, insecure, timers, windowMore, clock, host, header = true, answers = {}, sessionList, naming } = {}) {
   const it = { contexts: [], tracks: [], played: [], prompts: [], cancels: [], fetches: [], lines: undefined, now: 0 };
   /** The page's own recorder, as the browser would run it beside the page: what goes between them waits its turn. */
   class AudioWorkletNode {
@@ -59,9 +60,12 @@ export async function page({ enabled = true, lang = 'zh', deny, session = {}, un
     return new Response(body, { headers: { 'content-type': 'application/x-ndjson' } });
   };
   const client = loadClient({
-    lang, services: ['connection', 'uiConversation', 'uiWorkspace'], ...(undeclared ? { undeclared } : {}),
+    lang, services: ['connection', 'uiConversation', 'uiWorkspace', ...(sessionList ? ['sessions'] : []), ...(naming ? ['workspaces'] : [])], ...(undeclared ? { undeclared } : {}),
     session: session && { prompt: async (request) => { it.prompts.push(structuredClone(request)); return { ok: true, value: {} }; }, cancel: async (request) => { it.cancels.push(structuredClone(request)); return { ok: true }; }, ...session },
-    workspace: { startSession() {}, openSession: (id) => { it.opened = id; } },
+    ...(sessionList ? { sessionList } : {}),
+    workspace: { startSession() { it.started = (it.started ?? 0) + 1; }, openSession: (id) => { it.opened = id; },
+      ...(naming ? { openWorkspace: (_id, beforeOpen) => { it.started = (it.started ?? 0) + 1; return new Promise((done) => { it.name = (id) => { beforeOpen(id); done(); }; }); } } : {}) },
+    ...(naming ? { workspaces: { list: { getSnapshot: () => ({ phase: 'ready', items: [{ workspaceId: 'w', sessionIds: [] }] }) } } } : {}),
     ...(insecure ? { windowMore: { isSecureContext: false } } : {}), ...(timers ? { timers } : {}), ...(clock ? { clock } : {}), ...(windowMore ? { hasFocus: windowMore.hasFocus } : {}),
     ...(browser ? { mediaDevices, globals: { AudioContext, fetch, atob, btoa, TextDecoder, Blob, Uint8Array, Int16Array, Float32Array, ...(worklet ? { AudioWorkletNode, URL: Object.assign(class extends URL {}, { createObjectURL: (blob) => { it.code = blob; return 'blob:x'; }, revokeObjectURL() {} }) } : {}), ...timers } } : {}),
     answer: async (name, payload) => {
@@ -69,6 +73,7 @@ export async function page({ enabled = true, lang = 'zh', deny, session = {}, un
       if (name === 'voiceInfo') return { ok: true, value: { available: true, supported: true, writable: true, enabled, idleSeconds: 90, today: { usd: 0, uncounted: 0, calls: 0 }, ...info } };
       if (host && ['voiceAct', 'voiceSound'].includes(name)) return host.answer(name, payload);
       if (name === 'voiceAct' && acts[payload.action]) return acts[payload.action]();
+      if (Object.hasOwn(answers, name)) return { ok: true, value: answers[name] };
       // Where the card goes depends on whether anything was called yet.
       if (name === 'usage') return { ok: true, value: { enabled: false } };
       // The rest of the page is still being read: this test is not about it.
@@ -77,7 +82,7 @@ export async function page({ enabled = true, lang = 'zh', deny, session = {}, un
     },
   });
   Object.assign(it, { client, acts: () => client.calls.filter((call) => call.method === 'modelgo.voiceAct').map((call) => call.payload), sounds: () => client.calls.filter((call) => call.method === 'modelgo.voiceSound').map((call) => call.payload) });
-  if (client.slots.has(BUTTON)) { it.button = client.mount(BUTTON, { sessionId: 's1' }); await it.button.settle(); }
+  if (header && client.slots.has(BUTTON)) { it.button = client.mount(BUTTON, { sessionId: 's1' }); await it.button.settle(); }
   if (client.slots.has(BAR)) { it.bar = client.mount(BAR); await it.bar.settle(); }
   it.say = async (...lines) => { for (const line of lines) it.lines.enqueue(new TextEncoder().encode(`${JSON.stringify(line)}\n`)); await turns(); await it.bar.settle(); };
   it.click = async (words) => { const [button] = it.bar.find((node, text) => node.type === 'button' && (text === words || node.props['aria-label'] === words)); assert.ok(button, `no button "${words}" in: ${it.bar.text()}`); button.props.onClick({ isTrusted: true }); await turns(); await it.bar.settle(); };

@@ -63,3 +63,14 @@ test('a net zero is zero, in the totals and turn by turn; a real tiny difference
     assert.deepEqual([...new Set(lines)], [expected], `${what}: every place on the tab`);
   }
 });
+
+test('a call that failed before any usage is a call made, but not one compared, nor one without a price', () => {
+  const none = { i: 0, x: 'error', xc: 'BILLING', d: 400 };
+  const rows = [row({ oc: 0.15 }), row({ oc: 0.15 }), row({ ...none, oc: 0, c: 0, peak: 2 }), row({ ...none, c: undefined, cur: undefined }), row({ x: 'aborted', oc: 0.15 })];
+  const sum = summarize(rows, { now, range: 'all', currency: 'USD', price: () => undefined });
+  assert.deepEqual([sum.total.calls, sum.total.unpriced, sum.total.savedUnknown, sum.total.cacheCalls], [5, 0, 0, 0]);
+  // One stopped midway was used, and counts.
+  assert.deepEqual([sum.vsOfficial.calls, sum.vsOfficial.uncounted, sum.rules.peak.calls], [3, 0, 0]);
+  assert.deepEqual([sum.bySession[0].vsOfficial.calls, sum.bySession[0].unpriced, sum.byModel[0].unpriced], [3, 0, 0]);
+  assert.ok(Math.abs(sum.vsOfficial.saved - 0.15) < 1e-12);
+});

@@ -174,7 +174,7 @@ test('two or three models: a fourth cannot be chosen, one alone is not enough', 
 
 test('while they are made: progress by the second, each one\'s own state, and a cancel that says it may be charged', async () => {
   for (const [lang, progress, cancel, topup, maybe, free] of [
-    ['zh', /已完成 2 \/ 3|2 ?\/ ?3/, /^取消未完成的$/, /余额不足/, /可能已经计费/, /这张没有计费/], ['en', /2 of 3 done, 4 s so far/, /^Cancel the rest$/, /balance is too low/, /may have been charged/, /was not charged/],
+    ['zh', /已完成 2 \/ 3|2 ?\/ ?3/, /^取消未完成的$/, /余额或额度不够画这张图/, /可能已经计费/, /这张没有计费/], ['en', /2 of 3 done, 4 s so far/, /^Cancel the rest$/, /balance or a limit does not cover this image/, /may have been charged/, /was not charged/],
     ['ja', /3 枚中 2 枚完了、4 秒/, /^残りをキャンセル$/, /残高/, /課金された可能性|課金されている可能性/, /課金されていません/], ['ko', /3장 중 2장/, /^나머지 취소$|취소/, /잔액/, /청구되었을 수|과금되었을 수|요금이 .*수 있/, /요금이 (청구|부과)되지|과금되지/]]) {
     const ui = await open(lang);
     await ui.type('a cat');
