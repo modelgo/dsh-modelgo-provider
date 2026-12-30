@@ -132,7 +132,7 @@ test('under a reply: a call that failed but was charged says what it cost; what 
     [[call(1000), sum({ failed: { empty: 1 } })], /看图： 没看成，但看图模型已经收费：约 \$0\.0004[\s\S]*1 张图没看成：看图模型没有给出内容/, /Pictures: +not read, but the model that looks was paid: about \$0\.0004/],
     [[call(1000), call(1000), sum({ read: 1, failed: { empty: 1 } })], /看了 1 张 · 约 \$0\.0008（含没看成但已收费的）/, /looked at 1 · about \$0\.0008 \(with what failed but was charged\)/],
     [[sum({ read: 1 })], /看了 1 张 · 没有再花钱/, /looked at 1 · at no further cost/],
-    [[call(0), sum({ failed: { funds: 1 } })], /^(?!.*(收费|没有价格数据)).*1 张图没看成：余额或额度不足/s, /^(?!.*(was paid|no price)).*1 picture was not read: your balance/s],
+    [[call(0), sum({ failed: { funds: 1 } })], /^(?!.*(收费|没有价格数据)).*1 张图没看成：余额或额度不够看这张图。补足后重新发送.*被其他进行中的请求占用，等它们结束再发/s, /^(?!.*(was paid|no price)).*1 picture was not read: your balance.*wait until they have finished/s],
   ];
   for (const [rows, zh, en] of cases) for (const [lang, words] of [['zh', zh], ['en', en]]) {
     const { client } = await open({ enabled: true }, { lang, said: { on: true, rows } });
