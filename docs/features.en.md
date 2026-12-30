@@ -80,6 +80,20 @@ An image can take from several seconds to several minutes, depending on the mode
   <img alt="A conversation asking for a drawing of an orange cat on a windowsill, with the generated picture, its file name, size and a Download link under it" src="images/screenshot-image-en-light.png" width="100%">
 </picture>
 
+## Pictures for models that cannot see
+
+Models that take text only, such as DeepSeek V4 Pro and GLM-5.3, normally turn pictures away. Turn on **Pictures for models that cannot see** in the **Models** tab and you can paste a screenshot and ask, and the `read_image` tool works too: the plugin first sends the picture and your message to a ModelGo model that can see, which copies the text and describes the rest, and then gives those notes to the current model.
+
+- **Who it is for.** Only chat models that take no pictures. Models that can see still look for themselves, and turning the switch off puts everything back at once.
+- **Which model looks.** `deepseek-flash` by default. On 2026-12-30 we tried 10 pictures of our own (errors, code, a table, mixed Chinese and English, charts, a form, a log in small print), twice each: it copied most exactly, in about 6 seconds and for about $0.0002 a picture outside peak hours. If your key cannot use it, `qwen4-35b-a3b` and then `glm-5.3-flash` take its place, or choose any model that can see.
+- **What it costs.** One more call per new picture; the card gives the rough cost at the price now. The same picture with the same message is charged once, also after a restart; with another message it is looked at again. At most 10 pictures per turn (`vision.perTurn`).
+- **Where you see it.** Under the reply: which model looked at how many pictures and for about how much, included in the turn's cost. **Usage** lists the calls under the model that looked, as “reading a picture”.
+- **When it fails.** The conversation goes on, and the line under the reply says why and what to do. A paid request is never retried by itself; send the picture again to have it looked at again.
+- **Which pictures.** PNG, JPEG, WebP and GIF, as DSH takes them; DSH shrinks large ones first. Other formats such as BMP are attached by DSH as ordinary files and are not looked at.
+- **When another plugin already does this.** This one holds back and asks you on the card which of the two to use.
+
+The current model gets a description. Details can be missing, so it is no good for comparing pixels or counting tiny things. Text in a picture is passed on as material, marked as not being instructions. Who gets the picture and what stays on your computer: [Network and privacy](privacy.en.md#pictures-for-models-that-cannot-see).
+
 ## Logos and discounts in the model picker
 
 In a conversation’s model picker and on its model button, every ModelGo model has its vendor’s logo beside its name; “New” and discount labels appear only while cost estimates are on and the catalog has the data for them (DSH 0.2.2 or later). “New” and the discount follow the same rules as on the Models tab.

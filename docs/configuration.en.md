@@ -37,6 +37,10 @@ Everything is optional. Override the plugin row in your profile's `cordis.patch.
 | `voice.quick` | `true` | During a call, open applications and websites, search and change the volume as soon as you say so, without the main model and without a click; only when DSH and its window are on the same Mac (see [Network and privacy](privacy.en.md#voice-calls)) |
 | `voice.bar` | `true` | During a call, while another app is in front, show a floating bar at the top right of the screen: the current step and a stop button; only when DSH and its window are on the same Mac (see [Network and privacy](privacy.en.md#voice-calls)) |
 | `voice.idleSeconds` | `90` | Seconds of silence after which a call turns the microphone off and disconnects, 60–300 |
+| `vision.enabled` | `false` | **Pictures for models that cannot see**: a picture given to such a model goes, with your message, to a model that can see and writes down what is in it; one more call per new picture, charged by use (see [Network and privacy](privacy.en.md#pictures-for-models-that-cannot-see)) |
+| `vision.model` | automatic | The model that looks; when empty, the first of the plugin's recommended models your key can use |
+| `vision.perTurn` | `10` | The most new pictures looked at in one turn, 1–50 |
+| `vision.instead` | `false` | Whether to use this one although another plugin already gives these models pictures; written by the plugin page |
 | `pricing.catalogURL` | by site | Price catalog address; empty picks the one matching the site address |
 | `catalogTtlMs` | `600000` | How long a fetched model list is reused |
 | `streamIdleTimeoutMs` | `300000` | Abort a stream that stays silent this long |

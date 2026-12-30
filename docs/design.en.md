@@ -6,7 +6,7 @@
 
 | Principle | What it means in practice |
 |---|---|
-| **Content is not rewritten** | Prompts, tool calls and answers go through the pi-ai adapter that DSH ships. The plugin does not edit them and never swaps the model you picked. Only when you turn on the image tool does DSH also offer that tool to the model. |
+| **Content is not rewritten** | Prompts, tool calls and answers go through the pi-ai adapter that DSH ships. The plugin does not edit them and never swaps the model you picked. Only when you turn on the image tool does DSH also offer that tool to the model. The one exception is **Pictures for models that cannot see**, once you turn it on: a picture for a model that takes none is replaced by what another model wrote about it. |
 | **The key lives only in the DSH credential store** | A key saved in the UI goes to the DSH credential store only: never to a config file, never shown again. Error messages show it as `mgk_<redacted>`, and the self-check's diagnostics leave it out. With `MODELGO_API_KEY`, the key stays in your own environment. |
 | **Protocols are passed through as is** | Each model is called on the protocol the site offers for it: Anthropic Messages for Claude, OpenAI Chat Completions for other chat models, OpenAI Responses for a model offered on nothing else, an image protocol for image models. The plugin never translates one into the other. |
 
@@ -16,7 +16,7 @@
 - **Possibly fewer reasoning levels than the vendor documents.** Only the levels listed and tested in `data/model-profiles.json` are offered. A model that is new on ModelGo and not yet listed offers none; add them with `reasoningLevels`.
 - **Context length has a fallback.** Taken from what ModelGo publishes, then from the plugin's built-in data, then 128K. Override it with `contextWindow`.
 - **Output is capped at 32,768 tokens by default.** ModelGo does not yet publish per-model output limits. When DSH sets none either, the plugin uses 32,768 (half the context window for small models), which can be lower than the vendor's limit. Raise it with `maxTokens`; [Maximum output](configuration.en.md#maximum-output-maxtokens) says how far.
-- **Images you send are shrunk first.** Only models that ModelGo marks as accepting images take them. Each image is reduced to about 1 MB and about 2048×2048 pixels, with at most 50 per request, so very large images can lose detail.
+- **Images you send are shrunk first.** Only models that ModelGo marks as accepting images take them. Each image is reduced to about 1 MB and about 2048×2048 pixels, with at most 50 per request, so very large images can lose detail. Other models need [Pictures for models that cannot see](features.en.md#pictures-for-models-that-cannot-see) and get a description in words.
 - **The image tool works from text only.** No reference images and no editing. The conversation model gets the file's location, not the picture, so it cannot describe the result.
 - **A lost image request may still be charged.** The plugin waits up to 10 minutes. If the connection drops or times out, the image may have been made and charged anyway; the tool tells the model to ask you before trying again.
 - **Some image models add a watermark.** Seedream images carry the site's default "AI-generated" mark (written in Chinese), and the plugin leaves it in place.

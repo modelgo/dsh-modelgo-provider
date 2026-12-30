@@ -17,6 +17,7 @@
  *   a huge maxTokens    → held to the ceiling on both protocols, one cap in each request
  *   refused for money   → asked once, and recorded under the same code on both protocols
  *   image tool on       → the tool is offered, by itself or to `run_code` programs (DSH's Agent mode), runs, and saves the picture
+ *   pictures for models that cannot see → read_image works for one, the picture goes to the seeing model only, once
  *   a fixed temperature → another plugin's call with temperature 0.2 reaches kimi-k3.2-flash without it, gpt-5 with it
  *   list prices         → read from the mock catalog without the key, kept on disk
  *   session logs        → the Insight reader, inside the host and from the files, agrees with the usage records
@@ -36,13 +37,15 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { summarizeInsight } from '../lib/insight-summary.js';
-import { MOCK_KEY, imageToolIn, startMockGateway } from './mock-gateway.mjs';
+import { MOCK_KEY, imageToolIn, samplePng, startMockGateway } from './mock-gateway.mjs';
 import { pack } from './pack.mjs';
 
 const exec = promisify(execFile);
 const [dshBin, ...dshArgs] = (process.env.DSH_BIN ?? 'dsh').split(' ');
 let refuse;
-const mock = await startMockGateway({ refuse: () => refuse, thinkMs: 60, usage: { input: 5, cached: 7, written: 40, output: 9, reasoning: 2 } });
+let chat;
+const BLIND = 'deepseek-v4-pro';
+const mock = await startMockGateway({ refuse: () => refuse, chat: (body) => chat?.(body), models: ['gpt-5', 'claude-sonnet-5', 'kimi-k3.2-flash', BLIND], listing: { [BLIND]: { input_modalities: ['text'] } }, thinkMs: 60, usage: { input: 5, cached: 7, written: 40, output: 9, reasoning: 2 } });
 const { origin, seen } = mock;
 
 const root = await mkdtemp(path.join(os.tmpdir(), 'dsh-modelgo-e2e-'));
@@ -51,13 +54,14 @@ await mkdir(work);
 const env = { ...process.env, DSH_HOME: path.join(root, 'dsh-home'), NO_COLOR: '1', MODELGO_API_KEY: MOCK_KEY };
 const dsh = (args) => exec(dshBin, [...dshArgs, ...args], { env, cwd: work, maxBuffer: 64 * 1024 * 1024, timeout: 120_000 });
 const patchFile = path.join(env.DSH_HOME, 'profiles', 'headless', 'cordis.patch.yml');
-const configure = (model, { picker, imageTool, models, pickerMarks } = {}) => writeFile(patchFile, [
+const configure = (model, { picker, imageTool, models, pickerMarks, vision } = {}) => writeFile(patchFile, [
   '- id: modelgo',
   '  config:',
   '    sites:',
   `      modelgo: ${JSON.stringify({ baseURL: origin, ...(picker ? { picker } : {}), ...(models ? { models } : {}) })}`,
   ...(pickerMarks !== undefined ? [`    pickerMarks: ${JSON.stringify(pickerMarks)}`] : []),
   ...(imageTool ? [`    imageTool: ${JSON.stringify(imageTool)}`] : []),
+  ...(vision ? [`    vision: ${JSON.stringify(vision)}`] : []),
   '- id: agent-default-model',
   `  config: { provider: modelgo, model: ${model} }`,
   '',
@@ -185,6 +189,27 @@ try {
   const off = await task('image tool off', 'draw a sunset');
   assert.ok(off.calls.every((s) => !imageToolIn(s.body) && s.route === '/v1/chat/completions'), 'switched off again, the tool must be gone');
   console.log('ok: switched off again, the tool is gone');
+
+  // A model that takes no pictures reads one from disk: DSH's own check lets it, and only the seeing model gets the picture.
+  await writeFile(path.join(work, 'shot.png'), samplePng(320, 200));
+  chat = (body) => {
+    if (!body.tools?.length) return { text: body.model === 'gpt-5' ? 'notes: a green hill' : 'title' };
+    if (body.messages.some((m) => m.role === 'tool')) return { text: 'vision-done' };
+    const args = { file_path: path.join(work, 'shot.png') };
+    return { call: body.tools.some((tool) => tool.function.name === 'read_image') ? { name: 'read_image', args } : { name: 'run_code', args: { code: `inspect(await tools.read_image(${JSON.stringify(args)}));`, description: 'Look at the picture' } } };
+  };
+  for (const enabled of [true, false]) {
+    await configure(BLIND, { vision: { enabled, model: 'gpt-5' } });
+    const { stdout, output, calls } = await task(`pictures ${enabled ? 'on' : 'off'}`, 'What is in shot.png?');
+    assert.match(stdout, /vision-done/, `the turn did not finish.\n${output.slice(-2000)}`);
+    const withPicture = calls.filter(({ body }) => /data:image|"type":"image/.test(JSON.stringify(body))).map(({ model }) => model);
+    assert.deepEqual(withPicture, enabled ? ['gpt-5'] : [], `who got the picture.\n${output.slice(-2000)}`);
+    const told = JSON.stringify(calls.filter(({ model, tools }) => model === BLIND && tools.length).at(-1).body.messages);
+    assert.equal(told.includes('notes: a green hill'), enabled, told.slice(-1500));
+    if (enabled) assert.deepEqual((await recorded()).filter((row) => row.p === 'modelgo-vision').map((row) => row.m), ['gpt-5'], 'the reading is in the usage records');
+    console.log(enabled ? `ok: ${BLIND} reads a picture through gpt-5: one call, recorded` : 'ok: switched off again, no picture goes anywhere');
+  }
+  chat = undefined;
 
   // Another plugin's calls through DSH's model service, as an extension makes them. The mock refuses kimi-k3 models any temperature but 1.
   await configure('kimi-k3.2-flash');
