@@ -899,6 +899,76 @@ test('pictures a program made stay under the reply of their turn', async () => {
   assert.equal(old.text(), '', 'a host without session views');
 });
 
+test('a conversation opened with several replies that have pictures shows each of them', async () => {
+  const files = [FILE, FILE.replace('a1b2c3', 'd4e5f6'), FILE.replace('a1b2c3', '0a0b0c')];
+  const events = files.flatMap((file, i) => [
+    { seq: i * 3 + 1, type: 'turn/start', data: { turn: i + 1 } },
+    { seq: i * 3 + 2, type: 'tool/call', data: { turn: i + 1, callId: `p${i}`, name: 'run_code' } },
+    { seq: i * 3 + 3, type: 'tool/ptc-dispatch', data: { rootCallId: `p${i}`, parentCallId: `p${i}`, subCallId: `p${i}:ptc:1`, name: 'modelgo_generate_image', arguments: {}, isError: false, content: result(SAVED.replaceAll(FILE, file)).content } },
+  ]);
+  const client = loadClient({ events: { s1: events } });
+  const replies = files.map((_, i) => client.mount(TAIL, { sessionId: 's1', turn: { turn: i + 1, data: new Map() } }));
+  // As React does it: all are drawn, then their effects run, and each is drawn again only when its own state changed.
+  for (const reply of replies) reply.render();
+  for (const reply of replies) reply.commit();
+  for (const reply of replies) await reply.react();
+  assert.deepEqual(replies.map((reply) => reply.find((n) => n.type === 'img').map((n) => n.props.alt)), files.map((file) => [file]));
+});
+
+// Some models number their calls anew in every reply, and DSH takes the same id again.
+test('a program id used again: each picture stays under the reply of the turn that made it', async () => {
+  const files = ['a1b2c3', 'd4e5f6', '0a0b0c', '1a1b1c', '2a2b2c'].map((part) => FILE.replace('a1b2c3', part));
+  const [first, second, third, fourth, lost] = files;
+  let seq = 0;
+  const at = (type, data, more) => ({ seq: (seq += 1), type, ...more, data });
+  const call = (turn, callId, name = 'run_code') => at('tool/call', { turn, callId, name });
+  const made = (root, file, n = 1) => at('tool/ptc-dispatch', { rootCallId: root, parentCallId: root, subCallId: `${root}:ptc:${n}`, name: 'modelgo_generate_image', arguments: {}, isError: !file, content: result(file ? SAVED.replaceAll(FILE, file) : 'Error: refused').content });
+  const ended = (turn, callId, file, isError = false) => at('tool/result', { turn, message: { source: { callId }, isError, content: result(file ? SAVED.replaceAll(FILE, file) : 'Error: refused').content } }, { surfaceOp: 'append' });
+  const turn = (n, ...rest) => [at('turn/start', { turn: n }), ...rest];
+  const program = (n, id, ...made) => [call(n, id), ...made, ended(n, id)];
+  /** The files under the reply of each turn, from both sources: what programs made and what the model called itself. */
+  const drawn = async (events, turns) => {
+    const client = loadClient({ events: { s1: events } });
+    const [definition] = client.definitions;
+    const out = [];
+    for (const n of turns) {
+      let state;
+      for (const event of events) {
+        const match = definition.match(event);
+        if (match?.id !== String(n)) continue;
+        state = state === undefined ? definition.start({}, { event }) : definition.update({ state }, { event });
+      }
+      const own = state && definition.buildLocationData({ state }, 'turn', null);
+      const tail = client.mount(TAIL, { sessionId: 's1', turn: { turn: n, data: new Map(own ? [[own.key, own.value]] : []) } });
+      await tail.settle();
+      out.push(tail.find((node) => node.type === 'img').map((node) => node.props.alt));
+    }
+    return out;
+  };
+
+  const again = [...turn(1, ...program(1, 'x', made('x', first))), ...turn(2, ...program(2, 'x', made('x', second)))];
+  assert.deepEqual(await drawn(again, [1, 2]), [[first], [second]], 'in the next turn');
+  // The page follows the conversation: the first reply is as it was at every event of the second turn.
+  for (let end = again.findIndex((event) => event.type === 'turn/start' && event.data.turn === 2); end <= again.length; end += 1) {
+    const [one, two] = await drawn(again.slice(0, end), [1, 2]);
+    assert.deepEqual(one, [first], `the first reply after ${end} events`);
+    assert.ok(two.length === 0 || (two.length === 1 && two[0] === second), `the second reply after ${end} events`);
+  }
+
+  const failed = [...turn(1, ...program(1, 'x', made('x', undefined))), ...turn(2, ...program(2, 'x', made('x', first), made('x', second, 2))), ...turn(3, ...program(3, 'x')), ...turn(4, ...program(4, 'x', made('x', third)))];
+  assert.deepEqual(await drawn(failed, [1, 2, 3, 4]), [[], [first, second], [], [third]], 'after a turn that failed, and one that drew nothing');
+
+  const inOne = turn(1, ...program(1, 'x', made('x', first)), ...program(1, 'y', made('y', second)), ...program(1, 'x', made('x', third)));
+  assert.deepEqual(await drawn(inOne, [1]), [[first, second, third]], 'twice in one turn, in the order they were made');
+
+  const mixed = [...turn(1, ...program(1, 'x', made('x', first))), ...turn(2, call(2, 'x', 'modelgo_generate_image'), ended(2, 'x', second)), ...turn(3, ...program(3, 'x', made('x', third)))];
+  assert.deepEqual(await drawn(mixed, [1, 2, 3]), [[first], [second], [third]], 'a direct call in between');
+
+  // Only the end of a long history is loaded, from the middle of a turn: that picture's program is not known.
+  const cut = [made('x', lost), ...turn(5, ...program(5, 'x', made('x', fourth)))];
+  assert.deepEqual(await drawn(cut, [4, 5]), [[], [fourth]], 'a program that is not loaded');
+});
+
 // ------------------------------------------------------------------ costs
 const { CATALOG } = await import('../scripts/mock-gateway.mjs');
 const { parseCatalog, estimateCall } = await import('../lib/pricing.js');

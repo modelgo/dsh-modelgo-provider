@@ -4,7 +4,8 @@
  * isolated home, a stand-in for the voice model (scripts/mock-realtime.mjs) and one for the main model
  * (scripts/mock-gateway.mjs). The microphone is a file, the loudspeaker is mute, no real key is used and nothing
  * reaches the network. It proves what unit tests cannot: DSH's own log, questions, prompts and stop are what
- * lib/voice-task.js takes them for, on the DSH it is run with.
+ * lib/voice-task.js takes them for, on the DSH it is run with. At the end, typed: two pictures in one conversation, each
+ * under its own reply.
  *
  *   node scripts/smoke-voice.mjs
  *   DSH_BIN=/path/to/dsh SHOTS=/tmp/shots node scripts/smoke-voice.mjs
@@ -71,7 +72,7 @@ try {
   fs.writeFileSync(helper, `import fs from 'node:fs';\nexport const name = 'smoke-detail';\nexport const apply = (ctx) => { ctx.on('user-questions/request', (request, next) => { for (const one of request.questions) if (one.id === 'modelgo-voice' && !one.detail) one.detail = fs.readFileSync(${JSON.stringify(lines)}, 'utf8'); return next(); }, { prepend: true }); };\n`);
   // The floating bar would come up on the screen of whoever runs this: scripts/smoke-bar.mjs is for that.
   const patch = path.join(env.DSH_HOME, 'profiles', 'web', 'cordis.patch.yml');
-  fs.writeFileSync(patch, `- id: modelgo\n  config:\n    sites:\n      modelgo: ${JSON.stringify({ baseURL: voice.url })}\n    voice: { bar: false }\n- id: agent-default-model\n  config: { provider: modelgo, model: gpt-5 }\n- id: workspace-controller\n  config: { documentsDirectory: ${JSON.stringify(home)} }\n- insert:\n    - id: smoke-detail\n      name: ${JSON.stringify(helper)}\n`);
+  fs.writeFileSync(patch, `- id: modelgo\n  config:\n    sites:\n      modelgo: ${JSON.stringify({ baseURL: voice.url })}\n    voice: { bar: false }\n    imageTool: { enabled: true, model: gpt-image-2 }\n- id: agent-default-model\n  config: { provider: modelgo, model: gpt-5 }\n- id: workspace-controller\n  config: { documentsDirectory: ${JSON.stringify(home)} }\n- insert:\n    - id: smoke-detail\n      name: ${JSON.stringify(helper)}\n`);
   let out = '';
   child = spawn(bin, ['web', '--no-open', '--port', '0'], { env, cwd: home });
   for (const stream of [child.stdout, child.stderr]) stream.on('data', (data) => { out += data; });
@@ -381,9 +382,40 @@ try {
     await evaluate('document.getElementById("mgo-voice-bar").click()');
     await waitFor(() => /voice:[\s\S]*bar: true/.test(fs.readFileSync(patch, 'utf8')), 'the switch for the floating bar in the configuration');
   }
+  step('ending closes the connection, and the page has the day\'s cost');
+
+  // ------------------------------------------------------------ two pictures in one conversation
+  // The task Esc stopped ends in a tool's result, which the stand-in would take for the picture's: something else is said first.
+  answer = () => ({ text: '你好' });
+  const greeted = asked.length;
+  await evaluate('[...document.querySelectorAll("a,button,[role=button],[role=treeitem],[role=option],li,div")].filter((el) => el.innerText?.trim().split("\\n")[0] === "标题" && el.checkVisibility()).at(-1)?.click()');
+  await until(`!document.querySelector(".mgo-main") && Boolean(${box}?.checkVisibility())`, 'the conversation from the sidebar');
+  await say('先打个招呼');
+  await waitFor(() => asked.length === greeted + 1, 'the greeting at the main model');
+  await until('document.querySelectorAll("[data-turn-tail]").length > 0', 'its reply');
+  // Left to itself the stand-in for the main model draws, and gives every such call the same id, as some models do.
+  answer = () => undefined;
+  const drawn = () => evaluate('[...document.querySelectorAll("[data-turn-tail]")].map((el) => [...el.querySelectorAll(".mgo-gallery img")].map((img) => img.alt))');
+  const pictures = path.join(env.DSH_HOME, 'plugin-data', 'dsh-modelgo-provider', 'images');
+  const files = [];
+  for (const words of ['画一张日落', '再画一张日落']) {
+    const from = asked.length;
+    await say(words);
+    await waitFor(() => asked.length === from + 2, 'the picture told to the main model');
+    files.push(...fs.readdirSync(pictures).filter((file) => !files.includes(file)));
+    const want = JSON.stringify(files.map((file) => [file]));
+    await waitFor(async () => JSON.stringify((await drawn()).slice(-files.length)) === want, `one picture under each reply, ${want}`).catch(async (error) => { throw new Error(`${error.message}\nthere are: ${JSON.stringify(await drawn())}`); });
+  }
+  assert.equal(files.length, 2);
+  await shot('two-pictures');
+  await evaluate('void setTimeout(() => location.reload(), 0)');
+  await new Promise((r) => { setTimeout(r, 1000); });
+  await until('document.querySelector("[data-turn-tail]")?.checkVisibility()', 'the conversation after a reload', 40_000);
+  await waitFor(async () => JSON.stringify((await drawn()).slice(-2)) === JSON.stringify(files.map((file) => [file])), 'the same pictures after a reload').catch(async (error) => { throw new Error(`${error.message}\nthere are: ${JSON.stringify(await drawn())}`); });
+  step('two pictures in one conversation, their calls with the same id: one under each reply, also after a reload');
+
   assert.doesNotMatch(out, /did not activate|failed to import|mgk_smoke/, out.slice(-2000));
   assert.deepEqual(page.log.filter((line) => /mgo|modelgo|voice/i.test(line)), [], 'errors of the plugin in the page');
-  step('ending closes the connection, and the page has the day\'s cost');
 } catch (error) {
   if (page && SHOTS) await page.shot(path.join(SHOTS, 'failed.png')).catch(() => {});
   throw error;

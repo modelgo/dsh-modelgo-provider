@@ -7918,22 +7918,29 @@ window.__ModuleLoader__.load({
     /**
      * The pictures of calls a program (`run_code`) made: the only way to call a tool in DSH's Agent mode, which is
      * the default from DSH 0.4.1. DSH records such a call with the id of the program's own call and no turn, so they
-     * are folded per program here, in a target of their own, and found by turn (`useProgramImages`).
+     * are folded by that id here, in a target of their own, and found by turn (`useProgramImages`).
+     *
+     * A model may give a later program an id it used before, also in another turn. DSH starts one node per id, once, so the
+     * node keeps a row per program: a picture belongs to the last `tool/call` with its id, as DSH ends a program only after
+     * the calls it made. Every match is a `start`: the loaded history can begin with a picture whose program is not loaded, and DSH
+     * throws at an `update` that comes before the first `start` of its id.
      */
     const programImages = {
       kind: PROGRAM_IMAGES,
       target: PROGRAM_IMAGES,
       match(event) {
         if (event.type === 'tool/call' && event.data.name !== IMAGE_TOOL) return { id: String(event.data.callId), role: 'start' };
-        if (event.type === 'tool/ptc-dispatch' && event.data.name === IMAGE_TOOL && event.data.rootCallId) return { id: String(event.data.rootCallId), role: 'update' };
+        if (event.type === 'tool/ptc-dispatch' && event.data.name === IMAGE_TOOL && event.data.rootCallId) return { id: String(event.data.rootCallId), role: 'start' };
         return null;
       },
-      start: (_context, { event }) => ({ turn: event.data.turn, seq: event.seq, images: [] }),
+      start: (_context, match) => programImages.update({ state: { rows: [] } }, match),
       update({ state }, { event }) {
-        if (event.type !== 'tool/ptc-dispatch' || event.data.isError) return state;
-        return { ...state, images: [...state.images, ...savedImages(textOf(event.data.content))] };
+        // From here on the id means this program.
+        if (event.type === 'tool/call') return { ...state, program: { turn: event.data.turn, seq: event.seq } };
+        const images = state.program && !event.data.isError ? savedImages(textOf(event.data.content)) : [];
+        return images.length ? { ...state, rows: [...state.rows, { ...state.program, images }] } : state;
       },
-      buildViewNode: (context) => (context.state?.images.length ? { key: context.key, kind: context.kind, id: context.id, target: PROGRAM_IMAGES, data: context.state } : null),
+      buildViewNode: (context) => (context.state?.rows.length ? { key: context.key, kind: context.kind, id: context.id, target: PROGRAM_IMAGES, data: context.state.rows } : null),
     };
 
     /**
@@ -8012,13 +8019,13 @@ window.__ModuleLoader__.load({
 
     /** A target whose snapshot is what its nodes hold, oldest turn first: { turn, calls } per loaded turn for the session tab. */
     const EMPTY_TURNS = Object.freeze([]);
-    const rowsView = (target) => ({
+    const rowsView = (target, rowsOf = (data) => [data]) => ({
       target,
       create() {
         const nodes = new Map();
         let current = EMPTY_TURNS;
         const snapshot = () => {
-          current = [...nodes.values()].map((node) => node.data).sort((a, b) => a.turn - b.turn || (a.seq ?? 0) - (b.seq ?? 0));
+          current = [...nodes.values()].flatMap((node) => rowsOf(node.data)).sort((a, b) => a.turn - b.turn || (a.seq ?? 0) - (b.seq ?? 0));
           return current;
         };
         return {
@@ -8041,7 +8048,7 @@ window.__ModuleLoader__.load({
       },
     });
     const turnRowsView = rowsView(TURN_ROWS);
-    const programImagesView = rowsView(PROGRAM_IMAGES);
+    const programImagesView = rowsView(PROGRAM_IMAGES, (rows) => rows);
 
     /**
      * How many messages wait in the session's queue, from the changes to it DSH records. What came before the loaded
@@ -8467,8 +8474,16 @@ window.__ModuleLoader__.load({
       const source = useRef({});
       if (source.current.sessionId !== sessionId) source.current = { sessionId, value: openTurnSource(sessionId, PROGRAM_IMAGES) };
       const { value } = source.current;
-      useEffect(() => value?.subscribe(() => setTick((n) => n + 1)), [value]);
-      return (value?.getSnapshot() ?? EMPTY_TURNS).filter((row) => row.turn === turn).flatMap((row) => row.images);
+      const rows = value?.getSnapshot() ?? EMPTY_TURNS;
+      // DSH folds the target for its first subscriber and tells only those there by then. After a reload every reply is drawn before
+      // any of them subscribes, so each one but the first has to look again.
+      useEffect(() => {
+        if (!value) return undefined;
+        const undo = value.subscribe(() => setTick((n) => n + 1));
+        if ((value.getSnapshot() ?? EMPTY_TURNS) !== rows) setTick((n) => n + 1);
+        return undo;
+      }, [value]);
+      return rows.filter((row) => row.turn === turn).flatMap((row) => row.images);
     }
 
     /** What the plugin adds under a finished turn: its pictures, its estimated cost, and why ModelGo refused to go on. */
@@ -9345,13 +9360,14 @@ window.__ModuleLoader__.load({
       if (view.task.open) return ['working', 'work'];
       return view.phase === 'paused' ? ['paused', 'wait'] : ['listening', 'hear'];
     };
-    /** DSH's own titles for its tools, in the words of its conversation (zh, en, ja, ko); where DSH says only "Bash" or "Grep", in plain words. */
+    /** DSH's own titles for its tools, in the words of its conversation (zh, en, ja, ko); where DSH says only "Bash" or "Grep", in plain words. And this plugin's image tool. */
     const TOOL_WORDS = Object.freeze({
       bash: ['运行命令', 'Run command', 'コマンドを実行', '명령 실행'],
       pwsh: ['运行命令', 'Run command', 'コマンドを実行', '명령 실행'],
       bash_persistent: ['运行命令', 'Run command', 'コマンドを実行', '명령 실행'],
       pwsh_persistent: ['运行命令', 'Run command', 'コマンドを実行', '명령 실행'],
       read: ['读取文件', 'Read file', 'ファイルを読み取り', '파일 읽기'],
+      [IMAGE_TOOL]: ['生成图片', 'Generate image', '画像を生成', '이미지 생성'],
       read_image: ['读取图片', 'Read image', '画像を読み取り', '이미지 읽기'],
       write: ['写入文件', 'Write file', 'ファイルに書き込み', '파일 쓰기'],
       edit: ['编辑文件', 'Edit file', 'ファイルを編集', '파일 편집'],
@@ -9398,7 +9414,7 @@ window.__ModuleLoader__.load({
       terminal_signal: ['发送终端信号', 'Signal terminal', 'ターミナルにシグナル送信', '터미널에 신호 보내기'],
       terminal_close: ['关闭终端', 'Close terminal', 'ターミナルを閉じる', '터미널 닫기'],
     });
-    /** What DSH calls a tool in a conversation; one it has no words for keeps its name. */
+    /** What a tool is called in a conversation; one there are no words for keeps its name. */
     const toolWords = (name) => { const words = Object.hasOwn(TOOL_WORDS, name) ? TOOL_WORDS[name] : undefined; return words?.[['zh', 'en', 'ja', 'ko'].indexOf(voiceLang())] ?? name; };
     /** What the call did by itself for the last sentence that asked for it, as it came out. */
     const didWords = (w, { kind, name, ok, why, level, muted }) => (ok ? (kind === 'volume' ? (muted ? w.did.muted : w.did.volume(level)) : w.did[kind]?.(name)) : typeof w.did[why] === 'function' ? w.did[why](name) : w.did[why]) ?? w.did.failed(name);
