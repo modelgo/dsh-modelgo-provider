@@ -10,8 +10,8 @@
 
 - 🆕 The logos, “New” and discount labels in the chat model picker and on the model button can be turned off, for DSH’s own look: **Logos and discounts in the model picker**, at the foot of the **Models** tab. It works at once; still shown by default.
 - 🐞 Images made in DSH’s Agent mode (the default from 0.4.1-alpha.1) now show under the reply too. Before, they were made and saved but not shown in the conversation.
-- 🐞 In Agent mode the model is told to allow 10 minutes for an image and to ask before retrying: DSH stops after 2 by default, perhaps already charged. Voice calls show the actual step, such as “Run command”, not just “Run program”.
-- 🐞 For about 12 weeks after clocks go forward for daylight saving time, **Token Activity** on the **Usage** tab is no longer a day out: weeks run Monday to Sunday again and Sunday’s usage is included. Total usage and cost were always right.
+- 🐞 In Agent mode the model is told to allow 10 minutes for an image and, if cut short, ask you before retrying: DSH stops after 2 minutes by default; you may already have been charged. Voice calls show the actual step (“Run command”), not just “Run program”.
+- 🐞 For about 12 weeks after clocks go forward for daylight saving time, **Token Activity** on the **Usage** tab is no longer a day out: weeks run Monday to Sunday again and Sunday’s usage is included. This shift did not affect total usage or cost.
 - 🐞 On the day clocks change, hourly charts on the **Usage** and **Insight** tabs no longer miss the last hour or show the next day’s midnight. Where they change at midnight (such as Chile), daily charts and totals by day are right too.
 - 🐞 After moving to a time zone such as India’s or Nepal’s, not whole hours away, **Insight** no longer fails for some dates or puts a call and its cost on different days. **All** on the **Usage** tab includes the earliest day still kept.
 - ⚡ The Balanced pick for **Everyday questions** is now gemini-4-neon (by the scores and prices of 2026-12-30).
