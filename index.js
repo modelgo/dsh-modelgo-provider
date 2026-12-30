@@ -461,10 +461,10 @@ export function apply(ctx, config) {
   };
 
   /** The models one site serves for this key, resolved to pi-ai models. */
-  const modelsFor = async (site, apiKey, { signal } = {}) => {
+  const modelsFor = async (site, apiKey, { signal, force } = {}) => {
     const explicit = site.models;
     let listed;
-    try { listed = await listFor(site, apiKey, { signal }); } catch (error) { if (!explicit.length || signal?.aborted) throw error; }
+    try { listed = await listFor(site, apiKey, { signal, force }); } catch (error) { if (!explicit.length || signal?.aborted) throw error; }
     const byId = new Map((listed?.entries ?? []).map((entry) => [entry.id, entry]));
     const wanted = explicit.length
       ? explicit.map((override) => ({ entry: byId.get(override.id) ?? { id: override.id }, override }))
@@ -493,6 +493,7 @@ export function apply(ctx, config) {
       apiKeyRef: credentialRef(site.apiKeyEnv),
       requireApiKey,
       models: async (opts) => modelsFor(site, await requireApiKey(), opts),
+      rev: async () => keyInfo.rev(site, await requireApiKey()),
     };
   };
 
@@ -519,28 +520,37 @@ export function apply(ctx, config) {
     return Number.isFinite(amount) ? { amount, currency: price.currency ?? 'USD' } : undefined;
   };
   /**
-   * The figures of a call the balance or a limit did not cover: `left` (what can be spent), `need` (about what that request
-   * sets aside), `model`, and `other`, a recommended model that what is left covers. Each is left out where it is not known.
-   * `enough`: what is left covers the call by now, or the estimate is too low; no figures then, as they would contradict the refusal.
+   * The figures of a call the balance or a limit did not cover: `available` (the balance), `left` (what can be spent), `need`
+   * (about what that request sets aside), `model`, and `other`, a recommended model that what is left covers. Each is left out
+   * where it is not known. `enough`: what is left covers the call by now, or the estimate is too low; no `need` then, as it
+   * would contradict the refusal. `changed`: the call was sent with another key or to another site, and nothing is said of it.
    */
-  const shortfall = async (where, text, { signal } = {}) => {
+  const shortfall = async (where, text, { signal, fresh = false } = {}) => {
     const noted = refusals.find(where, text);
-    if (!noted?.request) return {};
-    const site = sites()[0];
+    if (!noted) return {};
+    const site = structuredClone(sites()[0]);
+    const key = await keyFor(site).catch(() => undefined);
+    const rev = key ? keyInfo.rev(site, key) : undefined;
+    if (!rev || noted.rev !== rev) return { changed: true };
+    const answer = await keyInfo.get(site, key, { signal, maxAgeMs: LEFT_MS }).catch(() => ({}));
+    const left = spendable(answer);
+    const available = answer.state === 'ok' ? answer.info?.balance?.available : undefined;
+    const known = { rev, ...(available === undefined ? {} : { available }), ...(left ? { left } : {}) };
+    if (!noted.request) return known;
     firstRule ??= { rule: loadFirstChatRule(FIRST_CHAT) };
     const { request } = noted;
     const url = pricesUrl(site);
-    const [{ items, served }, left, table] = await Promise.all([
-      modelsFor(site, await keyFor(site), { signal }), leftNow(site, { signal, maxAgeMs: LEFT_MS }).catch(() => undefined),
+    const [{ items, served }, table] = await Promise.all([
+      modelsFor(site, key, { signal, force: fresh }),
       url ? pricing.get(site.id, url, { signal }).catch(() => undefined) : undefined,
     ]);
     const need = reserveOf({ id: request.model, items, table, ...request });
-    if (!left || !need || left.currency !== need.currency) return { model: request.model };
-    if (left.canSpend >= need.amount) return { model: request.model, enough: true };
-    const known = await standing(site);
+    if (!left || !need || left.currency !== need.currency) return { ...known, model: request.model };
+    if (left.canSpend >= need.amount) return { ...known, model: request.model, enough: true };
+    const stands = await standing(site);
     const picker = pickerFor(site.id);
-    const other = modelWithin({ canSpend: left.canSpend, request, rule: firstRule.rule?.currency === left.currency ? firstRule.rule : undefined, list: recommendations(), models: items.map(({ model }) => model), served, table, shown: (id) => isShown(picker, id, known) });
-    return { model: request.model, left, need, ...(other ? { other: { id: other.id, name: picker.names[other.id] || other.name } } : {}) };
+    const other = modelWithin({ canSpend: left.canSpend, request, rule: firstRule.rule?.currency === left.currency ? firstRule.rule : undefined, list: recommendations(), models: items.map(({ model, ceiling }) => ({ ...model, ceiling })), served, table, shown: (id) => isShown(picker, id, stands) });
+    return { ...known, model: request.model, need, ...(other ? { other: { id: other.id, name: picker.names[other.id] || other.name } } : {}) };
   };
   /** Whether calls to a site can be made at all: it is on, and DSH routes to it. */
   const routed = (site) => site.enabled && registeredRoutes.includes(site.id);
@@ -604,7 +614,8 @@ export function apply(ctx, config) {
       const others = await othersWork(host);
       if (others !== 'no') return others === 'unsure' ? { later: true } : {};
       const { first, names } = await listed;
-      if (!first) return {};
+      // One the balance does not cover is nobody's default: it is picked once there is a balance for it.
+      if (!first || first.short) return {};
       // All of it once more after the waiting, the default last: from there to the write nothing is waited for.
       const still = await othersWork(dshModels());
       if (still !== 'no') return still === 'unsure' ? { later: true } : {};
@@ -636,7 +647,7 @@ export function apply(ctx, config) {
     const { offered, names, first, reserve } = await firstModelNow(site, { signal, maxAgeMs: FIRST_LIST_MS });
     const sets = (id) => { const amount = reserve(id); return amount ? { reserve: amount } : {}; };
     if (now?.selection.provider === site.id && offered(now.selection.model)) return { yours: { mine: true, id: now.selection.model, name: names.get(now.selection.model) ?? now.selection.model, ...sets(now.selection.model) } };
-    return first ? { model: { id: first.id, name: names.get(first.id) ?? first.name, ...sets(first.id) }, ...(now?.chosen && now.selection.model ? { instead: now.selection.model } : {}) } : {};
+    return first ? { model: { id: first.id, name: names.get(first.id) ?? first.name, ...sets(first.id), ...(first.short ? { short: true } : {}) }, ...(now?.chosen && now.selection.model ? { instead: now.selection.model } : {}) } : {};
   };
   // The models already seen on the Models tab, one list per site, beside the price cache (lib/new-models.js).
   const seenModels = new SeenModels(path.join(dataDir, `seen-models-${sites()[0].id}.json`));
@@ -710,7 +721,7 @@ export function apply(ctx, config) {
     retryPolicy: () => resolveRetryPolicy(current().retryPolicy, 'modelgo retryPolicy'),
     streamIdleTimeoutMs: () => current().streamIdleTimeoutMs ?? 300_000,
     onUsage,
-    onRefusal: ({ sessionId, message, refusal, request }) => refusals.note({ sessionId }, message, refusal, request),
+    onRefusal: ({ sessionId, rev, message, refusal, request }) => refusals.note({ sessionId }, message, refusal, request, rev),
     badges: (provider, resolved) => (provider === sites()[0].id ? badges(provider, resolved) : undefined),
     resolveAttachments: () => ctx.get('attachments'),
     resolveImageAccess: (attachments, ref) => resolveImageAttachmentAccess(attachments, (hostPath) => ctx.get('fs')?.processPathFromHostPath(hostPath), ref),

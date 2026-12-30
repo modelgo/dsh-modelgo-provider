@@ -8,6 +8,7 @@ import { CATALOG, MOCK_KEY, startMockGateway } from '../scripts/mock-gateway.mjs
 import { firstModel, loadFirstChatRule, setAside } from '../lib/first-chat.js';
 import { loadRecommendations } from '../lib/recommend.js';
 import { KEY_REFUSED, Refusals, watched } from '../lib/refusal.js';
+import { personal } from './support/key-info.js';
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'mgo-first-'));
 process.env.DSH_HOME = home;
@@ -287,6 +288,18 @@ test('ModelGo switched off: no list is read, nothing is set, and the page says i
   const host = dsh();
   const it = plugin(t, await gateway(t), host, { enabled: false });
   assert.deepEqual([await ask(it), (await it.call('firstChat')).value, host.state.writes, it.asked()], [{}, { off: true }, [], 0]);
+});
+
+test('a balance that covers no model makes none the default; once there is one that does, it is', async (t) => {
+  let left = '0';
+  const mock = await gateway(t, { keyInfo: () => [200, personal({ limit: null, budgets: [], can_spend: left, balance: { available: left, currency: 'USD', balance_status: 'ok' } })] });
+  const host = dsh();
+  const it = plugin(t, mock, host);
+  assert.deepEqual(await ask(it), {});
+  assert.equal((await it.call('firstChat')).value.model.short, true);
+  left = '30';
+  const again = plugin(t, mock, host, { dir: it.dir });
+  assert.ok((await ask(again)).set, 'asked for again after topping up');
 });
 
 test('a key the site refuses sets nothing; a default hidden since gives way on the button only', async (t) => {

@@ -118,7 +118,7 @@ const IMAGE_PROTOCOL = { 'gpt-image-2': ['openai_images', 'openai_images_edits']
 const TOPUP = 'Your available balance cannot cover this request. Add funds or reduce the request size, then retry. Top up at https://console.modelgo.ai/billing?from=api_reservation_exceeds_funds';
 const BUDGET = 'This request exceeds the configured budget. Adjust the budget in the console or contact your administrator.';
 const BALANCE = { error_class: 'billing_insufficient', app_error_id: 4021, error_code: 'TENANT_BALANCE_INSUFFICIENT', block_layer: 'tenant_billing' };
-/** The gateway's refusals before any model is called: what it says, `error.metadata`, and the HTTP status where that is not 402 (want of money). */
+/** Sample refusals, by name: the message, `error.metadata`, and the HTTP status where that is not 402. */
 export const REFUSALS = {
   billing_insufficient: [TOPUP, BALANCE],
   reservation_exceeds_funds: [TOPUP, { ...BALANCE, reason: 'reservation_exceeds_funds' }],

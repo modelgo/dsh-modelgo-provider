@@ -19,11 +19,11 @@ For personal accounts, the dashboard shows the account balance and available key
 ModelGo sets money aside before a request goes out, and returns what is not used. When the balance, or what the key can still spend, may not cover one request, the plugin says so and never stops the request:
 
 - In Pick by use on the **Models** tab, the models it covers come first. The others are marked **Your balance may not cover one request**.
-- When it may not cover one request to the default model for new sessions, a line at the top of the page says so. Once closed, it stays away for that model until the balance has covered it again.
-- When a request in a conversation is refused for this reason, the note gives the balance and about how much is set aside, and offers a recommended model that the balance covers. **Continue with …** switches to it and tries again (requires DSH 0.2.2-rc.2 or later); it also becomes the default for new sessions. A used-up balance, money held by requests still running, a key or budget limit, and billing being unavailable each have their own explanation.
-- When you come back from **Top up**, the balance is checked at once, then about every 30 seconds for up to 5 minutes. Once the money is there, it says **Your top-up has arrived. You can try again.**
+- When it may not cover one request to the default model for new sessions, a line at the top of the page says so. Each model is remembered for itself: once closed, the line stays away for that model until the balance has covered it again.
+- When a request in a conversation is refused for this reason, the note gives the balance and about how much is set aside, and offers a recommended model that the balance covers. **Continue with …** switches to it and tries again (requires DSH 0.2.2-rc.2 or later); it also becomes the default for new sessions. The choice is checked once more at the click; if the session has gone on by the time the model is switched, nothing is sent again and the note only says that the model changed. A used-up balance, money held by requests still running, a key or budget limit, and billing being unavailable each have their own explanation.
+- When you come back from **Top up**, the balance is checked at once, then about every 30 seconds for up to 5 minutes; it stops when you leave that session or page. More available balance is reported as such, and **You can try again** only where it is certain to cover the request. Where the key's limit is in the way, the note points to the limit.
 
-The amount set aside is an estimate from the prices and the size of the request, so it is always given as “about”. Where the balance cannot be seen, as with a team's key, none of this is shown.
+The amount set aside is an estimate from the prices and the size of the request, so it is always given as “about”. Where the balance cannot be seen, as with a team's key, none of this is shown, and a refused request only says that the balance or a limit does not cover it; with a team's key, ask your admin. After you change the key or the address, the amounts of an earlier refusal are no longer shown.
 
 ## Choose which models to show
 

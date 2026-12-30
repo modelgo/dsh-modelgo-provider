@@ -57,7 +57,7 @@ The usage DSH shows by itself counts tokens, not money (DSH's `TokenUsage` has n
 
 ## Which model a first conversation uses
 
-**Chat with …** uses your current default model if it is in the model list now and can chat. If that cannot be confirmed, it uses a recommended one: the best scored of those that set little aside for a usual first question in a new session, and that a small balance covers, where it can be read. The page then says that clicking changes your default model. If no recommended model can be used, the button is **Choose models** instead.
+**Chat with …** uses your current default model if it is in the model list now and can chat. If that cannot be confirmed, it uses a recommended one: the best scored of those that set little aside for a usual first question in a new session. Where a small balance can be read, those it covers come first; if it covers none, the cheapest is used, a line beside the button says that the balance may not cover it, and it is not made the default by itself. The page then says that clicking changes your default model. If no recommended model can be used, the button is **Choose models** instead.
 
 The plugin makes that recommended model the default for new sessions by itself, at most once per profile, when all of this is true:
 

@@ -299,10 +299,12 @@ const answers = (metadata, message = SHORT) => [402, 'insufficient_quota'].flatM
 ]);
 const BALANCE = { error_code: 'TENANT_BALANCE_INSUFFICIENT', block_layer: 'tenant_billing' };
 const FUNDS = { ...BALANCE, reason: 'reservation_exceeds_funds' };
+/** What is said while the balance is not known. */
+const OPEN = [/余额或额度不够这次请求.*补足后点“重试”，也可以换一个便宜些的模型.*请联系管理员/, /balance or a limit does not cover this request.*a cheaper model.*ask your admin/];
 /** By the reason the page is told: what the answer holds, the words in Chinese and English, and whether topping up is offered. */
 const CASES = {
-  billing_insufficient: [BALANCE, /账户余额已用完.*充值后点“重试”/, /balance is used up/, true],
-  reservation_exceeds_funds: [FUNDS, /余额不够预留这次请求.*没用完的部分会退回.*充值后点“重试”，也可以换一个便宜些的模型/, /does not cover this request.*returned.*Top up.*a cheaper model/, true],
+  billing_insufficient: [BALANCE, ...OPEN, true],
+  reservation_exceeds_funds: [FUNDS, ...OPEN, true],
   temporary_hold: [{ ...FUNDS, shortfall_cause: 'temporary_hold' }, /被其他进行中的请求占用.*不用充值/, /held by other calls.*No need to top up/, false],
   member_budget_limit_reached: [{ error_code: 'MEMBER_BUDGET_LIMIT_REACHED' }, /剩余成员预算不够.*管理员调高预算/, /left of your member budget/, false],
   workspace_budget_limit_reached: [{ error_code: 'WORKSPACE_BUDGET_LIMIT_REACHED' }, /所在空间的剩余预算不够.*管理员调高预算/, /left of the workspace budget/, false],
@@ -413,7 +415,7 @@ test('the notice goes once the conversation went on; a failed retry says what to
   assert.equal(retry(view).props.disabled, false);
   const older = await failed(await low(), { prompt: null, targets: false });
   assert.equal(button(older.view, /重试/), undefined);
-  assert.match(older.view.text(), /充值后，在输入框里再发一次消息继续/);
+  assert.match(older.view.text(), /补足后，在输入框里再发一次消息/);
   assert.doesNotMatch(older.view.text(), /重试/, 'no word of a button that is not there');
   assert.ok(topup(older.view));
 });
@@ -467,7 +469,7 @@ test('no "Retry" on a DSH that could take two requests at the same moment for tw
   for (const version of ['0.2.2-rc.2', '0.2.2-rc.5', '0.2.2', '0.2.3-alpha.1', '0.3.0-rc.4', '0.4.0-alpha.1']) assert.equal(promptsOnce(version), true, version);
   const { view } = await failed(await low(), { once: false });
   assert.equal(button(view, /重试/), undefined);
-  assert.match(view.text(), /充值后，在输入框里再发一次消息继续/);
+  assert.match(view.text(), /补足后，在输入框里再发一次消息/);
   assert.ok(topup(view));
 });
 

@@ -11,9 +11,9 @@ export const task = (more = {}) => ({ state: 'running', open: true, title: '查�
 /**
  * A page with a microphone the test speaks into, a loudspeaker it reads, and a Host whose lines it writes, or with a real
  * one: `host` ({ open(payload, signal), answer(name, payload) }). `header: false`: no conversation with a header was opened. `answers`: what
- * the rest of the page is told, by the name of the call.
+ * the rest of the page is told, by the name of the call. `naming`: the host names the conversation it opens, when `it.name(id)` says.
  */
-export async function page({ enabled = true, lang = 'zh', deny, session = {}, undeclared, browser = true, info = {}, acts = {}, insecure, timers, windowMore, clock, host, header = true, answers = {}, sessionList } = {}) {
+export async function page({ enabled = true, lang = 'zh', deny, session = {}, undeclared, browser = true, info = {}, acts = {}, insecure, timers, windowMore, clock, host, header = true, answers = {}, sessionList, naming } = {}) {
   const it = { contexts: [], tracks: [], played: [], prompts: [], cancels: [], fetches: [], lines: undefined, now: 0 };
   class AudioContext {
     constructor({ sampleRate = 48000 } = {}) { Object.assign(this, { sampleRate, state: 'running', destination: {} }); it.contexts.push(this); }
@@ -47,10 +47,12 @@ export async function page({ enabled = true, lang = 'zh', deny, session = {}, un
     return new Response(body, { headers: { 'content-type': 'application/x-ndjson' } });
   };
   const client = loadClient({
-    lang, services: ['connection', 'uiConversation', 'uiWorkspace', ...(sessionList ? ['sessions'] : [])], ...(undeclared ? { undeclared } : {}),
+    lang, services: ['connection', 'uiConversation', 'uiWorkspace', ...(sessionList ? ['sessions'] : []), ...(naming ? ['workspaces'] : [])], ...(undeclared ? { undeclared } : {}),
     session: session && { prompt: async (request) => { it.prompts.push(structuredClone(request)); return { ok: true, value: {} }; }, cancel: async (request) => { it.cancels.push(structuredClone(request)); return { ok: true }; }, ...session },
     ...(sessionList ? { sessionList } : {}),
-    workspace: { startSession() { it.started = (it.started ?? 0) + 1; }, openSession: (id) => { it.opened = id; } },
+    workspace: { startSession() { it.started = (it.started ?? 0) + 1; }, openSession: (id) => { it.opened = id; },
+      ...(naming ? { openWorkspace: (_id, beforeOpen) => { it.started = (it.started ?? 0) + 1; return new Promise((done) => { it.name = (id) => { beforeOpen(id); done(); }; }); } } : {}) },
+    ...(naming ? { workspaces: { list: { getSnapshot: () => ({ phase: 'ready', items: [{ workspaceId: 'w', sessionIds: [] }] }) } } } : {}),
     ...(insecure ? { windowMore: { isSecureContext: false } } : {}), ...(timers ? { timers } : {}), ...(clock ? { clock } : {}), ...(windowMore ? { hasFocus: windowMore.hasFocus } : {}),
     ...(browser ? { mediaDevices, globals: { AudioContext, fetch, atob, btoa, TextDecoder, Blob, Uint8Array, Int16Array, Float32Array, ...timers } } : {}),
     answer: async (name, payload) => {
@@ -71,7 +73,7 @@ export async function page({ enabled = true, lang = 'zh', deny, session = {}, un
   if (client.slots.has(BAR)) { it.bar = client.mount(BAR); await it.bar.settle(); }
   it.say = async (...lines) => { for (const line of lines) it.lines.enqueue(new TextEncoder().encode(`${JSON.stringify(line)}\n`)); await turns(); await it.bar.settle(); };
   it.click = async (words) => { const [button] = it.bar.find((node, text) => node.type === 'button' && (text === words || node.props['aria-label'] === words)); assert.ok(button, `no button "${words}" in: ${it.bar.text()}`); button.props.onClick({ isTrusted: true }); await turns(); await it.bar.settle(); };
-  it.start = async () => { it.button.find((node) => node.type === 'button')[0].props.onClick(); await turns(); await it.bar.settle(); };
+  it.start = async () => { it.button.find((node) => node.type === 'button')[0].props.onClick({ isTrusted: true }); await turns(); await it.bar.settle(); };
   it.open = async (view = {}) => { await it.start(); await it.say({ t: 'hello', callId: 'c1', pass: 'p1' }, { t: 'view', view: base(view) }); };
   /** Speak into the microphone: `level` 0…1, for `ms`. */
   it.speak = async (level, ms = 100) => {

@@ -8,7 +8,7 @@ import { MOCK_KEY, REFUSALS, startMockGateway } from '../scripts/mock-gateway.mj
 import { firstModel, loadFirstChatRule, modelWithin, requestOf, setAside } from '../lib/first-chat.js';
 import { KeyInfo, parseKeyInfo, spendable } from '../lib/key-info.js';
 import { loadRecommendations } from '../lib/recommend.js';
-import { Refusals, watched } from '../lib/refusal.js';
+import { BILLING_DOWN, DOWN, Refusals, downIn, refusalOf, watched } from '../lib/refusal.js';
 import { consoleLinks, resolveSites } from '../lib/sites.js';
 import { member, personal } from './support/key-info.js';
 
@@ -17,7 +17,7 @@ process.env.DSH_HOME = home;
 delete process.env.MODELGO_API_KEY;
 const { startPlugin } = await import('./support/host.js');
 const { loadClient } = await import('./support/browser.js');
-const { chromePath, toHtml, measureFirstView } = await import('./support/render.js');
+const { chromePath, toHtml, measureFirstView, measurePages } = await import('./support/render.js');
 test.after(() => fs.rmSync(home, { recursive: true, force: true }));
 
 const RULE = loadFirstChatRule(new URL('../data/first-chat.json', import.meta.url));
@@ -105,9 +105,11 @@ const pass = async (refusals, failure, request) => { for await (const out of wat
 const balance = (over) => ({ state: 'ok', rev: 'one', nextMs: 60_000, info: parseKeyInfo(personal(over)), topup: { zh: LINKS.zh.topup, en: LINKS.en.topup } });
 const having = (available) => balance({ limit: null, budgets: [], can_spend: String(available), balance: { available: String(available), currency: 'USD', balance_status: 'ok' } });
 const usd = (amount) => ({ amount, currency: 'USD' });
+const EMPTY = { available: 0, left: { canSpend: 0, currency: 'USD', limited: false } };
+const primary = (node) => /primary/.test(node.props.className);
 
 /** A turn that failed with one of the gateway's refusals, drawn, on a page with its own clock. */
-const refused = async (name, { lang = 'zh', shortfall = {}, funds = () => having(0.5), select = async () => ({ ok: true }), prompt = true } = {}) => {
+const refused = async (name, { lang = 'zh', shortfall = {}, funds = () => having(0.5), select = async () => ({ ok: true }), prompt = true, sent = async () => ({ ok: true }), rows = {} } = {}) => {
   const failure = answerOf(name);
   const refusals = new Refusals();
   await pass(refusals, failure);
@@ -115,12 +117,13 @@ const refused = async (name, { lang = 'zh', shortfall = {}, funds = () => having
   const at = { now: 1_800_000_000_000 };
   const timers = [];
   const client = loadClient({
-    lang, clock: () => at.now, services: ['connection', 'uiConversation', 'uiWorkspace'], workspace: { startSession() {} },
+    lang, events: { s1: [] }, clock: () => at.now, services: ['connection', 'uiConversation', 'uiWorkspace', 'sessions'], workspace: { startSession() {} },
+    sessionList: { getSnapshot: () => ({ byId: rows }), subscribe: () => () => {} },
     timers: { setTimeout: (run, ms) => { timers.push({ run, at: at.now + ms, ms }); return timers.length; }, clearTimeout: (id) => { if (timers[id - 1]) timers[id - 1].run = undefined; } },
-    session: { selectModel: async (request) => { did.push(['model', request.model]); return select(request); }, ...(prompt ? { prompt: async (request) => { did.push(['send', request.content[0].text]); return { ok: true }; } } : {}) },
+    session: { selectModel: async (request) => { did.push(['model', request.model]); return select(request); }, ...(prompt ? { prompt: async (request) => { did.push(['send', request.content[0].text]); return sent(request); } } : {}) },
     answer: async (method, payload) => {
       if (method === 'balance') { did.push(['balance', payload.fresh]); const value = await funds(); if (value instanceof Error) throw value; return { ok: true, value }; }
-      return { ok: true, value: method === 'refusal' ? { by: refusals.of(payload, payload.text), retry: true } : method === 'links' ? LINKS : method === 'shortfall' ? (typeof shortfall === 'function' ? shortfall() : shortfall) : {} };
+      return { ok: true, value: method === 'refusal' ? { by: refusals.of(payload, payload.text), retry: true } : method === 'links' ? LINKS : method === 'shortfall' ? (typeof shortfall === 'function' ? shortfall(payload) : shortfall) : {} };
     },
   });
   await new Promise((done) => setImmediate(done));
@@ -134,16 +137,16 @@ const refused = async (name, { lang = 'zh', shortfall = {}, funds = () => having
   const view = client.mount(TAIL, { sessionId: 's1', turn: { turn: 1, data } });
   await view.settle();
   /** Lets time pass on the page. */
-  const pass30 = async (times = 1) => {
+  const pass30 = async (times = 1, drawn = true) => {
     for (let i = 0; i < times; i += 1) {
       at.now += 30_000;
       for (const timer of timers.filter((one) => one.run && one.at <= at.now)) { const { run } = timer; timer.run = undefined; run(); }
-      await view.settle();
+      if (drawn) await view.settle(); else await new Promise((done) => setImmediate(done));
     }
   };
-  return { ...client, view, did, pass30, looks: () => did.filter(([what, fresh]) => what === 'balance' && fresh).length };
+  return { ...client, view, did, pass30, rows, at, looks: () => did.filter(([what, fresh]) => what === 'balance' && fresh).length };
 };
-const SHORT = { model: 'gpt-6.2-sol', left: { canSpend: 0.5, currency: 'USD', limited: false }, need: usd(1.3012), other: { id: 'gpt-6.1-terra', name: 'Terra' } };
+const SHORT = { model: 'gpt-6.2-sol', available: 0.5, left: { canSpend: 0.5, currency: 'USD', limited: false }, need: usd(1.3012), other: { id: 'gpt-6.1-terra', name: 'Terra' } };
 
 test('too little for this one: both amounts, and one click goes on with a model it covers', async () => {
   const it = await refused('reservation_exceeds_funds', { shortfall: SHORT });
@@ -169,15 +172,142 @@ test('a model that could not be switched sends nothing, and says what to do', as
   }
 });
 
-test('figures that are not known, or that contradict the refusal, are left out; so is a model nobody can switch to', async () => {
-  for (const shortfall of [{}, { model: 'm' }, { model: 'm', enough: true }]) {
-    const { view } = await refused('reservation_exceeds_funds', { shortfall });
-    assert.match(view.text(), /余额不够预留这次请求/);
-    assert.doesNotMatch(view.text(), /\$|换成/);
+test('only a balance that is seen and is not above zero is said to be used up; else the words stay open, and nobody is sent to top up first', async () => {
+  for (const name of ['billing_insufficient', 'reservation_exceeds_funds']) {
+    for (const shortfall of [{}, { model: 'm' }, { rev: 'one' }]) {
+      const { view } = await refused(name, { shortfall });
+      assert.match(view.text(), /余额或额度不够这次请求.*团队的密钥时，请联系管理员/);
+      assert.doesNotMatch(view.text(), /\$|换成|已用完|充值后/);
+      assert.equal(primary(link(view, /去充值/)), false);
+    }
+    const seen = await refused(name, { shortfall: { available: 3, enough: true } });
+    assert.match(seen.view.text(), /余额或额度不够这次请求/);
+    for (const available of [0, -2]) {
+      const { view } = await refused(name, { shortfall: { ...EMPTY, available } });
+      assert.match(view.text(), /余额已用完/);
+      assert.equal(primary(link(view, /去充值/)), true);
+    }
+    const en = await refused(name, { lang: 'en' });
+    assert.match(en.view.text(), /balance or a limit does not cover this request.*ask your admin/i);
+    assert.doesNotMatch(en.view.text(), /used up|[\u4e00-\u9fff]/);
   }
   const { view } = await refused('reservation_exceeds_funds', { shortfall: SHORT, prompt: false });
   assert.match(view.text(), /余额 \$0\.50.*充值后，在输入框里再发一次消息/);
   assert.equal(button(view, /换成/), undefined);
+});
+
+test('a reason that is not known, or no text, is still only the class', () => {
+  const known = refusalOf(402, { metadata: { app_error_id: 4021 } });
+  for (const reason of ['future_reason', false, null, [], {}, 7]) assert.equal(refusalOf(402, { metadata: { app_error_id: 4021, reason } }), known);
+});
+
+test('the balance is enough and the key\'s limit is not: the limit is named, nobody is sent to top up', async () => {
+  const limited = { ...SHORT, available: 20, left: { ...SHORT.left, limited: true } };
+  const it = await refused('reservation_exceeds_funds', { shortfall: limited });
+  assert.match(it.view.text(), /这把密钥现在还能用 \$0\.50.*\$1\.31.*限额或预算.*控制台调高/);
+  assert.equal(link(it.view, /去充值/), undefined);
+  assert.ok(link(it.view, /^控制台/));
+  const none = await refused('billing_insufficient', { shortfall: { available: 20, left: { canSpend: 0, currency: 'USD', limited: true } } });
+  assert.match(none.view.text(), /限额或预算/);
+  assert.equal(link(none.view, /去充值/), undefined);
+  // Neither covers it: both count.
+  const both = await refused('reservation_exceeds_funds', { shortfall: { ...limited, available: 0.9 } });
+  assert.equal(primary(link(both.view, /去充值/)), false);
+});
+
+test('two amounts that would read the same are not put side by side', async () => {
+  for (const [a, b] of [[0.499999999, 0.5], [0.00121, 0.00122], [0.00001, 0.00002]]) {
+    const it = await refused('reservation_exceeds_funds', { shortfall: { ...SHORT, left: { ...SHORT.left, canSpend: a }, need: usd(b) } });
+    assert.match(it.view.text(), /余额略低于需要预留的金额/, `${a} ${b}`);
+    assert.doesNotMatch(it.view.text(), /\$/);
+  }
+  const line = await page({ funds: known(0.499999999), reserve: usd(0.5) });
+  assert.match(line.view.text(), /余额略低于需要预留的金额/);
+});
+
+test('another key or site since: no amount, no other model, no top-up button; only what kind of refusal it was', async () => {
+  let now = SHORT;
+  const it = await refused('reservation_exceeds_funds', { shortfall: () => now });
+  assert.match(it.view.text(), /\$0\.50.*换成 Terra/);
+  now = { changed: true };
+  it.emit('credentials/reference-updated', {});
+  await it.view.settle();
+  assert.match(it.view.text(), /余额或额度不够这次请求/);
+  assert.doesNotMatch(it.view.text(), /\$|换成|去充值|控制台/);
+});
+
+test('"arrived" is not kept for another key or site', async () => {
+  for (const event of ['credentials/reference-updated', 'settings/document-updated']) {
+    let funds = having(0.5);
+    const it = await refused('reservation_exceeds_funds', { funds: () => funds, shortfall: () => (funds.rev === 'one' ? { ...SHORT, enough: true } : { changed: true }) });
+    link(it.view, /去充值/).props.onClick();
+    await it.view.settle();
+    funds = having(30);
+    it.visible();
+    await it.view.settle();
+    assert.match(it.view.text(), /可用余额增加了/);
+    funds = { ...having(0.1), rev: 'two' };
+    it.emit(event, {});
+    await it.view.settle();
+    assert.doesNotMatch(it.view.text(), /增加了|重试。/);
+  }
+});
+
+// ------------------------------------------------- going on with another model
+const slowly = () => { const gate = Promise.withResolvers(); return { select: () => gate.promise, answer: gate.resolve }; };
+const NEXT = { seq: 2, type: 'turn/start', data: { turn: 2 } };
+const QUEUED = { seq: 2, type: 'agent/inbox/spliced', data: { target: 'queue', start: 0, removedCount: 0, inserted: [{}] } };
+
+test('the model was switched but the conversation went on meanwhile: nothing is sent, and that is said', async () => {
+  for (const [name, meanwhile] of Object.entries({ turn: (it) => it.append('s1', NEXT), queue: (it) => it.append('s1', QUEUED), running: (it) => { it.rows.s1 = { running: true }; }, gone: (it) => it.view.unmount() })) {
+    const { select, answer } = slowly();
+    const it = await refused('reservation_exceeds_funds', { shortfall: SHORT, select });
+    button(it.view, /^换成 Terra 继续$/).props.onClick();
+    await it.view.settle();
+    meanwhile(it);
+    answer({ ok: true });
+    await new Promise((done) => setImmediate(done));
+    if (name !== 'gone') await it.view.settle();
+    assert.deepEqual(it.did, [['model', 'gpt-6.1-terra']], name);
+    if (name !== 'gone') assert.match(it.view.text(), /已换成 Terra，这次没有重发/, name);
+  }
+});
+
+test('at the click the models are read once more: one that is gone, hidden or no longer covered is not switched to', async () => {
+  let now = SHORT;
+  const asked = [];
+  const it = await refused('reservation_exceeds_funds', { shortfall: (payload) => { asked.push(payload.fresh); return now; } });
+  now = { ...SHORT, other: undefined };
+  button(it.view, /^换成 Terra 继续$/).props.onClick();
+  await it.view.settle();
+  assert.equal(asked[1], true);
+  assert.deepEqual(it.did, []);
+  assert.match(it.view.text(), /能换的模型刚刚有变化，没有切换/);
+  assert.equal(button(it.view, /^换成/), undefined);
+});
+
+test('a switch that gets no answer ends after fifteen seconds, and an answer after that sends nothing', async () => {
+  const { select, answer } = slowly();
+  const it = await refused('reservation_exceeds_funds', { shortfall: SHORT, select });
+  button(it.view, /^换成 Terra 继续$/).props.onClick();
+  await it.view.settle();
+  await it.pass30();
+  assert.match(it.view.text(), /换模型没有等到回应/);
+  assert.equal(button(it.view, /^重试/).props.disabled, false);
+  answer({ ok: true });
+  await new Promise((done) => setImmediate(done));
+  await it.view.settle();
+  assert.deepEqual(it.did, [['model', 'gpt-6.1-terra']]);
+  assert.match(it.view.text(), /已换成 Terra，这次没有重发/);
+});
+
+test('switched, but the retry did not go out: the model is said to have changed, for new sessions too', async () => {
+  const it = await refused('reservation_exceeds_funds', { shortfall: SHORT, sent: async () => ({ ok: false }) });
+  button(it.view, /^换成 Terra 继续$/).props.onClick();
+  await it.view.settle();
+  assert.match(it.view.text(), /模型已经换成 Terra，新会话也会默认用它/);
+  assert.equal(button(it.view, /^换成/), undefined);
+  assert.equal(button(it.view, /^重试/).props.disabled, false);
 });
 
 test('each refusal has its own words and its own next step', async () => {
@@ -190,7 +320,7 @@ test('each refusal has its own words and its own next step', async () => {
   };
   assert.deepEqual(Object.keys(cases).sort(), Object.keys(REFUSALS).sort(), 'every one the gateway has');
   for (const [name, [words, next]] of Object.entries(cases)) {
-    const { view } = await refused(name, { shortfall: name === 'reservation_exceeds_funds' ? SHORT : quota });
+    const { view } = await refused(name, { shortfall: name === 'reservation_exceeds_funds' ? SHORT : name === 'billing_insufficient' ? EMPTY : quota });
     assert.match(view.text(), words, name);
     assert.deepEqual({ topup: Boolean(link(view, /去充值/)), swap: Boolean(button(view, /^换成/)), console: Boolean(link(view, /^控制台/)) }, { topup: false, swap: false, console: false, ...next }, name);
     assert.ok(button(view, /^重试/), name);
@@ -218,7 +348,7 @@ test('back from the billing page: asked at once, then every half minute, five mi
   assert.equal(link(it.view, /feedback/).props.href, 'mailto:feedback@modelgo.com');
   await it.pass30(20);
   assert.ok(it.looks() >= 10 && it.looks() <= 11, `${it.looks()} looks in five minutes`);
-  assert.match(it.view.text(), /还没收到充值。付款遇到问题？.*已停止自动查看/);
+  assert.match(it.view.text(), /还没收到充值。付款遇到问题？.*已停止自动查看。点“再查一次”会继续自动查看 5 分钟/);
   assert.doesNotMatch(it.view.text(), /失败/);
   const before = it.looks();
   button(it.view, /^再查一次$/).props.onClick();
@@ -226,32 +356,78 @@ test('back from the billing page: asked at once, then every half minute, five mi
   assert.equal(it.looks(), before + 1);
 });
 
-test('arrived: said so, with the retry in front; still too little: said too, with the new figures', async () => {
-  for (const [left, words, amount] of [[20.5, /已到账，可以重试/, undefined], [0.9, /余额 \$0\.90.*已到账，但还不够这一次/, 0.9]]) {
+test('more to spend is told as that, not as a payment; "try again" for certain only where the figures say it is enough', async () => {
+  const more = { ...SHORT, left: { ...SHORT.left, canSpend: 0.9 }, available: 0.9 };
+  for (const [left, then, words, front] of [
+    [20.5, { available: 20.5, enough: true }, /可用余额增加了，可以重试/, true],
+    [0.55, { model: 'm', available: 0.55 }, /可用余额增加了，可以试试重试/, true],
+    [0.9, more, /余额 \$0\.90.*可用余额增加了，但还不够这一次/, false],
+    [3, { ...SHORT, available: 3, left: { ...SHORT.left, limited: true } }, /限额或预算.*可用余额增加了。/, false],
+  ]) {
     let now = 0.5;
-    const it = await refused('reservation_exceeds_funds', { funds: () => having(now), shortfall: () => (now === 0.5 ? SHORT : amount ? { ...SHORT, left: { ...SHORT.left, canSpend: amount } } : { model: 'm', enough: true }) });
+    const it = await refused('reservation_exceeds_funds', { funds: () => having(now), shortfall: () => (now === 0.5 ? SHORT : then) });
     link(it.view, /去充值/).props.onClick();
     await it.view.settle();
     now = left;
     it.onWindow('focus');
     await it.view.settle();
     assert.match(it.view.text(), words);
-    assert.equal(/primary/.test(button(it.view, /^重试/).props.className), !amount);
+    assert.doesNotMatch(it.view.text(), /已到账/);
+    assert.equal(primary(button(it.view, /^重试/)), front);
+    if (left === 3) assert.equal(link(it.view, /去充值/), undefined, 'the limit is what is in the way');
     const looks = it.looks();
     await it.pass30(3);
     assert.equal(it.looks(), looks, 'no more looks');
   }
+  // It was refused although the figures said enough: they cannot promise it this time.
+  let now = 5;
+  const doubted = await refused('reservation_exceeds_funds', { funds: () => having(now), shortfall: () => ({ available: now, enough: true }) });
+  link(doubted.view, /去充值/).props.onClick();
+  await doubted.view.settle();
+  now = 9;
+  doubted.visible();
+  await doubted.view.settle();
+  assert.match(doubted.view.text(), /可以试试重试/);
+});
+
+test('five minutes are five minutes, and nothing is asked once nobody looks at it', async () => {
+  const start = async () => { const it = await refused('reservation_exceeds_funds', { shortfall: SHORT }); link(it.view, /去充值/).props.onClick(); await it.view.settle(); it.visible(); await it.view.settle(); return it; };
+  const late = await start();
+  late.hidden();
+  await late.pass30(20);
+  late.visible();
+  await late.view.settle();
+  assert.equal(late.looks(), 1, 'back after ten minutes');
+  assert.match(late.view.text(), /已停止自动查看/);
+  const gone = await start();
+  gone.view.unmount();
+  await gone.pass30(4, false);
+  assert.equal(gone.looks(), 1);
+});
+
+test('several windows ask the gateway about one key once in half a minute', async (t) => {
+  const mock = await startMockGateway({ keyInfo: () => [200, personal()] });
+  t.after(() => mock.close());
+  const real = Date.now;
+  const from = real();
+  let second = 0;
+  Date.now = () => from + second * 1000;
+  t.after(() => { Date.now = real; });
+  const it = startPlugin({ key: MOCK_KEY, config: { sites: { modelgo: { baseURL: mock.origin } } } });
+  t.after(() => it.dispose());
+  for (; second <= 60; second += 5) await it.call('balance', { fresh: true });
+  assert.equal(mock.seen.filter((call) => call.route === '/v1/key').length, 3);
 });
 
 test('out of view nothing is asked; a balance that cannot be seen, or another key, is not waited for', async () => {
-  const it = await refused('billing_insufficient');
+  const it = await refused('billing_insufficient', { shortfall: EMPTY });
   link(it.view, /去充值/).props.onClick();
   it.hidden();
   await it.pass30(4);
   assert.equal(it.looks(), 0);
-  for (const [first, then, words] of [[having(0), { ...balance(), info: parseKeyInfo(member()) }, /这里查不到余额。充值完成后，直接重试/], [having(0), { state: 'hidden' }, /这里查不到余额/], [having(0), { ...having(50), rev: 'two' }, /^(?!.*(到账|没收到)).*余额已用完/]]) {
+  for (const [first, then, words] of [[having(0), { ...balance(), info: parseKeyInfo(member()) }, /这里查不到余额。充值完成后，直接重试/], [having(0), { state: 'hidden', rev: 'one' }, /这里查不到余额/], [having(0), { state: 'hidden' }, /^(?!.*(增加|没收到)).*余额已用完/], [having(0), { ...having(50), rev: 'two' }, /^(?!.*(增加|没收到)).*余额已用完/]]) {
     let value = first;
-    const one = await refused('billing_insufficient', { funds: () => value });
+    const one = await refused('billing_insufficient', { funds: () => value, shortfall: EMPTY });
     link(one.view, /去充值/).props.onClick();
     await one.view.settle();
     value = then;
@@ -262,26 +438,34 @@ test('out of view nothing is asked; a balance that cannot be seen, or another ke
     await one.pass30(3);
     assert.equal(one.looks(), looks);
   }
-  const lost = await refused('billing_insufficient', { funds: () => new Error('offline') });
-  link(lost.view, /去充值/).props.onClick();
-  lost.visible();
-  await lost.view.settle();
-  await lost.pass30();
-  assert.match(lost.view.text(), /还没收到充值/, 'a look that got no answer is not the end');
+  // Offline, or not known at the click: nothing can be said about a top-up, and that is not the end.
+  for (const [first, then] of [[having(0), new Error('offline')], [new Error('offline'), having(22)], [having(0), { ...having(0), state: 'stale' }]]) {
+    let value = first;
+    const lost = await refused('billing_insufficient', { funds: () => value, shortfall: EMPTY });
+    link(lost.view, /去充值/).props.onClick();
+    await lost.view.settle();
+    value = then;
+    lost.visible();
+    await lost.view.settle();
+    await lost.pass30();
+    assert.match(lost.view.text(), /暂时查不到余额.*仍在自动查看/);
+    assert.doesNotMatch(lost.view.text(), /还没收到充值/);
+    assert.equal(lost.looks(), 2);
+  }
 });
 
 // ---------------------------------------------------------- the ModelGo page
 const ROWS = ['dear', 'cheap', 'mid'];
-const page = async ({ funds, reserve = usd(0.19), start = 'yours', lang = 'zh', localStorage } = {}) => {
+const page = async ({ funds, reserve = usd(0.19), start = 'yours', id = 'terra', short, lang = 'zh', localStorage } = {}) => {
   const answers = {
     models: { writable: true, models: ROWS.map((id) => ({ id, name: '', defaultName: id, shown: true, text: true })), stamp: 's' },
     pricing: { enabled: true, currency: 'USD', keyed: true, unpriced: [], fetchedAt: 1_766_000_000_000, prices: Object.fromEntries(ROWS.map((id) => [id, { input: 1, output: 2, cacheRead: 0, cacheWrite: 1, currency: 'USD' }])), official: { models: {} }, stamp: 's',
       byUse: { checked: '2026-12-30', scenes: [{ id: 'code', models: ROWS.map((id, i) => ({ id, position: ['best', 'balanced', 'budget'][i], figures: { score: 9 }, facts: [] })) }] },
       reserves: { dear: usd(1), cheap: usd(0.05), mid: usd(0.2) } },
     usage: { enabled: true, currency: 'USD', kept: 0, retentionDays: 90 }, image: { available: false, models: [] }, account: { key: { set: true, masked: 'mgk_ab…a3f9' }, rev: 'one' }, links: LINKS,
-    firstChat: { [start]: { mine: true, id: 'terra', name: 'Terra', reserve } },
+    firstChat: { [start]: { mine: true, id, name: 'Terra', reserve, ...(short ? { short } : {}) } },
   };
-  const client = loadClient({ lang, localStorage, answer: async (name) => ({ ok: true, value: name === 'balance' ? funds : answers[name] ?? {} }) });
+  const client = loadClient({ lang, localStorage, services: ['connection', 'uiConversation', 'uiWorkspace'], workspace: { startSession() {} }, session: { selectModel: async () => ({ ok: true }) }, answer: async (name) => ({ ok: true, value: name === 'balance' ? funds : answers[name] ?? {} }) });
   await new Promise((done) => setImmediate(done));
   const view = client.mount(PAGE, { view: 'page' });
   await view.settle();
@@ -314,6 +498,12 @@ test('before it happens: one line on the page, closed for good until the balance
   await page({ funds: known(5), localStorage });
   assert.equal((await page({ funds: known(0.1), localStorage })).low(), 1, 'topped up and low again');
   assert.doesNotMatch(JSON.stringify([...kept]), /0\.1|mgk_/);
+  // Each model for itself.
+  kept.clear();
+  for (const id of ['a', 'b']) { const one = await page({ funds: known(0.1), localStorage, id }); one.view.find((n) => n.props['aria-label'] === '知道了，不再提醒')[0].props.onClick(); await one.view.settle(); }
+  assert.deepEqual([(await page({ funds: known(0.1), localStorage, id: 'a' })).low(), (await page({ funds: known(0.1), localStorage, id: 'b' })).low(), (await page({ funds: known(0.1), localStorage, id: 'c' })).low()], [0, 0, 1]);
+  await page({ funds: known(5), localStorage, id: 'a' });
+  assert.deepEqual([(await page({ funds: known(0.1), localStorage, id: 'a' })).low(), (await page({ funds: known(0.1), localStorage, id: 'b' })).low()], [1, 0], 'covered again: that one alone');
   for (const options of [{ funds: known(0.19) }, { funds: known(0) }, { funds: having(0.1) }, { funds: { state: 'hidden' } }, { funds: known(0.1), reserve: null }]) assert.equal((await page(options)).low(), 0);
   const limited = await page({ funds: known(0.1, { left: { canSpend: 0.1, currency: 'USD', limited: true } }) });
   assert.match(limited.view.text(), /这把密钥现在还能用 \$0\.10/);
@@ -329,9 +519,10 @@ test('the plugin answers with what was left, what the call needed and a model th
   const it = startPlugin({ key: MOCK_KEY, config: { pricing: { enabled: true, catalogURL: `${mock.origin}/api/v1/catalog/models` }, sites: { modelgo: { baseURL: mock.origin } } } });
   t.after(() => it.dispose());
   const failure = answerOf('reservation_exceeds_funds');
-  it.adapter.host.onRefusal({ sessionId: 's1', message: failure.message, refusal: 'reservation_exceeds_funds', request: { model: 'claude-fable-5.2', inputTokens: 21_000, images: false } });
+  const rev = await it.adapter.host.capture('modelgo').rev();
+  it.adapter.host.onRefusal({ sessionId: 's1', rev, message: failure.message, refusal: 'reservation_exceeds_funds', request: { model: 'claude-fable-5.2', inputTokens: 21_000, images: false } });
   // A call of DSH's own beside it, refused with the same words.
-  it.adapter.host.onRefusal({ sessionId: 's1', message: failure.message, refusal: 'reservation_exceeds_funds' });
+  it.adapter.host.onRefusal({ sessionId: 's1', rev, message: failure.message, refusal: 'reservation_exceeds_funds' });
   const ask = async (sessionId = 's1') => (await it.call('shortfall', { sessionId, text: failure.message })).value;
   const value = await ask();
   assert.deepEqual([value.model, value.left], ['claude-fable-5.2', { canSpend: 0.1, currency: 'USD', limited: false }]);
@@ -341,9 +532,69 @@ test('the plugin answers with what was left, what the call needed and a model th
   const { reserves } = (await it.call('pricing')).value;
   assert.ok(reserves[value.other.id].amount > 0);
   assert.deepEqual((await it.call('balance')).value.left, value.left);
+  // Taken off the list, or hidden, since: read again when it is about to be used.
+  const gone = IDS.splice(IDS.indexOf(value.other.id), 1)[0];
+  try { assert.notEqual((await it.call('shortfall', { sessionId: 's1', text: failure.message, fresh: true })).value.other?.id, gone); } finally { IDS.push(gone); }
+});
+
+test('a refusal belongs to the key and the site it came from', async (t) => {
+  const site = async (left) => { const mock = await startMockGateway({ keyInfo: () => [200, personal({ limit: null, budgets: [], can_spend: left, balance: { available: left, currency: 'USD', balance_status: 'ok' } })] }); t.after(() => mock.close()); return mock; };
+  const [a, b] = [await site('0.1'), await site('0.9')];
+  const config = ({ origin }) => ({ sites: { modelgo: { baseURL: origin } } });
+  const it = startPlugin({ key: MOCK_KEY, config: config(a) });
+  t.after(() => it.dispose());
+  const answer = answerOf('reservation_exceeds_funds');
+  (await it.adapter.bind('modelgo')).inner.stream = async function* stream() { yield { type: 'finish', reason: { kind: 'error', failure: answer } }; };
+  let failure;
+  for await (const chunk of it.adapter.stream({ provider: 'modelgo', model: 'gpt-5', sessionId: 's1', messages: [{ role: 'user', content: [{ type: 'text', text: 'hi' }] }] })) failure = chunk.reason?.failure ?? failure;
+  const ask = async () => (await it.call('shortfall', { sessionId: 's1', text: failure.message })).value;
+  assert.equal((await ask()).available, 0.1);
+  it.configure(config(b));
+  assert.deepEqual(await ask(), { changed: true });
+  it.configure(config(a));
+  assert.equal((await ask()).available, 0.1);
+});
+
+test('where the balance covers no model the cheapest is offered with a word about it', async () => {
+  const usual = firstModel(given());
+  assert.equal(usual.short, undefined);
+  assert.equal(firstModel(given({ canSpend: undefined })).short, undefined);
+  const none = firstModel(given({ canSpend: 0.000001 }));
+  assert.equal(none.short, true);
+  for (const id of IDS) assert.ok(cost(id) >= cost(none.id));
+  const it = await page({ funds: known(0), start: 'model', short: true });
+  assert.match(it.view.text(), /余额可能不够它的一次请求/);
+  assert.doesNotMatch((await page({ funds: known(5), start: 'model' })).view.text(), /余额可能不够它/);
+});
+
+test('a model to go on with is measured by the output it would really be asked for', () => {
+  const one = { ...model('gemini-4-neon'), contextWindow: 200_000 };
+  const priced = (maxTokens) => setAside({ price: LIST.prices[one.id], maxTokens, inputTokens: 21_000 });
+  const go = (request, change = {}) => modelWithin(given({ models: [{ ...one, ...change }], canSpend: priced(32_768) + 0.001, request: { model: 'x', inputTokens: 21_000, ...request } }))?.id;
+  assert.equal(go({}), one.id);
+  assert.equal(go({ maxTokens: 98_000 }), undefined, 'asked for more');
+  assert.equal(go({ maxTokens: 98_000 }, { ceiling: 32_768 }), one.id, 'held to its ceiling');
+  assert.equal(go({ maxTokens: 98_000 }, { ceiling: 32_768, contextWindow: 50_000 }), undefined, 'does not fit');
+});
+
+test('the number of a 503 is read as strictly as that of a 402', () => {
+  const of = (app_error_id) => downIn({ status: 503, message: JSON.stringify({ metadata: { app_error_id } }) });
+  for (const id of [5033, '5033']) assert.equal(of(id), BILLING_DOWN);
+  for (const id of [[5033], '5033.0', null, {}, true]) assert.equal(of(id), DOWN);
 });
 
 // --------------------------------------------------------------- the layout
+test('a long model name stays inside the notice, whole in the tip and for a screen reader', { skip: chromePath() ? false : 'no Chrome on this machine' }, async () => {
+  for (const name of ['m'.repeat(80), '中文模型'.repeat(20)]) {
+    const it = await refused('reservation_exceeds_funds', { shortfall: { ...SHORT, other: { id: 'm', name } } });
+    const swap = it.view.find((n, text) => n.type === 'button' && text.startsWith('换成'))[0];
+    assert.deepEqual([swap.props.title, swap.props['aria-label']], [`换成 ${name} 继续`, `换成 ${name} 继续`]);
+    const css = it.sheets.map((sheet) => sheet.textContent).join('\n');
+    const all = await measurePages(chromePath(), { css, cases: { refused: toHtml(it.view.find((n) => n.props.className === 'mgo-tool')) }, widths: [420, 700, 900, 1280], situation: 'rest' });
+    for (const { width, covered } of all) assert.deepEqual(covered, [], String(width));
+  }
+});
+
 test('the notice and the mark stay inside their box, narrow and wide', { skip: chromePath() ? false : 'no Chrome on this machine' }, async () => {
   const some = await page({ funds: known(0.1) });
   const css = some.sheets.map((sheet) => sheet.textContent).join('\n');
