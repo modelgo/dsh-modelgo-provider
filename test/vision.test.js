@@ -168,6 +168,15 @@ test('a message put in while the model works does not end the turn: what a tool 
   assert.deepEqual(it.ids(), ['a', 'b', 'd']);
 });
 
+test('a request without any message of its turn, such as after a summary, pays for no old picture', async () => {
+  const it = reader();
+  began(it, 2, user(words('go on')));
+  const text = await it.ask([user(words('q'), picture('old')), reply(), result(picture('older'))]);
+  assert.deepEqual(it.ids(), []);
+  assert.equal(text.match(/nobody has looked at it for you/g).length, 2);
+  assert.deepEqual([it.store.places.size, await it.vision.said('s')], [0, []], 'nothing is kept or said about them');
+});
+
 test('where nothing says how a turn began, rather too little is looked at, and the model says what to do', async () => {
   // DSH's events are not there: the plugin came in the middle of the turn.
   const it = reader();
