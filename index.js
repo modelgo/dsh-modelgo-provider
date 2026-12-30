@@ -29,6 +29,8 @@ import { assertUsableApiKey } from './lib/api-key.js';
 import { clientHeaders } from './lib/client-id.js';
 import { Catalog, DEFAULT_TTL_MS, isChatModel } from './lib/catalog.js';
 import { IMAGE_TOOL, explainImageError, imageTool } from './lib/image-tool.js';
+import { ImageRuns, reasonOf } from './lib/image-compare.js';
+import { costOfImages, quoteImage } from './lib/image-price.js';
 import { GEMINI_IMAGE, generateImages, imageProtocol, imageRequest, mayBeImageModel, saveImages } from './lib/images.js';
 import { providerAddresses, providerKinds } from './lib/insight-provider.js';
 import { InsightStore, LISTS_MS } from './lib/insight-store.js';
@@ -122,6 +124,9 @@ export const Config = z.object({
     enabled: z.boolean().default(false).description('Offer the model a tool that generates images. Each call is charged at ModelGo prices.'),
     model: z.string().description('Image model id. The tool is offered only once one is set.'),
   }).description('Image generation from a conversation.'),
+  imageCompare: z.object({
+    enabled: z.boolean().default(false).description('On the Images tab: draw one prompt with two or three models at once, started only by your click and charged per picture. Also keeps each picture\'s prompt, model and parameters beside it on this computer, for the ones made in conversations too.'),
+  }).description('Image comparison and prompt history.'),
   pricing: z.object({
     enabled: z.boolean().default(true).description('Read ModelGo\'s published prices from the site\'s public catalog (no key is sent) to estimate what each call costs. Estimated at ModelGo\'s published prices, not your actual bill. Your ModelGo bill is what counts.'),
     catalogURL: z.string().description('Catalog address; empty picks the one that matches the site address.'),
@@ -653,11 +658,16 @@ export function apply(ctx, config) {
     const { enabled, model } = current().imageTool ?? {};
     return { enabled: enabled === true, model: model || undefined };
   };
+  const compareOn = () => current().imageCompare?.enabled === true;
+  const imageRecordFailed = (error) => ctx.logger.warn(`modelgo: image record: ${error?.code ?? 'FAILED'}`);
   const runImage = async (model, args, signal, callId) => {
     const done = activity.begin();
     try { return await drawImage(model, args, signal, callId); } finally { done(); }
   };
-  const drawImage = async (model, args, signal, callId) => {
+  /** An error of our own from before anything was sent; `why` is the page's word for it (lib/image-compare.js reasonOf). */
+  const unsent = (why, message) => Object.assign(new Error(message), { unsent: why });
+  /** Which request a model's picture takes, checked before anything is sent. */
+  const imageCall = async (model, args, signal) => {
     const site = structuredClone(sites()[0]);
     const apiKey = await keyFor(site);
     const known = (await listFor(site, apiKey, { signal })).entries.find((entry) => entry.id === model);
@@ -667,21 +677,89 @@ export function apply(ctx, config) {
     // would be sent, and might bill, a request for a picture it cannot make. One the list does not name is judged by its name.
     if (protocol === GEMINI_IMAGE && !mayBeImageModel(known ?? { id: model })) {
       const why = known ? 'the site does not list it as an image model' : 'it is not in the site\'s model list and its name does not say that it makes images';
-      throw new Error(`"${model}" was not asked for an image: ${why}, and Gemini's text models take the same request and could charge for it without drawing. The user can pick one of the image models listed on the Images tab under Plugins → ModelGo. Nothing was sent.`);
+      throw unsent('gone', `"${model}" was not asked for an image: ${why}, and Gemini's text models take the same request and could charge for it without drawing. The user can pick one of the image models listed on the Images tab under Plugins → ModelGo. Nothing was sent.`);
     }
-    if (!protocol) throw new Error(`The site does not currently offer "${model}" for image generation with this key. The user can pick another image model under Plugins → ModelGo. Nothing was sent.`);
-    const body = imageRequest(protocol, model, args);
+    if (!protocol) throw unsent('gone', `The site does not currently offer "${model}" for image generation with this key. The user can pick another image model under Plugins → ModelGo. Nothing was sent.`);
+    let body;
+    try { body = imageRequest(protocol, model, args); } catch (error) { throw Object.assign(error, { unsent: 'params' }); }
+    const send = (stop) => generateImages({ site, apiKey, headers: { ...attributionHeaders(), ...clientHeadersFor(site) }, protocol, model, body, signal: stop });
+    return { site, apiKey, protocol, send };
+  };
+  const drawImage = async (model, args, signal, callId) => {
+    const { apiKey, protocol, send } = await imageCall(model, args, signal);
+    const began = performance.now();
     let result;
     try {
-      result = await generateImages({ site, apiKey, headers: { ...attributionHeaders(), ...clientHeadersFor(site) }, protocol, model, body, signal });
+      result = await send(signal);
     } catch (error) {
       if (signal?.aborted) throw error;
       const text = redact(explainImageError(error, { model, protocol }), apiKey);
       if (error?.refusal) refusals.note({ callId }, text, error.refusal);
       throw new Error(text);
     }
-    return { model, images: await saveImages(imagesDir, result.images), ...(result.problems.length ? { problems: result.problems } : {}) };
+    // The prompt is kept beside the picture only once the user turned that on, with the comparison.
+    const record = compareOn() ? { model, args, source: 'chat', ms: performance.now() - began } : undefined;
+    return { model, images: await saveImages(imagesDir, result.images, { record, onError: imageRecordFailed }), ...(result.problems.length ? { problems: result.problems } : {}) };
   };
+
+  // ------------------------------------------------- pictures the user asks for on the page
+  // A comparison, or a saved picture drawn again. Only the page's own calls start one (lib/image-compare.js); there is no tool.
+  const imagePrice = (site, model) => { try { return pricesFor(site)?.shown?.[model]; } catch { return undefined; } };
+  const quoteFor = (model, args) => { try { return quoteImage(imagePrice(sites()[0], model), model, args); } catch { return undefined; } };
+  /** One paid request: sent once, saved with its record, and counted in the usage records however it ends. */
+  const drawForPage = async ({ model, args, source, signal }) => {
+    const done = activity.begin();
+    try {
+      // Whatever stops it before this point, nothing was sent: the page must not say that it may have been charged.
+      const { site, send } = await imageCall(model, args, signal).catch((error) => {
+        const { reason } = reasonOf(error);
+        throw Object.assign(error, { unsent: error?.code === 'MISSING_CREDENTIAL' ? 'key' : reason === 'lost' ? 'offline' : reason });
+      });
+      const time = Date.now();
+      const began = performance.now();
+      const count = ({ images = 0, usage, estimate, outcome, code }) => usageLog.record(usageRow({
+        time, model, purpose: source === 'again' ? 'image-again' : 'image-compare', images, estimate,
+        usage: usage && { inputTokens: usage.inputTokens, outputTokens: usage.imageTokens + usage.textTokens },
+        timing: { totalMs: performance.now() - began, ...(outcome ? { outcome, code } : {}) },
+      }));
+      const price = imagePrice(site, model);
+      let result;
+      try {
+        signal.throwIfAborted();
+        result = await send(signal);
+      } catch (error) {
+        // Refused outright: nothing was charged. Otherwise the estimate stays open, as the charge does.
+        const free = !signal.aborted && !reasonOf(error).charged;
+        count({ outcome: signal.aborted ? 'aborted' : 'error', code: signal.aborted ? undefined : error?.refusal ? 'QUOTA' : error?.code, estimate: free && price ? { cost: 0, currency: price.currency } : undefined });
+        throw error;
+      }
+      const cost = costOfImages(price, model, { images: result.images, usage: result.usage, args, time });
+      count({ images: result.images.length, usage: result.usage, estimate: cost && { cost: cost.high, currency: cost.currency } });
+      let saved;
+      try {
+        saved = await saveImages(imagesDir, result.images, { record: { model, args, source, ms: performance.now() - began }, onError: imageRecordFailed });
+      } catch (error) {
+        ctx.logger.warn(`modelgo: image not saved: ${error?.code ?? 'FAILED'}`);
+        throw Object.assign(new Error('the image could not be saved'), { code: 'NOT_SAVED' });
+      }
+      const [{ path: file, width, height }] = saved;
+      return { file: path.basename(file), ...(width ? { width, height } : {}), ...(cost ? { cost } : {}) };
+    } finally { done(); }
+  };
+  const imageRuns = new ImageRuns({
+    draw: drawForPage,
+    quote: quoteFor,
+    models: async (signal) => {
+      const site = sites()[0];
+      // The prices the button was worked out from may have been read by now for the first time, or be due again.
+      const url = pricesUrl(site);
+      if (url) await pricing.get(site.id, url, { signal }).catch(() => undefined);
+      return (await catalog.imageModels(site, await keyFor(site), { signal })).models.map(({ id }) => id);
+    },
+    file: path.join(dataDir, 'image-run.json'),
+    onError: (error) => ctx.logger.warn(`modelgo: image run: ${error?.code ?? 'FAILED'}`),
+  });
+  ctx.effect(() => () => imageRuns.close());
   let tools;
   let offered;
   const syncImageTool = () => {
@@ -851,6 +929,7 @@ export function apply(ctx, config) {
     standing,
     imageTool: imageConfig,
     toolsAvailable: () => tools !== undefined,
+    imageCompare: { enabled: compareOn, runs: imageRuns, quote: quoteFor },
     findKey: async (site) => {
       const { value, source } = await readKey(site);
       if (!value) return { code: 'MISSING_CREDENTIAL' };

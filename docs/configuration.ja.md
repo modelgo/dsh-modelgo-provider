@@ -27,6 +27,7 @@
 | `sites.modelgo.picker` | すべて表示 | そのうちピッカーに表示するモデルと表示名。プラグインページが書き込みます |
 | `imageTool.enabled` | `false` | 画像ツールを提供する。画像 1 枚ごとに課金されます |
 | `imageTool.model` | なし | 画像モデル。未指定ならツールを提供しません |
+| `imageCompare.enabled` | `false` | **Images** タブの画像モデルの比較。オンの間は、画像ごとにプロンプト、モデル、設定を保存します（[ネットワークとプライバシー](privacy.ja.md)を参照） |
 | `pricing.enabled` | `true` | ModelGo の公開価格を読み取り、呼び出しごとの費用を推定して使用量を記録する（オフにすると使用量を記録せず、セッションの ModelGo タブも表示しません） |
 | `peakHint.enabled` | `true` | メッセージ入力欄の上にピーク時間帯のヒントを表示する（`pricing.enabled` がオフの間も表示しません） |
 | `insight.enabled` | `true` | **Insight** タブ。タブを開くとこのコンピューターのセッションログを読んで集計する。オフのときは読みません（[ネットワークとプライバシー](privacy.ja.md#insight-が読み取る内容と保存する内容)を参照） |

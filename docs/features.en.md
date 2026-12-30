@@ -2,7 +2,7 @@
 
 # Features in detail
 
-The plugin interface is in Chinese and English.
+The plugin interface is in Chinese and English; the **Images** tab is in Japanese and Korean too, following the language of DSH.
 
 ## Key and connection
 
@@ -68,12 +68,24 @@ On the **Usage** tab, open **Self-check and updates** at its foot. It checks by 
 ## Generate images
 
 1. Enable **Images in chat** under **ModelGo → Images**. Search by model or vendor and select a model.
-2. Describe an image in a chat with tools, or select an example and choose **New chat** to edit and send the prompt. Preview or download local images in **History**.
+2. Describe an image in a chat with tools, or select an example and choose **New chat** to edit and send the prompt. Preview, download or delete local images in **History**. Each of the four kinds has five examples; **Next** moves through them.
 
 > [!WARNING]
 > 💳 Every image is charged to your account at ModelGo prices. While the tool is on, the model calls it without asking you each time.
 
 An image can take from several seconds to several minutes, depending on the model and quality. Images are kept in `plugin-data/dsh-modelgo-provider/images` inside your DSH directory and are never deleted automatically.
+
+### Compare image models
+
+Off by default. Turn on **Compare image models** under **ModelGo → Images**, and then:
+
+- **Compare.** Write one prompt and choose 2–3 models and a size (square, landscape or portrait). The button says how many images it makes and about what they cost; nothing starts until you click it. The model in a conversation cannot start a comparison.
+- **Results.** The images stand side by side, each with its model, time, size and estimated cost. One failure leaves the others alone, says why, and is never retried by itself.
+- **Cancel.** **Cancel the rest** stops waiting. When you cancel, the connection drops or DSH stops partway, requests already sent may have been charged; your ModelGo bill is what counts.
+- **History.** While it is on, every image, those made in chat too, keeps its prompt, model, settings and time beside it. Click an image in **History** to read or copy the prompt, or **Draw again**, with the price on the button. Older images still show, without a prompt.
+- **Delete.** **Delete** in an image's details removes the image and its record together. You can still read and delete them after turning this off.
+
+It needs prices: with `pricing.enabled` off, or for a model without a published price, there is no comparison.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-image-en-dark.png">

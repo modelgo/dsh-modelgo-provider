@@ -4,6 +4,13 @@
 
 🆕 New · ⚡ Changed · 🐞 Fixed · 👉 For you to do after updating
 
+## Unreleased
+
+- 🆕 Compare image models on the **Images** tab: one prompt, 2–3 models, results side by side with time and estimated cost. The button shows the price first; you can cancel, and failures are never retried. Off by default; every image is charged.
+- 🆕 While that is on, every image, those made in chat too, keeps its prompt, model and settings on this computer. In **History** you can read or copy the prompt, or **Draw again** with the price shown. Older images still show.
+- 🆕 Images can be deleted in **History**, along with their record.
+- ⚡ 20 example prompts instead of 4, with **Next** to move through them. The **Images** tab is now in Japanese and Korean too.
+
 ## 0.15.1
 
 `2026-12-30`

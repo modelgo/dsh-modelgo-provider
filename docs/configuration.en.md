@@ -27,6 +27,7 @@ Everything is optional. Override the plugin row in your profile's `cordis.patch.
 | `sites.modelgo.picker` | show all | Which of those models the picker shows, and their names; written by the plugin page |
 | `imageTool.enabled` | `false` | Offer the image tool; every image is charged |
 | `imageTool.model` | none | Image model; without one the tool is not offered |
+| `imageCompare.enabled` | `false` | Compare image models on the **Images** tab; while on, each image's prompt, model and settings are kept beside it (see [Network and privacy](privacy.en.md)) |
 | `pricing.enabled` | `true` | Read ModelGo's published prices, estimate what each call costs and record usage (off records no usage and hides the session's ModelGo tab) |
 | `peakHint.enabled` | `true` | Show the peak-hour hint above the message box (also off while `pricing.enabled` is off) |
 | `insight.enabled` | `true` | The **Insight** tab: read this computer's session logs once the tab is opened; off, none is read (see [Network and privacy](privacy.en.md#what-insight-reads-and-keeps)) |

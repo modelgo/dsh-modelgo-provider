@@ -27,6 +27,7 @@
 | `sites.modelgo.picker` | 모두 표시 | 그중 선택기에 표시할 모델과 표시 이름. 플러그인 페이지가 기록합니다 |
 | `imageTool.enabled` | `false` | 이미지 도구 제공. 이미지마다 요금이 부과됩니다 |
 | `imageTool.model` | 없음 | 이미지 모델. 지정하지 않으면 도구를 제공하지 않습니다 |
+| `imageCompare.enabled` | `false` | **Images** 탭의 이미지 모델 비교. 켜져 있는 동안 이미지마다 프롬프트, 모델, 설정을 함께 저장합니다([네트워크와 개인정보 보호](privacy.ko.md) 참고) |
 | `pricing.enabled` | `true` | ModelGo 공개 가격을 읽어 호출마다 비용을 추정하고 사용량을 기록(끄면 사용량을 기록하지 않고 세션의 ModelGo 탭도 숨김) |
 | `peakHint.enabled` | `true` | 메시지 입력창 위에 피크 시간대 안내 표시(`pricing.enabled`가 꺼져 있을 때도 표시하지 않음) |
 | `insight.enabled` | `true` | **Insight** 탭. 탭을 열면 이 컴퓨터의 세션 로그를 읽어 집계. 꺼져 있으면 읽지 않음([네트워크와 개인정보 보호](privacy.ko.md#insight가-읽고-저장하는-내용) 참고) |
