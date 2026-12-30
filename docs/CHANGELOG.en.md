@@ -12,6 +12,8 @@
 - 🐞 During a voice call in Agent mode, the progress shows the actual step, such as “Run command”, not just “Run program”.
 - 🐞 For about 12 weeks after clocks go forward for daylight saving time, **Token Activity** on the **Usage** tab is no longer a day out: weeks run Monday to Sunday again and Sunday’s usage is included. Total usage and cost were always right.
 - 🐞 On the day clocks change, the hourly charts on the **Usage** and **Insight** tabs no longer miss the last hour or show midnight of the following day. Where they change at midnight (such as Chile), daily charts and totals by day are right too.
+- 🐞 After moving to a time zone that is not a whole number of hours away (such as India or Nepal), the **Insight** tab no longer fails to load for some dates or shows a call and its cost on different days.
+- 🐞 With **All** selected on the **Usage** tab, the chart includes the earliest day still kept.
 - ⚡ Accepts the dependency version DSH 0.4.1-alpha.1 uses, so installing both with npm no longer reports a version conflict.
 
 ## 0.15.0
