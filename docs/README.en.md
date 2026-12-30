@@ -58,7 +58,7 @@ Requires DSH 0.2.1-rc.1 or later and below 0.5.0, but not 0.5.0 or its prereleas
 </tr>
 </table>
 
-The key is checked before it is saved, and kept only in the DSH credential store. If you never chose a default model and no other provider works, the plugin makes a recommended model the default for new sessions, once; a model you chose is never changed ([details and exceptions](costs.en.md#which-model-a-first-conversation-uses)). The plugin interface is in Chinese and English.
+The key is checked before it is saved, and kept only in the DSH credential store. If you never chose a default model and no other provider is added or set up, the plugin makes a recommended model the default for new sessions, once; a model you chose is never changed ([details and exceptions](costs.en.md#which-model-a-first-conversation-uses)). The plugin interface is in Chinese and English.
 
 For headless or scripted use, set the key in the environment that starts DSH instead:
 

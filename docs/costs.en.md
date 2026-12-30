@@ -64,9 +64,11 @@ The plugin makes that recommended model the default for new sessions by itself, 
 - You just saved a key on the page, or just opened DSH’s chat page. Starting DSH alone, the SDK and command-line calls never do it.
 - The default model is still the one DSH ships with, and the plugin has not seen you change it.
 - The model list was just read with the current key, and ModelGo is not switched off.
-- No other provider has a usable model. If that cannot be told yet, it is checked again a few seconds later, and then left alone.
+- Besides ModelGo, DSH has only its own providers, none with a key or signed in. If another plugin brings a provider, whether or not it works now, nothing is set. If one of DSH’s own cannot be checked, it is checked again a few seconds later, and then left alone.
 
-After that it is never set again, whether you change it or clear it. The plugin sees only the present settings: a model you chose and cleared before installing it cannot be noticed. When you remove the key or the plugin, this default stays in DSH; change it in the model picker.
+It is usually set about a second after the page opens. In DSH’s **New session**, wait until the model name shows beside the message box before you send; a message sent earlier fails and is not sent again. Where nothing was set, start with the button on the ModelGo page.
+
+After that it is never set again, whether you change it or clear it. The plugin sees only the present settings: a model you chose and cleared before installing it cannot be noticed, nor can a provider that another plugin adds only after the check. When you remove the key or the plugin, this default stays in DSH; change it in the model picker.
 
 ## The session's ModelGo tab
 

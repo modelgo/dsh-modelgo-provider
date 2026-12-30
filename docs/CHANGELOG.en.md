@@ -7,9 +7,9 @@
 ## Unreleased
 
 - 🆕 With a key saved, one click on **Chat with …** opens a session with a model selected; **Choose another model** is beside it. A default of yours that works is used. If no recommended model does, **Choose models** says how to pick one.
-- 🆕 If you never chose a default model and no other provider works, a recommended ModelGo model becomes the default for new sessions. This happens after you save a key or open DSH’s page, at most once per profile. A default you chose is never changed.
+- 🆕 If you never chose a default and no other provider is added or set up, a recommended ModelGo model becomes the default for new sessions: after you save a key or open DSH’s page, once per profile. In **New session**, send once the model name shows.
 - ⚡ The key field is now at the top of the page, in view without scrolling. The result or the error appears right under it, and screen readers announce it.
-- ⚡ When a key cannot be saved, the page says so and why: incomplete or deleted, no permission, a server problem, or no connection. If you save twice, the later key holds. If the model list fails, technical text is under **Details**.
+- ⚡ When a key cannot be saved, the page says so and why: incomplete or deleted, no permission, a server problem, or no connection. Saved on two pages of one DSH, the later key holds. If the model list fails, see **Details**.
 - 🆕 When the key stops working in a conversation, a note under the reply says why and takes you to **Replace key**.
 - ⚡ With no usage recorded yet, the **Voice call** card is below the button that starts a conversation.
 

@@ -155,6 +155,7 @@ window.__ModuleLoader__.load({
       auth: '这个密钥无效，可能没有复制完整，或者已经被删除。',
       forbidden: 'ModelGo 认得这个密钥，但它没有读取模型列表的权限。请在控制台检查它的权限；用的是团队的密钥时，请联系管理员。',
       savedLater: '后来又保存或移除过一次，以后一次为准。',
+      turnFailed: '没能联系上 DSH，请再试一次。',
       server: 'ModelGo 暂时出错了，请稍后重试。',
       listFailed: '没能读取 ModelGo 的模型列表，请稍后重试。',
       details: '详细信息',
@@ -851,6 +852,7 @@ window.__ModuleLoader__.load({
       auth: 'This key is not valid. It may not have been copied in full, or it may have been deleted.',
       forbidden: 'ModelGo knows this key, but it has no permission to read the model list. Check its permissions in the console; with a team\'s key, ask your admin.',
       savedLater: 'the key was saved or removed again since, and the later one holds.',
+      turnFailed: 'DSH could not be reached. Try again.',
       server: 'ModelGo ran into a problem. Please try again shortly.',
       listFailed: 'Could not read the ModelGo model list. Please try again shortly.',
       details: 'Details',
@@ -3338,22 +3340,25 @@ window.__ModuleLoader__.load({
     }, [message]);
 
     /**
-     * A turn at saving or removing the key, taken when it is asked for. The Host keeps the order, over every page that is
-     * open (lib/panel.js `keyTurn`): `go()` says whether this is still the last one asked for, and `done()` lets the next on.
-     * Without the plugin's own calls the order is kept within this page. A call that fails keeps nobody from saving.
+     * A turn at saving or removing the key, taken when it is asked for. The Host keeps the order, over every page of it that
+     * is open (lib/panel.js `keyTurn`): `go()` says whether this is still the last one asked for, and `done()` lets the next on.
+     * Where the Host cannot be asked, or does not say so, nothing may be written: `go()` answers undefined.
+     * Without the plugin's own calls the order is kept within this page.
      */
     let localTurns = 0;
     const keyTurn = async (call) => {
       const local = localTurns += 1;
-      const ask = (payload) => (call ? call('keyTurn', payload).catch(() => undefined) : Promise.resolve(undefined));
-      const turn = (await ask({ step: 'take' }))?.turn;
+      const ask = async (payload) => { try { return await call('keyTurn', payload); } catch { return undefined; } };
+      const turn = call ? (await ask({ step: 'take' }))?.turn : undefined;
       let held = false;
       return {
         go: async () => {
-          if (turn === undefined) return local === localTurns;
-          const go = (await ask({ step: 'store', turn }))?.go !== false;
-          held = go;
-          return go;
+          if (!call) return local === localTurns;
+          if (!Number.isInteger(turn)) return undefined;
+          const go = (await ask({ step: 'store', turn }))?.go;
+          // No answer may still be a yes given: it is handed back too, so that the next one does not wait for it.
+          held = go !== false;
+          return typeof go === 'boolean' ? go : undefined;
         },
         done: () => { if (held) { held = false; void ask({ step: 'done', turn }); } },
       };
@@ -3361,15 +3366,15 @@ window.__ModuleLoader__.load({
 
     /**
      * Asks the Host to give new conversations a model where nobody ever chose one (index.js `setFirst`): once a key was saved
-     * here, and once when DSH's page opens. Not certain yet: asked once more a little later, behind whatever goes on. Pages hear of it.
+     * here, and once when DSH's page opens (`opened`). Not certain yet: asked once more a little later, behind whatever goes on. Pages hear of it.
      */
     const FIRST_AGAIN_MS = 4000;
     const firstSet = new Set();
-    const setFirstModel = async (call, again = true) => {
+    const setFirstModel = async (call, { opened = false, again = true } = {}) => {
       let answer;
-      try { answer = await call('firstModel'); } catch { /* the main button does without it */ }
+      try { answer = await call('firstModel', { opened }); } catch { /* the main button does without it */ }
       if (answer?.set) for (const listener of [...firstSet]) listener();
-      if (answer?.later && again) setTimeout(() => void setFirstModel(call, false), FIRST_AGAIN_MS);
+      if (answer?.later && again) setTimeout(() => void setFirstModel(call, { opened, again: false }), FIRST_AGAIN_MS);
     };
 
     /**
@@ -3458,7 +3463,8 @@ window.__ModuleLoader__.load({
           if (!answer.ok) return refused(answer.message);
           const ref = await refOr(t.notSaved);
           if (!ref) return false;
-          if (!await turnOf.go()) { setResult({ kind: 'bad', text: t.notSaved(t.savedLater) }); return false; }
+          const go = await turnOf.go();
+          if (!go) { setResult({ kind: 'bad', text: t.notSaved(go === false ? t.savedLater : t.turnFailed) }); return false; }
           const stored = await remote.credentials.set(ref, value);
           if (!stored.ok) { setResult({ kind: 'bad', text: t.notSaved(stored.error?.message ?? t.refused) }); return false; }
           turnOf.done();
@@ -3491,7 +3497,8 @@ window.__ModuleLoader__.load({
         try {
           const ref = await refOr(t.notRemoved);
           if (!ref) return false;
-          if (!await turnOf.go()) { setResult({ kind: 'bad', text: t.notRemoved(t.savedLater) }); return false; }
+          const go = await turnOf.go();
+          if (!go) { setResult({ kind: 'bad', text: t.notRemoved(go === false ? t.savedLater : t.turnFailed) }); return false; }
           const removed = await remote.credentials.unset(ref);
           if (removed && removed.ok === false) { setResult({ kind: 'bad', text: removed.error?.message ?? t.refused }); return false; }
           turn.current += 1;
@@ -8003,20 +8010,46 @@ window.__ModuleLoader__.load({
     }
 
     // ------------------------------------------- a new conversation with a model
-    // "New chat" on a model row opens a new conversation through the host's own
-    // New Session (uiWorkspace.startSession), then sets its model with the public
-    // Session call once the conversation's input row appears for it. Without both
-    // host calls the button is not shown. The host does not say which conversation it opened, so an earlier one drawn first is
-    // told by the host's own list: the one opened has nothing in it yet.
+    // "New chat" on a model row opens a new conversation through the host's own calls, then sets its model with the public
+    // Session call once the conversation's input row appears for it. Without both host calls the button is not shown.
+    // Where the workspace is known (`uiWorkspace.openWorkspace`) the host names the conversation it opens, and tells when it
+    // does not open one after all. Elsewhere (`startSession`) it does not: one drawn meanwhile is told by the host's own list,
+    // where the one opened has nothing in it yet.
     let startSessionCall;
+    let openWorkspaceCall;
     let selectModelCall;
     // The host's public "send a message" call, for "Retry" under a call the balance or a limit stopped.
     let promptCall;
+    let workspacesSource;
     let pendingStart;
     const START_WINDOW_MS = 20_000;
+    /** The conversation in the main view, by the host's own list. */
+    const mainSession = () => {
+      try { return Object.entries(sessionsSource.list.getSnapshot().byId).find(([, row]) => row?.retainedBy?.mainView > 0)?.[0]; } catch { return undefined; }
+    };
+    /** The workspace a new conversation belongs to: the one in view's, or the only one there is. Else the host chooses. */
+    const workspaceNow = (main) => {
+      try {
+        const { items, phase } = workspacesSource.list.getSnapshot();
+        if (phase !== 'ready') return undefined;
+        return (items.find((item) => main !== undefined && item.sessionIds.includes(main)) ?? (items.length === 1 ? items[0] : undefined))?.workspaceId;
+      } catch { return undefined; }
+    };
+    // The input rows on screen: one may be the very conversation the host opens again.
+    const startRows = new Set();
     const sessionStarter = () => (startSessionCall && selectModelCall ? (model) => {
-      pendingStart = { model, at: Date.now() };
-      try { startSessionCall(); return true; } catch { pendingStart = undefined; return false; }
+      const main = mainSession();
+      const workspace = openWorkspaceCall ? workspaceNow(main) : undefined;
+      const want = { model, at: Date.now(), main, named: workspace !== undefined };
+      const drop = () => { if (pendingStart === want) pendingStart = undefined; };
+      pendingStart = want;
+      try {
+        if (!want.named) { startSessionCall(); return true; }
+        // Settled without a name: something else was opened in between.
+        Promise.resolve(openWorkspaceCall(workspace, (id) => { want.sessionId = id; for (const look of [...startRows]) look(); }))
+          .then(() => { if (want.sessionId === undefined) drop(); }, drop);
+        return true;
+      } catch { drop(); return false; }
     } : undefined);
 
     /** Sits in the input row; applies a model chosen on the Models tab to the conversation just opened for it. */
@@ -8029,13 +8062,19 @@ window.__ModuleLoader__.load({
         const list = sessionsSource?.list;
         const row = () => { try { return list?.getSnapshot?.()?.byId?.[sessionId]; } catch { return undefined; } };
         let off;
+        /** @returns whether there is nothing to wait for in the host's list. */
         const apply = () => {
           const want = pendingStart;
           if (!sessionId || !want || Date.now() - want.at > START_WINDOW_MS || !selectModelCall) return true;
-          const blank = row()?.blank;
-          if (blank === false) return true;
-          // Not in the list yet: it says so in a moment.
-          if (blank === undefined && typeof list?.subscribe === 'function' && !row()) return false;
+          if (want.named) { if (want.sessionId !== sessionId) return true; } else {
+            const blank = row()?.blank;
+            // Another conversation was opened instead: the model was not meant for what is opened after it.
+            if (blank === false) { if (sessionId !== want.main && mainSession() === sessionId) pendingStart = undefined; return true; }
+            // Not in the list yet: it says so in a moment.
+            if (blank === undefined && typeof list?.subscribe === 'function' && !row()) return false;
+            // An empty one beside the conversation in view, where the host tells them apart: not the one opened.
+            if (row()?.retainedBy && !(row().retainedBy.mainView > 0)) return false;
+          }
           pendingStart = undefined;
           Promise.resolve().then(() => selectModelCall({ sessionId, provider: ROUTE, model: want.model })).then(
             (result) => setOutcome({ ok: result?.ok !== false, model: want.model }),
@@ -8044,7 +8083,8 @@ window.__ModuleLoader__.load({
           return true;
         };
         if (!apply()) try { off = list.subscribe(() => { if (apply()) { off?.(); off = undefined; } }); } catch { /* no word of changes */ }
-        return () => off?.();
+        startRows.add(apply);
+        return () => { startRows.delete(apply); off?.(); };
       }, [sessionId]);
       if (!outcome) return null;
       return h(DockNotice, { t, ok: outcome.ok, onClose: () => setOutcome(undefined) },
@@ -9820,7 +9860,8 @@ window.__ModuleLoader__.load({
           if (typeof workspace?.startSession !== 'function') return;
           hostNav.workspace = workspace;
           startSessionCall = () => workspace.startSession();
-          scope.effect(() => () => { hostNav.workspace = undefined; startSessionCall = undefined; });
+          if (typeof workspace.openWorkspace === 'function') openWorkspaceCall = (id, beforeOpen) => workspace.openWorkspace(id, beforeOpen);
+          scope.effect(() => () => { hostNav.workspace = undefined; startSessionCall = undefined; openWorkspaceCall = undefined; });
         });
         ctx.inject(['layout'], (scope) => {
           if (typeof scope.layout?.selectPanel !== 'function') return;
@@ -9838,7 +9879,7 @@ window.__ModuleLoader__.load({
           connection = scope.connection;
           pageConnection = connection;
           // For a key saved before this version, or by other means.
-          void setFirstModel(caller(connection));
+          void setFirstModel(caller(connection), { opened: true });
           // The call bar over the whole window and the button in a conversation's header. A host without the
           // overlay has neither: a call whose state cannot be seen everywhere is not offered.
           voice.call = caller(connection);
@@ -9927,6 +9968,12 @@ window.__ModuleLoader__.load({
           if (typeof scope.sessions?.list?.getSnapshot !== 'function') return;
           sessionsSource = scope.sessions;
           scope.effect(() => () => { sessionsSource = undefined; });
+        });
+        // Optional: which workspace a new conversation belongs to. Without it the host chooses, and does not say which it opened.
+        ctx.inject(['workspaces'], (scope) => {
+          if (typeof scope.workspaces?.list?.getSnapshot !== 'function') return;
+          workspacesSource = scope.workspaces;
+          scope.effect(() => () => { workspacesSource = undefined; });
         });
         ctx.inject(['uiConversation'], (scope) => {
           if (typeof scope.uiConversation?.events?.register !== 'function') return;

@@ -21,7 +21,7 @@
   - `plugin-data/dsh-modelgo-provider/usage-modelgo.jsonl` and its archives `usage-modelgo.*.jsonl`, mode `600`: usage records (time, session ID, model, token counts, estimated cost and its currency, the cost at the official price when comparable, timing and failure category, estimated tokens per class of input; no conversation, error text or key); an archive wholly past 90 days or behind the newest 50,000 calls is deleted; cleared from the dashboard;
   - `plugin-data/dsh-modelgo-provider/images/`: images made with the image tool, each file mode `600`, kept until you delete them;
   - `plugin-data/dsh-modelgo-provider/updates-<profile>.json`: the update record, one per profile (`updates-_unknown.json` when the profile cannot be told), with when it last looked, the version on offer, how the last update went and DSH's reason for a failure; nothing about you. Beside it, for a moment, `updates-<profile>.<id>.receipt.json`: DSH's answer to one update, left by the copy DSH stopped and removed once read;
-  - your profile's `cordis.patch.yml`: the choices you make on the plugin page (models shown, names, image tool, peak pricing alerts). Never the key. If you never chose a default model and no other provider works, the plugin also has DSH record the default model for new sessions here, [at most once](costs.en.md#which-model-a-first-conversation-uses).
+  - your profile's `cordis.patch.yml`: the choices you make on the plugin page (models shown, names, image tool, peak pricing alerts). Never the key. If you never chose a default model and no other provider is added or set up, the plugin also has DSH record the default model for new sessions here, [at most once](costs.en.md#which-model-a-first-conversation-uses).
 
 ## What Insight reads and keeps
 

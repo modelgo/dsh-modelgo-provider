@@ -68,14 +68,15 @@ test('without a price catalog the prices of the day of the check decide; a peak 
 // ------------------------------------------------------- whose default is set
 const DEFAULT = 'agent-default-model';
 const SHIPPED = { provider: 'deepseek-official', model: 'deepseek-flash' };
-/** DSH's settings, credentials and model service as far as the plugin asks them. `user`: the default someone chose. `keys`: credentials there are. `lists`: the models a provider lists, or an error. `added`: providers of other plugins, which DSH cannot set up itself. */
-const dsh = ({ user = {}, base = SHIPPED, value, keys = [], lists = {}, key = MOCK_KEY, providers = ['deepseek-official', 'deepseek-account', 'other'], added = [], fail } = {}) => {
+/** DSH's settings, credentials and model service as far as the plugin asks them. `user`: the default someone chose. `keys`: credentials there are. `lists`: the models a provider lists, or an error. `added`: providers of other plugins, those in `declared` named to DSH's settings too. `account`: signed in to DeepSeek or not. */
+const dsh = ({ user = {}, base = SHIPPED, value, keys = [], lists = {}, key = MOCK_KEY, providers = ['deepseek-official', 'deepseek-account', 'other'], added = [], declared = [], account, fail } = {}) => {
   const state = { user, revision: 3, writes: [], key };
   const change = (next) => { state.user = next; state.revision += 1; };
   const settings = {
     writable: true,
     describe: () => [{ ns: DEFAULT, value: value ?? { ...base, ...state.user }, base, user: { ...state.user }, revision: state.revision },
-      { ns: 'providers', value: Object.fromEntries(providers.map((id) => [id, id === 'deepseek-account' ? {} : { apiKeyEnv: `${id.toUpperCase()}_KEY` }])) }],
+      ...providers.filter((id) => id !== 'other').map((id) => ({ ns: `llm-${id}`, value: id === 'deepseek-account' ? {} : { apiKeyEnv: `${id.toUpperCase()}_KEY` } })),
+      { ns: 'llm-pi-ai', value: { providers: providers.includes('other') ? { other: { apiKeyEnv: 'OTHER_KEY' } } : {} } }, { ns: 'peer', value: {} }],
     mutate: async (ns, ops, revision) => {
       if (ns !== DEFAULT) return;
       if (fail) throw new Error('read-only');
@@ -86,11 +87,14 @@ const dsh = ({ user = {}, base = SHIPPED, value, keys = [], lists = {}, key = MO
     },
   };
   return {
-    state, lists, added, choose: change, clear: () => change({}),
-    extra: { settings, credentials: { resolve: async (ref) => (String(ref) === 'MODELGO_API_KEY' && state.key ? { value: state.key } : undefined), describe: async (ref) => ({ configured: keys.includes(String(ref)) }) } },
+    state, lists, added, declared, settings, choose: change, clear: () => change({}),
+    extra: { settings, credentials: { resolve: async (ref) => (String(ref) === 'MODELGO_API_KEY' && state.key ? { value: state.key } : undefined), describe: async (ref) => ({ configured: keys.includes(String(ref)) }) },
+      loader: { await: async () => {}, *entries() { for (const id of providers) if (id !== 'other') yield { options: { id: `llm-${id}`, name: '@deepseek-ai/dsh-llm-deepseek' } }; yield { options: { id: 'llm-pi-ai', name: '@deepseek-ai/dsh-llm-pi-ai' } }; yield { options: { id: 'peer', name: 'dsh-some-peer' } }; } },
+      ...(account ? { deepseekAccount: { getState: async () => ({ status: account }) } } : {}) },
     llm: {
       listProviders: () => [...providers, ...added, 'modelgo'].map((id) => ({ id })),
-      listConfigurableProviders: () => providers.map((provider) => ({ provider, settingsNs: 'providers', settingsPath: [provider] })),
+      listConfigurableProviders: () => [...providers.map((provider) => (provider === 'other' ? { provider, settingsNs: 'llm-pi-ai', settingsPath: ['providers', provider] } : { provider, settingsNs: `llm-${provider}`, settingsPath: [] })),
+        { provider: 'unused', settingsNs: 'llm-pi-ai', settingsPath: ['providers', 'unused'] }, ...declared.map((provider) => ({ provider, settingsNs: 'peer', settingsPath: [] }))],
       listModels: async (id) => { const found = lists[id] ?? []; if (found instanceof Error) throw found; return found; },
     },
   };
@@ -106,7 +110,7 @@ const plugin = (t, mock, host, { dir = fs.mkdtempSync(path.join(home, 'dsh-')), 
 };
 const idle = () => new Promise((done) => setTimeout(done, 120));
 const PICKED = () => ({ id: firstModel(given()).id, name: firstModel(given()).id });
-const ask = async (it) => (await it.call('firstModel')).value;
+const ask = async (it, payload) => (await it.call('firstModel', payload)).value;
 
 test('nothing is set, and no model list read, until a page asks: not at start, not for a key that changed elsewhere', async (t) => {
   const host = dsh();
@@ -192,15 +196,54 @@ test('a model someone chose, or a provider that works, is never touched; the but
   }
 });
 
-test('not certain whether another provider works: nothing is set, and the page is told to ask once more', async (t) => {
+test('another plugin\'s provider, whatever it lists and whether or not DSH can set it up: nothing is set, and no list is read', async (t) => {
   const mock = await gateway(t);
   const own = { providers: ['deepseek-official', 'deepseek-account'] };
-  for (const [what, list] of [['down', new Error('ECONNREFUSED')], ['key refused', Object.assign(new Error('no'), { code: 'AUTH' })], ['lists nothing yet', []]]) {
-    const host = dsh({ ...own, added: ['peer'], lists: { peer: list } });
-    const it = plugin(t, mock, host);
-    assert.deepEqual([await ask(it), host.state.writes], [{ later: true }, []], what);
-    host.lists.peer = [{ id: 'chat' }];
-    assert.deepEqual([await ask(it), host.state.writes], [{}, []], `${what}, then ready`);
+  const lists = { down: new Error('ECONNREFUSED'), 'key refused': Object.assign(new Error('no'), { code: 'AUTH' }), 'lists nothing yet': [], ready: [{ id: 'chat' }] };
+  for (const [what, list] of Object.entries(lists)) {
+    for (const [added, declared] of [[['peer'], []], [['peer'], ['peer']], [[], ['peer']]]) {
+      const host = dsh({ ...own, added, declared, lists: { peer: list } });
+      const it = plugin(t, mock, host);
+      const before = it.asked();
+      assert.deepEqual([await ask(it), host.state.writes, it.asked()], [{}, [], before], `${what}, up: ${added.length}, declared: ${declared.length}`);
+      assert.equal((await it.call('firstChat')).value.model.id, PICKED().id, 'the main button is there');
+    }
+  }
+  // Up under a name DSH only offers to set up.
+  const posing = dsh({ ...own, added: ['unused'] });
+  assert.deepEqual([await ask(plugin(t, mock, posing)), posing.state.writes], [{}, []]);
+  // No telling whose a provider is.
+  const mute = dsh(own);
+  delete mute.extra.loader.entries;
+  assert.deepEqual([await ask(plugin(t, mock, mute)), mute.state.writes], [{}, []]);
+});
+
+test('DSH\'s own providers: signed in counts though no model is listed; one that cannot be asked is asked once more', async (t) => {
+  const mock = await gateway(t);
+  const signed = dsh({ account: 'credential-stored' });
+  assert.deepEqual([await ask(plugin(t, mock, signed)), signed.state.writes], [{}, []]);
+  assert.ok((await ask(plugin(t, mock, dsh({ account: 'signed-out' })))).set);
+  const down = dsh({ lists: { other: new Error('ECONNREFUSED') } });
+  const it = plugin(t, mock, down);
+  assert.deepEqual([await ask(it), down.state.writes], [{ later: true }, []]);
+  down.lists.other = [];
+  assert.ok((await ask(it)).set);
+});
+
+test('a choice seen while it is decided is remembered: cleared later, it is not made up for', async (t) => {
+  const pick = { provider: 'other', model: 'x' };
+  // While the model list is on its way, though that fails too; and between the last look and the write, which DSH refuses then.
+  for (const [what, status, conflict] of [['list read', undefined], ['list failed', 503], ['write refused', undefined, true]]) {
+    const at = {};
+    const mock = await gateway(t, { onList: () => { if (!at.done && !conflict) at.host.choose(pick); return at.done ? undefined : status; } });
+    at.host = dsh();
+    if (conflict) { const { mutate } = at.host.settings; at.host.settings.mutate = async (...args) => { if (!at.done) at.host.choose(pick); return mutate(...args); }; }
+    const it = plugin(t, mock, at.host);
+    await it.call('firstModel');
+    assert.deepEqual([at.host.state.writes, at.host.state.user], [[], pick], what);
+    at.done = true;
+    at.host.clear();
+    assert.deepEqual([await ask(plugin(t, mock, at.host, { dir: it.dir })), at.host.state.writes], [{}, []], `${what}, cleared`);
   }
 });
 
@@ -278,12 +321,16 @@ test('prices read a day ago are not chosen by: today\'s are waited for, three se
   const kept = { ...JSON.parse(fs.readFileSync(file, 'utf8')), fetchedAt: Date.now() - 86_400_000 };
   // The model of choice costs twenty times as much since.
   catalog.splice(0, catalog.length, ...rows(PICKED().id));
-  const used = async (mockNow) => { const dir = fs.mkdtempSync(path.join(home, 'dsh-')); const data = path.join(dir, 'plugin-data', 'dsh-modelgo-provider'); fs.mkdirSync(data, { recursive: true }); fs.writeFileSync(path.join(data, 'prices-modelgo.json'), JSON.stringify({ ...kept, url: `${mockNow.origin}/api/v1/catalog/models` })); return ask(plugin(t, mockNow, dsh(), { dir, pricing: true })); };
+  const used = async (mockNow, payload) => { const dir = fs.mkdtempSync(path.join(home, 'dsh-')); const data = path.join(dir, 'plugin-data', 'dsh-modelgo-provider'); fs.mkdirSync(data, { recursive: true }); fs.writeFileSync(path.join(data, 'prices-modelgo.json'), JSON.stringify({ ...kept, url: `${mockNow.origin}/api/v1/catalog/models` })); return ask(plugin(t, mockNow, dsh(), { dir, pricing: true }), payload); };
   assert.notEqual((await used(mock)).set.id, PICKED().id);
   const slow = await gateway(t, { catalog: rows(PICKED().id), catalogDelayMs: 5000 });
   const from = Date.now();
   assert.equal((await used(slow)).set.id, PICKED().id);
   assert.ok(Date.now() - from < 4500);
+  // DSH's page just opened: someone may write at once, so they are not waited for.
+  const opened = Date.now();
+  assert.equal((await used(slow, { opened: true })).set.id, PICKED().id);
+  assert.ok(Date.now() - opened < 1000);
 });
 
 test('the last key saved or removed holds, over every page: an earlier one still on its way is told to stop', async (t) => {
@@ -324,10 +371,10 @@ const MODELS = { writable: true, models: [{ id: 'm1', name: '', defaultName: 'm1
 const open = async ({ lang = 'zh', saved = true, firstChat = {}, discover, usage = NEVER_CALLED, slot = PAGE, key = {}, answer, set, ...more } = {}) => {
   const at = { saved, asked: [], stored: [], calls: [] };
   const session = { selectModel: async (request) => { at.asked.push(structuredClone(request)); return { ok: true }; } };
-  const workspace = { startSession: () => at.asked.push('startSession') };
+  const own = { startSession: () => at.asked.push('startSession') };
   const answers = { image: { available: false, models: [] }, usage, models: MODELS, firstChat, voiceInfo: { available: true, supported: true, writable: true, enabled: false }, usable: { count: 1 }, keyRef: { ref: 'MODELGO_API_KEY' } };
   const client = loadClient({
-    lang, session, workspace, ...more, answer: async (name, payload) => { at.calls.push(name); return { ok: true, value: await answer?.(name, payload) ?? answers[name] ?? {} }; },
+    lang, session, workspace: own, ...more, answer: async (name, payload) => { at.calls.push(name); return { ok: true, value: await answer?.(name, payload) ?? answers[name] ?? {} }; },
     discover: async (ns, { apiKey } = {}) => (apiKey ? await discover?.(apiKey) ?? { ok: true, value: ['m1'] } : at.saved ? key.stored ?? { ok: true, value: ['m1'] } : { ok: false, error: { message: 'MISSING_CREDENTIAL: no key set' } }),
     credentials: { set: async (_ref, value) => { const said = await set?.(value); if (said) return said; at.saved = true; at.stored.push(value); return { ok: true }; }, unset: async () => { at.stored.push(null); return { ok: true }; } },
   });
@@ -424,13 +471,18 @@ test('a key without permission is told apart from a wrong one, and whatever fail
 });
 
 test('saved twice, from two places: the later key holds, however late the earlier one is accepted', async () => {
-  // The Host's order, as lib/panel.js keeps it; without it (an older Host) the page keeps its own.
-  for (const host of [true, false]) {
+  // The Host's order, and where it does not answer: then nothing is written, and it says to try again.
+  for (const [fails, stored, said] of [[undefined, ['mgk_later_key_000001'], /密钥没有保存：后来又保存或移除过一次/], ['store 1', ['mgk_later_key_000001'], /密钥没有保存：没能联系上 DSH，请再试一次/], ['take 2', ['mgk_slow_key_0000001'], /密钥没有保存：没能联系上 DSH，请再试一次/]]) {
     let turns = 0;
+    let takes = 0;
     const slow = Promise.withResolvers();
     const it = await open({ saved: false,
       discover: async (key) => { if (/slow/.test(key)) await slow.promise; },
-      answer: (name, { step, turn } = {}) => (name !== 'keyTurn' || !host ? undefined : step === 'take' ? { turn: turns += 1 } : step === 'store' ? { go: turn === turns } : {}) });
+      answer: (name, { step, turn } = {}) => {
+        if (name !== 'keyTurn') return undefined;
+        if (fails === `${step} ${step === 'take' ? takes += 1 : turn}`) throw new Error('connection lost');
+        return step === 'take' ? { turn: turns += 1 } : step === 'store' ? { go: turn === turns } : {};
+      } });
     const other = it.mount('main#modelgo-usage', {});
     await other.settle();
     const submit = async (page, value) => {
@@ -444,8 +496,8 @@ test('saved twice, from two places: the later key holds, however late the earlie
     slow.resolve();
     await it.page.settle();
     await it.page.settle();
-    assert.deepEqual(it.at.stored, ['mgk_later_key_000001'], `host: ${host}`);
-    assert.match(it.page.text(), /密钥没有保存：后来又保存或移除过一次/);
+    assert.deepEqual(it.at.stored, stored, `fails: ${fails}`);
+    assert.match(`${it.page.text()} ${other.text()}`, said);
   }
 });
 
@@ -527,6 +579,63 @@ test('a conversation that was open before does not take the model meant for the 
   for (const listener of [...listeners]) listener();
   await fresh.settle();
   assert.deepEqual(it.at.asked, ['startSession', { sessionId: 'new', provider: 'modelgo', model: 'm1' }]);
+});
+
+/** A host that names the conversation it opens, with `workspaces` of the sessions in `rows`. `go(id)` opens it, `fail()` does not, `leave()`: something else was opened first. */
+const naming = (rows, workspaces) => {
+  const at = { opened: [] };
+  const list = { getSnapshot: () => ({ byId: { ...rows } }), subscribe: () => () => {} };
+  const workspace = {
+    startSession: () => at.opened.push('startSession'),
+    openWorkspace: (id, beforeOpen) => { at.opened.push(id); const done = Promise.withResolvers(); Object.assign(at, { go: (session) => { beforeOpen(session); done.resolve(); }, leave: () => done.resolve(), fail: () => done.reject(new Error('refused')) }); return done.promise; },
+  };
+  return { at, given: { workspace, sessionList: list, services: ['connection', 'uiConversation', 'sessions', 'workspaces'], workspaces: { list: { getSnapshot: () => ({ phase: 'ready', items: Object.entries(workspaces).map(([workspaceId, sessionIds]) => ({ workspaceId, sessionIds })) }) } } } };
+};
+const START = { firstChat: { model: { id: 'm1', name: 'm1' } } };
+const inView = { retainedBy: { mainView: 1 } };
+const settled = () => new Promise((done) => setImmediate(done));
+
+test('the host names the conversation it opens: that one gets the model, not another empty one drawn first', async () => {
+  const { at, given: host } = naming({ old: { blank: false, ...inView }, empty: { blank: true } }, { a: ['empty'], b: ['old'] });
+  const it = await open({ ...START, ...host });
+  button(it.page, /^用 m1 开始对话$/).props.onClick();
+  assert.deepEqual(at.opened, ['b'], 'the workspace of the conversation in view');
+  await it.mount(DOCK, { sessionId: 'empty' }).settle();
+  assert.deepEqual(it.at.asked, []);
+  at.go('new');
+  await it.mount(DOCK, { sessionId: 'new' }).settle();
+  assert.deepEqual(it.at.asked, [{ sessionId: 'new', provider: 'modelgo', model: 'm1' }]);
+  // One on screen already, opened again.
+  button(it.page, /^用 m1 开始对话$/).props.onClick();
+  at.go('empty');
+  await settled();
+  assert.deepEqual(it.at.asked.at(-1), { sessionId: 'empty', provider: 'modelgo', model: 'm1' });
+});
+
+test('a conversation that did not open, or gave way to another, leaves no model behind for the next', async () => {
+  for (const end of ['fail', 'leave']) {
+    const { at, given: host } = naming({ next: { blank: true } }, { a: [] });
+    const it = await open({ ...START, ...host });
+    button(it.page, /^用 m1 开始对话$/).props.onClick();
+    at[end]();
+    await settled();
+    await it.mount(DOCK, { sessionId: 'next' }).settle();
+    assert.deepEqual([at.opened, it.at.asked], [['a'], []], end);
+  }
+  // The workspace is not known: the host chooses. Another conversation opened instead ends it as well.
+  const rows = { old: { blank: false, ...inView }, other: { blank: false }, next: { blank: true } };
+  const { at, given: host } = naming(rows, { a: [], b: [] });
+  const it = await open({ ...START, ...host });
+  button(it.page, /^用 m1 开始对话$/).props.onClick();
+  await it.mount(DOCK, { sessionId: 'old' }).settle();
+  // An empty one that is not in the main view is not the one opened.
+  rows.aside = { blank: true, retainedBy: {} };
+  await it.mount(DOCK, { sessionId: 'aside' }).settle();
+  assert.deepEqual(it.at.asked, []);
+  Object.assign(rows, { old: { blank: false }, other: { blank: false, ...inView } });
+  await it.mount(DOCK, { sessionId: 'other' }).settle();
+  await it.mount(DOCK, { sessionId: 'next' }).settle();
+  assert.deepEqual([at.opened, it.at.asked], [['startSession'], []]);
 });
 
 test('a stored key whose list cannot be read: the page\'s own words, the technical ones folded', async () => {

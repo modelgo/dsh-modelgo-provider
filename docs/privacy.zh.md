@@ -21,7 +21,7 @@
   - `plugin-data/dsh-modelgo-provider/usage-modelgo.jsonl` 和它的归档 `usage-modelgo.*.jsonl`，文件权限 `600`：用量记录（时间、会话 ID、模型、token 数、估算费用及币种、可以对照时按官方价的金额、耗时和出错类别、各类输入的估算 token 数；不含对话、报错原文和密钥），超出 90 天或最新 5 万条之外的整份归档会删除，可在看板里清空；
   - `plugin-data/dsh-modelgo-provider/images/`：生图工具生成的图片，文件权限 `600`，由你自己删除；
   - `plugin-data/dsh-modelgo-provider/updates-<profile>.json`：插件更新记录，每个 profile 一份（认不出 profile 时是 `updates-_unknown.json`），内容是上次检查时间、可更新的版本、上次更新的结果和 DSH 给出的失败原因，没有个人信息。旁边会短暂出现 `updates-<profile>.<id>.receipt.json`：被 DSH 停下的那一份留下的某次更新的回答，读过就删；
-  - profile 的 `cordis.patch.yml`：你在插件页做的选择（显示哪些模型、显示名称、生图工具、高峰计费提醒），没有 Key。你从没选过默认模型、又没有别家可用的模型时，插件还会让 DSH 在这里记下新会话的默认模型，[最多一次](costs.zh.md#第一次对话用哪个模型)。
+  - profile 的 `cordis.patch.yml`：你在插件页做的选择（显示哪些模型、显示名称、生图工具、高峰计费提醒），没有 Key。你从没选过默认模型、又没装或配置别家模型服务时，插件还会让 DSH 在这里记下新会话的默认模型，[最多一次](costs.zh.md#第一次对话用哪个模型)。
 
 ## 洞察读什么、存什么
 
