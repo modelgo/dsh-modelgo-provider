@@ -61,7 +61,7 @@ The usage DSH shows by itself counts tokens, not money (DSH's `TokenUsage` has n
 
 The plugin makes that recommended model the default for new sessions by itself, at most once per profile, when all of this is true:
 
-- You just saved a key on the page, or just opened DSH’s chat page. Starting DSH alone, the SDK and command-line calls never do it.
+- You just saved a key on the page, just opened DSH’s chat page, or came back from **Top up** and the page has just seen your available balance go up. Starting DSH alone, the SDK and command-line calls never do it.
 - The default model is still the one DSH ships with, and the plugin has not seen you change it.
 - The model list was just read with the current key, and ModelGo is not switched off.
 - Besides ModelGo, DSH has only its own providers, none with a key or signed in. If another plugin brings a provider, whether or not it works now, nothing is set. If one of DSH’s own cannot be checked, it is checked again a few seconds later, and then left alone.

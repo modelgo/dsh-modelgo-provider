@@ -301,6 +301,23 @@ test('a switch that gets no answer ends after fifteen seconds, and an answer aft
   assert.match(it.view.text(), /已换成 Terra，这次没有重发/);
 });
 
+test('a switch that succeeds after the user has sent the retry does not say that nothing was sent', async () => {
+  const { select, answer } = slowly();
+  const it = await refused('reservation_exceeds_funds', { shortfall: SHORT, select });
+  button(it.view, /^换成 Terra 继续$/).props.onClick();
+  await it.view.settle();
+  await it.pass30();
+  button(it.view, /^重试/).props.onClick();
+  await it.view.settle();
+  answer({ ok: true });
+  await it.view.settle();
+  assert.deepEqual(it.did.map(([what]) => what), ['model', 'send']);
+  assert.doesNotMatch(it.view.text(), /没有重发/);
+  it.append('s1', NEXT);
+  await it.view.settle();
+  assert.equal(it.view.text(), '');
+});
+
 test('switched, but the retry did not go out: the model is said to have changed, for new sessions too', async () => {
   const it = await refused('reservation_exceeds_funds', { shortfall: SHORT, sent: async () => ({ ok: false }) });
   button(it.view, /^换成 Terra 继续$/).props.onClick();
@@ -397,12 +414,102 @@ test('five minutes are five minutes, and nothing is asked once nobody looks at i
   await late.pass30(20);
   late.visible();
   await late.view.settle();
-  assert.equal(late.looks(), 1, 'back after ten minutes');
-  assert.match(late.view.text(), /已停止自动查看/);
+  assert.equal(late.looks(), 2, 'back after ten minutes: once more, and that was it');
+  assert.match(late.view.text(), /还没收到充值.*已停止自动查看/);
+  await late.pass30(3);
+  late.onWindow('focus');
+  await late.view.settle();
+  assert.equal(late.looks(), 2);
   const gone = await start();
   gone.view.unmount();
   await gone.pass30(4, false);
   assert.equal(gone.looks(), 1);
+});
+
+/** Left from a refused turn with `first` at hand; `then` is what a look answers from there on. */
+const left = async (first, options) => {
+  const at = { funds: first };
+  const it = await refused('reservation_exceeds_funds', { shortfall: SHORT, ...options, funds: () => at.funds });
+  link(it.view, /去充值/).props.onClick();
+  await it.view.settle();
+  return { ...it, at, look: async (then) => { at.funds = then; it.onWindow('focus'); await it.view.settle(); } };
+};
+
+test('the gateway out of reach once is not the end of it: the top-up is still seen', async () => {
+  const it = await left(having(0.5));
+  await it.look({ state: 'hidden', rev: 'one' });
+  assert.doesNotMatch(it.view.text(), /这里查不到余额|还没收到/);
+  it.at.funds = having(20);
+  await it.pass30();
+  assert.match(it.view.text(), /可用余额增加了/);
+});
+
+test('paid after the five minutes had passed: the one look on coming back finds it, or says it cannot tell', async () => {
+  for (const [then, words] of [[having(11), /可用余额增加了/], [new Error('offline'), /^(?!.*还没收到).*暂时查不到余额.*已停止自动查看/]]) {
+    const it = await left(having(0.5));
+    await it.look(having(0.5));
+    it.hidden();
+    await it.pass30(14);
+    it.at.funds = then;
+    it.visible();
+    await it.view.settle();
+    assert.match(it.view.text(), words);
+    assert.equal(it.looks(), 2);
+  }
+});
+
+test('more to spend, but the figures of the call cannot be read: told as that, and never left at "checking"', async () => {
+  let fails = false;
+  const it = await left(having(0.5), { shortfall: () => { if (fails) throw new Error('x'); return SHORT; } });
+  fails = true;
+  await it.look(having(20));
+  assert.match(it.view.text(), /可用余额增加了，可以试试重试/);
+  assert.doesNotMatch(it.view.text(), /正在查看/);
+  assert.equal(primary(button(it.view, /^重试/)), true);
+});
+
+test('a look that is never answered ends with the five minutes, and its late answer changes nothing', async () => {
+  const it = await left(having(0.5));
+  const gate = Promise.withResolvers();
+  await it.look(gate.promise);
+  await it.pass30(9);
+  assert.match(it.view.text(), /正在查看/);
+  await it.pass30(2);
+  assert.match(it.view.text(), /暂时查不到余额.*已停止自动查看/);
+  assert.equal(it.looks(), 1);
+  gate.resolve(having(0.5));
+  await it.view.settle();
+  assert.match(it.view.text(), /暂时查不到余额.*已停止自动查看/);
+  it.at.funds = having(20);
+  button(it.view, /^再查一次$/).props.onClick();
+  await it.view.settle();
+  assert.match(it.view.text(), /可用余额增加了/);
+});
+
+test('a look that was never answered while they were away does not take the one on coming back', async () => {
+  const it = await left(having(0.5));
+  await it.look(new Promise(() => {}));
+  it.hidden();
+  await it.pass30(14);
+  it.at.funds = having(20);
+  it.visible();
+  await it.view.settle();
+  assert.match(it.view.text(), /可用余额增加了/);
+  assert.equal(it.looks(), 2);
+});
+
+test('not read at the click but later: the balance is given as it is now, not as unknown, and not as nothing received', async () => {
+  const it = await left(new Error('offline'));
+  await it.look(having(22));
+  await it.pass30();
+  assert.match(it.view.text(), /现在的可用余额约 \$22\.00.*仍在自动查看/);
+  assert.doesNotMatch(it.view.text(), /暂时查不到|还没收到/);
+  it.at.funds = new Error('offline');
+  await it.pass30();
+  assert.match(it.view.text(), /暂时查不到余额/);
+  it.at.funds = having(30);
+  await it.pass30();
+  assert.match(it.view.text(), /可用余额增加了/);
 });
 
 test('several windows ask the gateway about one key once in half a minute', async (t) => {
@@ -425,7 +532,7 @@ test('out of view nothing is asked; a balance that cannot be seen, or another ke
   it.hidden();
   await it.pass30(4);
   assert.equal(it.looks(), 0);
-  for (const [first, then, words] of [[having(0), { ...balance(), info: parseKeyInfo(member()) }, /这里查不到余额。充值完成后，直接重试/], [having(0), { state: 'hidden', rev: 'one' }, /这里查不到余额/], [having(0), { state: 'hidden' }, /^(?!.*(增加|没收到)).*余额已用完/], [having(0), { ...having(50), rev: 'two' }, /^(?!.*(增加|没收到)).*余额已用完/]]) {
+  for (const [first, then, words] of [[having(0), { ...balance(), info: parseKeyInfo(member()) }, /这里查不到余额。充值完成后，直接重试/], [having(0), { state: 'hidden' }, /^(?!.*(增加|没收到)).*余额已用完/], [having(0), { ...having(50), rev: 'two' }, /^(?!.*(增加|没收到)).*余额已用完/]]) {
     let value = first;
     const one = await refused('billing_insufficient', { funds: () => value, shortfall: EMPTY });
     link(one.view, /去充值/).props.onClick();
@@ -439,7 +546,7 @@ test('out of view nothing is asked; a balance that cannot be seen, or another ke
     assert.equal(one.looks(), looks);
   }
   // Offline, or not known at the click: nothing can be said about a top-up, and that is not the end.
-  for (const [first, then] of [[having(0), new Error('offline')], [new Error('offline'), having(22)], [having(0), { ...having(0), state: 'stale' }]]) {
+  for (const [first, then] of [[having(0), new Error('offline')], [having(0), { state: 'hidden', rev: 'one' }], [{ ...having(0), state: 'stale' }, { state: 'hidden', rev: 'one' }], [having(0), { ...having(0), state: 'stale' }]]) {
     let value = first;
     const lost = await refused('billing_insufficient', { funds: () => value, shortfall: EMPTY });
     link(lost.view, /去充值/).props.onClick();
@@ -456,7 +563,7 @@ test('out of view nothing is asked; a balance that cannot be seen, or another ke
 
 // ---------------------------------------------------------- the ModelGo page
 const ROWS = ['dear', 'cheap', 'mid'];
-const page = async ({ funds, reserve = usd(0.19), start = 'yours', id = 'terra', short, lang = 'zh', localStorage } = {}) => {
+const page = async ({ funds, reserve = usd(0.19), start = 'yours', id = 'terra', short, lang = 'zh', localStorage, answers: over = {} } = {}) => {
   const answers = {
     models: { writable: true, models: ROWS.map((id) => ({ id, name: '', defaultName: id, shown: true, text: true })), stamp: 's' },
     pricing: { enabled: true, currency: 'USD', keyed: true, unpriced: [], fetchedAt: 1_766_000_000_000, prices: Object.fromEntries(ROWS.map((id) => [id, { input: 1, output: 2, cacheRead: 0, cacheWrite: 1, currency: 'USD' }])), official: { models: {} }, stamp: 's',
@@ -465,7 +572,7 @@ const page = async ({ funds, reserve = usd(0.19), start = 'yours', id = 'terra',
     usage: { enabled: true, currency: 'USD', kept: 0, retentionDays: 90 }, image: { available: false, models: [] }, account: { key: { set: true, masked: 'mgk_ab…a3f9' }, rev: 'one' }, links: LINKS,
     firstChat: { [start]: { mine: true, id, name: 'Terra', reserve, ...(short ? { short } : {}) } },
   };
-  const client = loadClient({ lang, localStorage, services: ['connection', 'uiConversation', 'uiWorkspace'], workspace: { startSession() {} }, session: { selectModel: async () => ({ ok: true }) }, answer: async (name) => ({ ok: true, value: name === 'balance' ? funds : answers[name] ?? {} }) });
+  const client = loadClient({ lang, localStorage, services: ['connection', 'uiConversation', 'uiWorkspace'], workspace: { startSession() {} }, session: { selectModel: async () => ({ ok: true }) }, answer: async (name) => ({ ok: true, value: name === 'balance' ? funds : over[name] ?? answers[name] ?? {} }) });
   await new Promise((done) => setImmediate(done));
   const view = client.mount(PAGE, { view: 'page' });
   await view.settle();
@@ -484,6 +591,29 @@ test('recommended models the balance covers come first, the others say so; with 
     assert.deepEqual([it.cards(), it.marks()], [ROWS, 0], 'exactly enough counts as enough');
   }
   assert.deepEqual((await page({ funds: known(0.01) })).cards(), ROWS, 'none covered: the usual order');
+});
+
+test('topped up from the page: what the main button starts with is read again, and a default is asked for once more', async () => {
+  const funds = known(0.01);
+  const answers = { firstChat: { model: { id: 'cheap', name: 'Cheap', reserve: usd(0.19), short: true } } };
+  const it = await page({ funds, answers });
+  const count = (name) => it.calls.filter((call) => call.method.endsWith(name)).length;
+  assert.match(it.view.text(), /Cheap/);
+  const before = [count('.firstChat'), count('.firstModel')];
+  link(it.view, /去充值/).props.onClick();
+  await it.view.settle();
+  Object.assign(funds, known(50));
+  // The host sets it only now that it is asked again.
+  answers.firstModel = { set: { id: 'terra', name: 'Terra' } };
+  answers.firstChat = { yours: { mine: true, id: 'terra', name: 'Terra', reserve: usd(0.19) } };
+  it.onWindow('focus');
+  await it.view.settle();
+  await it.view.settle();
+  assert.equal(count('.firstModel'), before[1] + 1);
+  assert.ok(count('.firstChat') > before[0]);
+  assert.match(it.view.text(), /可用余额增加了/);
+  assert.match(it.view.text(), /用 Terra 开始对话/);
+  assert.doesNotMatch(it.view.text(), /Cheap/);
 });
 
 test('before it happens: one line on the page, closed for good until the balance has covered it again', async () => {

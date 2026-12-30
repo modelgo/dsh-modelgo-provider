@@ -588,7 +588,7 @@ export function apply(ctx, config) {
   const dshModels = () => ({ settings: ctx.get('settings'), credentials: ctx.get('credentials'), llm: ctx.llm, account: ctx.get('deepseekAccount'), ref: credentialRef, packageOf, own: sites().map((site) => site.id) });
   /**
    * Someone with a key who never chose a model, and has only DSH's own providers besides, without a key, gets one for new
-   * conversations. Asked for by a page only: once a key was saved there, and once when DSH's chat page opens (`opened`), for a
+   * conversations. Asked for by a page only: once a key was saved there, once a top-up was seen there, and once when DSH's chat page opens (`opened`), for a
    * key saved before; someone may write at once then, so new prices are not waited for. DSH's settings service writes it, as
    * when a model is picked in a conversation. Once per profile at most, and whatever is not certain leaves the default alone:
    * the main button does without it.

@@ -279,6 +279,7 @@ window.__ModuleLoader__.load({
       topupMoreTry: '可用余额增加了，可以试试重试。',
       topupMoreShort: '可用余额增加了，但还不够这一次。',
       topupUnknown: '暂时查不到余额。',
+      topupNow: (amount) => `现在的可用余额约 ${amount}。`,
       topupNotYet: '还没收到充值。付款遇到问题？',
       topupGoingOn: '仍在自动查看，到账后会在这里提示。',
       topupStopped: '到账有时会慢一些，已停止自动查看。点“再查一次”会继续自动查看 5 分钟。',
@@ -1012,6 +1013,7 @@ window.__ModuleLoader__.load({
       topupMoreTry: 'Your available balance has gone up. Trying again may work now.',
       topupMoreShort: 'Your available balance has gone up, but it does not cover this request yet.',
       topupUnknown: 'The balance cannot be read right now.',
+      topupNow: (amount) => `Your available balance is now about ${amount}.`,
       topupNotYet: 'No top-up received yet. Trouble paying?',
       topupGoingOn: 'Still checking; it will be shown here once it arrives.',
       topupStopped: 'It can take a little longer to arrive. Automatic checks have stopped; Check again goes on checking for 5 minutes.',
@@ -3444,7 +3446,7 @@ window.__ModuleLoader__.load({
 
     /**
      * Asks the Host to give new conversations a model where nobody ever chose one (index.js `setFirst`): once a key was saved
-     * here, and once when DSH's page opens (`opened`). Not certain yet: asked once more a little later, behind whatever goes on. Pages hear of it.
+     * here, once when DSH's page opens (`opened`), and once there is more to spend. Not certain yet: asked once more a little later, behind whatever goes on. Pages hear of it.
      */
     const FIRST_AGAIN_MS = 4000;
     const firstSet = new Set();
@@ -3453,6 +3455,11 @@ window.__ModuleLoader__.load({
       try { answer = await call('firstModel', { opened }); } catch { /* the main button does without it */ }
       if (answer?.set) for (const listener of [...firstSet]) listener();
       if (answer?.later && again) setTimeout(() => void setFirstModel(call, { opened, again: false }), FIRST_AGAIN_MS);
+    };
+    /** More to spend: what a first conversation starts with may be another model now, and there may be a default to set. */
+    const moreToSpend = () => {
+      for (const listener of [...firstSet]) listener();
+      void setFirstModel(caller(pageConnection));
     };
 
     /**
@@ -3671,11 +3678,13 @@ window.__ModuleLoader__.load({
     /**
      * Whether there is more to spend, for someone who left for the billing page from here and came back: asked at once, then
      * every half minute for five minutes at most, and only while the page and the place that was clicked (a refused turn, a
-     * picture, or the page's figures) are looked at. One place at a time. What is told is that the balance is above what it
+     * picture, or the page's figures) are looked at. Who comes back later than that gets one look more. One place at a time. What is told is that the balance is above what it
      * was at the click, for the same key and site (`rev`), whatever the reason; nothing is ever said to have failed.
      */
     const TOPUP_EVERY_MS = 30_000;
     const TOPUP_FOR_MS = 5 * 60_000;
+    // The least time a look is waited for, where the five minutes end sooner.
+    const TOPUP_WAIT_MS = 15_000;
     const topupWatch = (() => {
       // Who listens, and for which place.
       const listeners = new Map();
@@ -3687,7 +3696,7 @@ window.__ModuleLoader__.load({
       const set = (next) => { state = next; follow(); for (const listener of [...listeners.keys()]) listener(state); };
       const drop = () => { clearTimeout(timer); set(undefined); };
       const ask = (fresh) => Promise.resolve().then(() => caller(pageConnection)('balance', { fresh }));
-      const seen = (answer) => (answer ? { rev: answer.rev, available: answer.state === 'ok' ? answer.info?.balance?.available : undefined } : undefined);
+      const seen = (answer) => (answer ? { rev: answer.rev, shows: Boolean(answer.info?.balance), currency: answer.info?.balance?.currency, available: answer.state === 'ok' ? answer.info?.balance?.available : undefined } : undefined);
       const open = () => state && ['away', 'looking', 'waiting'].includes(state.phase);
       const watched = () => [...listeners.values()].includes(state?.place);
       const end = (more) => { clearTimeout(timer); set({ ...state, ...more }); };
@@ -3695,25 +3704,29 @@ window.__ModuleLoader__.load({
         if (!open() || state.asking || document.visibilityState === 'hidden' || !watched()) return;
         clearTimeout(timer);
         const now = Date.now();
-        if (now >= state.until) { end({ phase: 'stopped' }); return; }
-        const mine = state.n;
-        set({ ...state, phase: state.phase === 'away' ? 'looking' : state.phase, until: state.until ?? now + TOPUP_FOR_MS, asking: true, at: now });
+        const until = state.until ?? now + TOPUP_FOR_MS;
+        const mine = {};
+        set({ ...state, phase: state.phase === 'away' ? 'looking' : state.phase, until, asking: mine, at: now });
         const answered = (answer) => {
-          if (state?.n !== mine) return;
+          if (state?.asking !== mine) return;
+          clearTimeout(limit);
           const got = seen(answer);
-          const { base, checks = 0, until } = state;
+          const { base, checks = 0 } = state;
           if (base && got && got.rev !== base.rev) { drop(); return; }
           const had = base?.available;
           // Not known at the click, or not now: whether anything came in cannot be told. A later rise still can.
           const late = state.late || had === undefined;
-          const next = { asking: false, checks: checks + 1, late, unknown: late || got?.available === undefined, base: had === undefined ? got ?? base : base };
-          if (got?.available > had + 1e-6) { end({ ...next, phase: 'arrived' }); return; }
-          // A key whose balance cannot be seen: there is nothing to wait for here.
-          if (answer && (answer.state === 'hidden' || (answer.info && !answer.info.balance))) { end({ ...next, phase: 'unseen' }); return; }
-          if (Date.now() + TOPUP_EVERY_MS > until) { end({ ...next, phase: 'stopped' }); return; }
+          const next = { asking: undefined, checks: checks + 1, late, unknown: got?.available === undefined, now: got, shows: state.shows || got?.shows, base: had === undefined ? got ?? base : base };
+          if (got?.available > had + 1e-6) { end({ ...next, phase: 'arrived' }); moreToSpend(); return; }
+          // A key whose balance cannot be seen: there is nothing to wait for here. One that showed it before is only out of reach for now.
+          if (answer && ((answer.state === 'hidden' && !next.shows) || (answer.info && !answer.info.balance))) { end({ ...next, phase: 'unseen' }); return; }
+          // The five minutes ran out behind their back: they get the one look when they are back.
+          if (now >= until || (Date.now() + TOPUP_EVERY_MS >= until && document.visibilityState !== 'hidden' && watched())) { end({ ...next, phase: 'stopped' }); return; }
           set({ ...state, ...next, phase: checks ? 'waiting' : 'looking' });
           if (watched()) timer = setTimeout(look, TOPUP_EVERY_MS);
         };
+        // Without an answer it ends as one that failed.
+        const limit = setTimeout(() => answered(undefined), Math.max(until - now, TOPUP_WAIT_MS));
         ask(true).then(answered, () => answered(undefined));
       };
       // Back on the page. Sooner than the pace says is only right for the first look.
@@ -3746,7 +3759,7 @@ window.__ModuleLoader__.load({
           clearTimeout(timer);
           const mine = n += 1;
           set({ n: mine, place, href, phase: 'away' });
-          ask(false).then((answer) => { if (state?.n === mine && !state.base) set({ ...state, base: seen(answer) }); }, () => {});
+          ask(false).then((answer) => { const base = seen(answer); if (state?.n === mine && !state.base) set({ ...state, base, shows: state.shows || base?.shows }); }, () => {});
         },
         again() { if (state?.phase === 'stopped') { set({ ...state, phase: 'looking', until: undefined, checks: 0 }); look(); } },
       };
@@ -3760,10 +3773,10 @@ window.__ModuleLoader__.load({
     }
     /** What is said about it: a line that is always there, so that a screen reader hears it change. */
     function TopupState({ t, topup, arrived = t.topupMore }) {
-      const { phase, href, unknown } = topup ?? {};
+      const { phase, href, unknown, late: unsure, now } = topup ?? {};
       const late = phase === 'waiting' || phase === 'stopped';
       return h('div', { className: 'mgo-topup-state', role: 'status' }, !phase ? null : [
-        h('span', { key: 'says' }, phase === 'arrived' ? arrived : phase === 'unseen' ? t.topupUnseen : !late ? t.topupLooking : unknown ? t.topupUnknown : t.topupNotYet),
+        h('span', { key: 'says' }, phase === 'arrived' ? arrived : phase === 'unseen' ? t.topupUnseen : !late ? t.topupLooking : unknown ? t.topupUnknown : unsure ? t.topupNow(cents(now.available, now.currency)) : t.topupNotYet),
         late ? h(TopupLink, { key: 'bill', t, href, className: 'mgo-link', label: t.topupBill }) : null,
         late ? h('a', { key: 'mail', className: 'mgo-link', href: `mailto:${FEEDBACK}` }, FEEDBACK) : null,
         late ? h('span', { key: 'more' }, phase === 'stopped' ? t.topupStopped : t.topupGoingOn) : null,
@@ -8344,7 +8357,10 @@ window.__ModuleLoader__.load({
     /** In a conversation opened for a voice call that the host did not name: the call starts with a click here. */
     function CallHere({ t, sessionId, onClose }) {
       const state = useVoice();
-      if (!voice.info?.enabled || voice.missing() || state.phase !== 'idle') return null;
+      const calling = state.phase !== 'idle';
+      // A call began: this was the way to it, and does not come back after it.
+      useEffect(() => { if (calling) onClose(); }, [calling]);
+      if (!voice.info?.enabled || voice.missing() || calling) return null;
       const w = t === ZH ? VOICE.zh : VOICE.en;
       return h('div', { className: 'mgo-peak' },
         h('div', { className: 'mgo-peak-row' },
@@ -8920,6 +8936,8 @@ window.__ModuleLoader__.load({
     const RETRY_MS = 15_000;
     /** The models switched to under a refused call, by its place, for the page's life: `{ name, sent }`, `sent` once a retry followed. */
     const swapped = new Map();
+    /** How often "Retry" was sent under a refused call, by its place. */
+    const retries = new Map();
     function BlockedNotice({ t, by, text, retry: once, turn, seq, sessionId }) {
       const [state, setState] = useState(undefined);
       const [, setTick] = useState(0);
@@ -8954,9 +8972,13 @@ window.__ModuleLoader__.load({
       const again = () => setRead((n) => n + 1);
       const wants = Boolean((TOPUP.includes(by) || LIMITS.includes(by)) && pageConnection);
       useEffect(() => (wants ? onChanged(again) : undefined), [wants]);
+      // Seen for the first time only after the click: what is said above is read again with it.
+      const late = Boolean(topup?.late && !topup.unknown);
+      useEffect(() => { if (late) again(); }, [late]);
       const about = `${place}|${arrived}|`;
       const figures = useLoad(wants ? caller(pageConnection) : undefined, 'shortfall', `${about}${read}`, () => ({ sessionId, text }));
-      const known = String(figures.of).startsWith(about) ? figures.value : undefined;
+      const answered = String(figures.of).startsWith(about);
+      const known = answered ? figures.value : undefined;
       const { changed, available, left, need, other, enough } = known ?? {};
       // Refused although the figures said there was enough: they do not promise it later either.
       const doubt = useRef(false);
@@ -8975,6 +8997,7 @@ window.__ModuleLoader__.load({
         const was = swapped.get(place);
         if (was) was.sent = true;
         const mine = tries.current += 1;
+        retries.set(place, (retries.get(place) ?? 0) + 1);
         setState('busy');
         Promise.resolve().then(() => promptCall({ requestId: `modelgo-retry/${sessionId}/${turn}/${seq}`, sessionId, mode: 'queue', content: [{ type: 'text', text: t.blockedRetrySays }] })).then(
           (result) => result?.ok !== false, () => false,
@@ -8990,6 +9013,7 @@ window.__ModuleLoader__.load({
         if (waiting()) { setTick((n) => n + 1); return; }
         sending.current = true;
         const mine = tries.current += 1;
+        const before = retries.get(place);
         const asked = () => drawn.current && mine === tries.current;
         const stop = (why) => { if (asked()) { sending.current = false; setState(why); } };
         const last = () => asked() && !moved() && !running() && !waiting();
@@ -9001,7 +9025,8 @@ window.__ModuleLoader__.load({
         let ok;
         try { ok = (await selectModelCall({ sessionId, provider: ROUTE, model: other.id }))?.ok !== false; } catch { ok = false; }
         if (!ok) { stop('unswapped'); return; }
-        swapped.set(place, { name: other.name, sent: false });
+        // The user may have sent the retry while the switch was still out.
+        swapped.set(place, { name: other.name, sent: retries.get(place) !== before });
         if (last()) { retry(true); return; }
         stop(undefined);
         if (drawn.current) { setState((was) => (was === 'slow' ? undefined : was)); setTick((n) => n + 1); }
@@ -9019,7 +9044,8 @@ window.__ModuleLoader__.load({
       const empty = money && available <= 0;
       // What is in the way is a limit of the key, whichever of the two the answer named.
       const limit = money && !empty && Boolean(left?.limited && !enough && (amounts || left.canSpend <= 0));
-      const good = arrived && Boolean(known) && !changed && !empty && !limit && !amounts;
+      // More to spend is known even where what this call needs cannot be read.
+      const good = arrived && answered && (Boolean(known) || figures.failed === true) && !changed && !empty && !limit && !amounts;
       const says = good ? (enough && !doubt.current ? t.topupMoreEnough : t.topupMoreTry)
         : !money ? [usual, quota].filter(Boolean).join(gap)
           : empty ? (canRetry ? t.blockedEmpty : t.blockedEmptyByHand)

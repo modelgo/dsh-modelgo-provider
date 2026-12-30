@@ -391,6 +391,13 @@ test('where the host does not say which conversation it opens, no call starts by
   await row.settle();
   assert.deepEqual(it.asked(), [1, ['other']]);
   assert.equal(row.text(), '');
+  // Over again: what led to that call is not said a second time.
+  await it.say({ t: 'hello', callId: 'c1' });
+  await it.click('结束通话');
+  await turns();
+  await it.bar.settle();
+  await row.settle();
+  assert.equal(row.text(), '');
 });
 
 test('a call that waits for its conversation is off with the switch, after twenty seconds, and when the page or the way there is left', async () => {
