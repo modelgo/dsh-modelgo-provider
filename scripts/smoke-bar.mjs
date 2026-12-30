@@ -116,12 +116,12 @@ async function main() {
     // From here on it is hidden: words are measured, and drawn into files.
     for (const lang of ['zh', 'en', 'ja', 'ko']) {
       const { micOn, micOff, stop, ...lines } = barWords(lang);
-      const { status, mic, stop: stops, room } = await ask({ widths: Object.values(lines), mics: [micOn, micOff], stops: [stop] });
+      const { status, mic, stop: stops, room } = await ask({ widths: Object.values(lines), mics: [micOn, micOff, lines.opening], stops: [stop] });
       for (const [i, width] of status.entries()) assert.ok(width <= room[0], `${lang}: "${Object.values(lines)[i]}" is ${width} wide, there is room for ${room[0]}`);
       assert.ok(Math.max(...mic) <= room[1] && Math.max(...stops) <= room[2] - 8, `${lang}: ${JSON.stringify({ mic, stops, room })}`);
       if (SHOTS) {
         fs.mkdirSync(SHOTS, { recursive: true });
-        for (const [name, more] of [['work', {}], ['ask', { task: { state: 'waiting', open: true, step: 3 } }], ['muted', { muted: true, task: { state: 'idle', open: false } }], ['lost', { phase: 'reconnecting' }]]) for (const dark of [false, true]) {
+        for (const [name, more] of [['work', {}], ['ask', { task: { state: 'waiting', open: true, step: 3 } }], ['muted', { muted: true, task: { state: 'idle', open: false } }], ['lost', { phase: 'reconnecting' }], ['opening', { opening: true, task: { state: 'idle', open: false } }]]) for (const dark of [false, true]) {
           show(barMessage(view(more), lang), { show: false });
           await ask({ draw: path.join(SHOTS, `bar-${name}-${lang}-${dark ? 'dark' : 'light'}.png`), dark });
         }

@@ -114,11 +114,22 @@ test('Esc: silence at once and the Host told, from anywhere in the window; with 
 });
 
 test('the stop reaches DSH itself when the Host cannot stop the agent, or cannot be reached', async () => {
-  for (const stop of [async () => ({ ok: true, value: { reached: false } }), async () => { throw new Error('network'); }]) {
-    const it = await page({ acts: { stop } });
-    await it.open({ task: task() });
+  // Where it cannot stop the agent it says so in the call's own lines; not reached, the page knows of the task by itself.
+  const down = async () => { throw new Error('network'); };
+  for (const [acts, line, state, cancels] of [
+    [{ stop: async () => ({ ok: true, value: { reached: false } }), cancelling: async () => ({ ok: true, value: { still: true } }) }, true, 'running', 1],
+    [{ stop: async () => ({ ok: true, value: { reached: false } }), cancelling: async () => ({ ok: true, value: { still: false } }) }, true, 'running', 0],
+    [{ stop: async () => ({ ok: true, value: { reached: false } }) }, false, 'running', 0],
+    [{ stop: down, cancelling: async () => ({ ok: true, value: { still: true } }) }, false, 'running', 1],
+    [{ stop: down, cancelling: async () => ({ ok: true, value: { still: false } }) }, false, 'running', 0],
+    [{ stop: down, cancelling: down }, false, 'running', 1],
+    [{ stop: down, cancelling: down }, false, 'queued', 0],
+  ]) {
+    const it = await page({ acts });
+    await it.open({ task: task({ state }) });
     await it.click('停止 Esc');
-    assert.deepEqual(it.cancels, [{ sessionId: 's1' }]);
+    if (line) await it.say({ t: 'cancel', id: 'r1' });
+    assert.deepEqual(it.cancels, Array(cancels).fill({ sessionId: 's1' }));
   }
 });
 
@@ -428,11 +439,11 @@ test('what was done at once is on the bar as it came out, in four languages', as
 
 // ---------------------------------------------------------------- the floating bar
 test('stopped on the floating bar, where the Host has no agent: DSH\'s own stop, and nothing else a second time', async () => {
-  const it = await page();
+  const it = await page({ acts: { cancelling: async () => ({ ok: true, value: { still: true } }) } });
   await it.open({ task: task() });
-  await it.say({ t: 'cancel' });
+  await it.say({ t: 'cancel', id: 'r1' });
   assert.deepEqual(it.cancels, [{ sessionId: 's1' }]);
-  assert.deepEqual(it.acts(), []);
+  assert.deepEqual(it.acts(), [{ callId: 'c1', action: 'cancelling', id: 'r1' }]);
 });
 
 test('a stop answered late does not end what the next call in that conversation does', async () => {

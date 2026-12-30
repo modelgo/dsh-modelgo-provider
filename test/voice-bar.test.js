@@ -64,7 +64,7 @@ test('only the plugin\'s own words and a number go out: nothing said, no title, 
     }
     assert.ok(it.program.got.length > 10);
     for (const line of it.program.got) {
-      assert.deepEqual(Object.keys(line).sort(), ['at', 'away', 'canStop', 'hidden', 'mic', 'micText', 'show', 'stopText', 'text', 'tone', 'turn']);
+      assert.deepEqual(Object.keys(line).sort(), ['at', 'away', 'canStop', 'hidden', 'mic', 'micText', 'opening', 'show', 'stopText', 'text', 'tone', 'turn']);
       for (const text of [line.text, line.micText, line.stopText]) assert.ok(words.has(text), `${lang}: ${text}`);
       assert.match(line.tone, /^(hear|wait|work|ask)$/);
     }
