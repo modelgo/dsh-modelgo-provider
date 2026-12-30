@@ -5,8 +5,9 @@ import { Fold, brief } from '../lib/insight-fold.js';
 import { comparer } from '../lib/insight-price.js';
 import { providerKinds } from '../lib/insight-provider.js';
 import { POINTS_MAX, RANK_MAX, sessionInsight, shares, summarizeInsight, teamMember, topOf } from '../lib/insight-summary.js';
-import { compareUnits } from '../lib/usage.js';
+import { compareUnits, dayOf } from '../lib/usage.js';
 import { Log, random, randomLog } from './support/session-log.js';
+import { CLOCK_DAYS, inZone } from './support/zone.js';
 
 const NOW = new Date(2026, 11, 24, 15, 30).getTime();
 const HALF = 'anthropic/claude-opus-5.5';
@@ -260,4 +261,61 @@ test('a team: found from any of its agents; how each grew adds up; at work only 
   assert.deepEqual([top.busy, one.busy, teamMember(list[0], NOW + 11 * 60_000).busy], [true, false, false]);
   assert.deepEqual(top.talk.started.map((row) => [row.to, row.name, row.label]), [['kid', 'helper', 'Help']]);
   assert.deepEqual([one.talk.prompt.text, one.talk.reply.text], ['Look at a.js', 'Looked.']);
+});
+
+/** A session of ModelGo's calls, one every quarter of an hour, and the record of each. */
+const quarters = (from, to) => {
+  const log = new Log('q', { at: from }).begin();
+  const usage = [];
+  for (let t = from; t < to; t += 900_000) { log.time = t; usage.push(paid(log, 1)); }
+  return { sessions: [session(log)], usage };
+};
+
+test('a day by the hour has every hour, call and cost of it, also when the clocks change', () => {
+  for (const [zone, y, m, d, hours] of CLOCK_DAYS) inZone(zone, () => {
+    const start = new Date(y, m - 1, d).getTime(), end = new Date(y, m - 1, d + 1).getTime();
+    const day = dayOf(start);
+    const now = end - 60_000;
+    const f = quarters(start, end);
+    for (const options of [{ range: 'today', now }, { range: 'custom', from: day, to: day, now }]) {
+      const at = `${zone} ${day} ${options.range}`;
+      for (const s of [summarizeInsight([], options), summarizeInsight(f.sessions, { ...options, usage: f.usage })]) {
+        assert.deepEqual(s.series.points.map((p) => new Date(p.start).getHours()), hours, at);
+        assert.deepEqual([...new Set(s.series.points.map((p) => dayOf(p.start)))], [day], at);
+        assert.equal(add(s.series.points, (p) => p.calls), s.total.calls, at);
+        for (const p of s.series.points) assert.deepEqual([p.cost.calls, p.cost.priced], [p.calls, p.calls], at);
+      }
+      const { total } = summarizeInsight(f.sessions, { ...options, usage: f.usage });
+      assert.equal(total.calls, f.usage.length, at);
+    }
+  });
+});
+
+test('the hour that comes twice is two points; a summary kept before that has cost and tokens in the first', () => {
+  inZone('America/New_York', () => {
+    const f = quarters(Date.parse('2026-11-01T01:00:00-04:00'), Date.parse('2026-11-01T02:00:00-05:00'));
+    const said = (sessions) => summarizeInsight(sessions, { now: Date.parse('2026-11-01T12:00:00-05:00'), range: 'today', usage: f.usage }).series.points.slice(1, 3).map((p) => [p.calls, p.cost.calls, p.cost.priced]);
+    assert.deepEqual(said(f.sessions), [[4, 4, 4], [4, 4, 4]]);
+    const [{ id, sum }] = f.sessions;
+    const [[first, one], [, two]] = Object.entries(sum.hours);
+    const kept = { id, sum: { ...sum, hours: { [first]: { ...one, n: one.n + two.n, i: one.i + two.i, o: one.o + two.o } } } };
+    assert.deepEqual(said([kept]), [[8, 8, 8], [0, 0, 0]]);
+  });
+});
+
+test('no day is twice where the clocks go forward at midnight', () => {
+  inZone('America/Santiago', () => {
+    const f = quarters(new Date(2026, 8, 1).getTime(), new Date(2026, 8, 12).getTime());
+    for (let d = 6; d <= 11; d += 1) {
+      const now = new Date(2026, 8, d, 23, 59).getTime();
+      for (const [options, days] of [[{ range: '7d' }, 7], [{ range: '30d' }, 30], [{ range: 'custom', from: '2026-09-04', to: `2026-09-${String(d).padStart(2, '0')}` }, d - 3]]) {
+        const at = `day ${d} ${options.range}`;
+        const s = summarizeInsight(f.sessions, { now, ...options, usage: f.usage });
+        assert.equal(s.series.points.length, days, at);
+        assert.equal(new Set(s.series.points.map((p) => p.day)).size, days, at);
+        const calls = Object.fromEntries(s.series.points.map((p) => [p.day, p.calls]));
+        assert.deepEqual([calls['2026-09-05'], calls['2026-09-06']], [96, 92], at);
+      }
+    }
+  });
 });

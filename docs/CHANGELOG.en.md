@@ -7,6 +7,8 @@
 ## Unreleased
 
 - 🆕 The logos, “New” and discount labels in the chat model picker and on the model button can be turned off, for DSH’s own look: **Logos and discounts in the model picker**, at the foot of the **Models** tab. It works at once; still shown by default.
+- 🐞 For about 12 weeks after clocks go forward for daylight saving time, **Token Activity** on the **Usage** tab is no longer a day out: weeks run Monday to Sunday again and a Sunday shows its usage. Total usage and cost were always right.
+- 🐞 On the day clocks change, the hourly charts on the **Usage** and **Insight** tabs no longer miss the last hour or add the next midnight. Where they change at midnight (such as Chile), daily charts no longer leave usage out or repeat a day.
 
 ## 0.15.0
 
