@@ -298,7 +298,7 @@ test('the hour that comes twice is two points; a summary kept before that has co
     assert.deepEqual(said(f.sessions), [[4, 4, 4], [4, 4, 4]]);
     const [{ id, sum }] = f.sessions;
     const [[first, one], [, two]] = Object.entries(sum.hours);
-    const kept = { id, sum: { ...sum, hours: { [first]: { ...one, n: one.n + two.n, i: one.i + two.i, o: one.o + two.o } } } };
+    const kept = { id, sum: { ...sum, calls: sum.calls.map((call) => call.slice(0, 7)), hours: { [first]: { ...one, n: one.n + two.n, i: one.i + two.i, o: one.o + two.o } } } };
     assert.deepEqual(said([kept]), [[8, 8, 8], [0, 0, 0]]);
   });
 });
