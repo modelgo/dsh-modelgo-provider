@@ -6,8 +6,9 @@
 
 ## Unreleased
 
-- 🆕 Voice calls (still off by default) have a microphone switch on the call bar and the floating bar. While off, only silence is sent and unsent sound is dropped, also after a reconnect. Only your click there turns it on: [Privacy](privacy.en.md#voice-calls).
-- 🐞 Voice calls: “search now for a three-day trip” in Chinese no longer keeps asking back; a second Korean word for volume works; the floating bar can stop an answer to its end and stays off other DSH windows. Network errors no longer show a wrong state.
+- 🆕 Voice calls (still off by default) have a microphone switch. Once it says "Not listening", only silence is sent; until then, words from before your click may still go out: [Privacy](privacy.en.md#voice-calls).
+- 🐞 Voice calls: the floating bar's stop stays usable longer as an answer ends; restarted, the bar leaves other windows of an app it had recognised; stop without a voice task leaves typed work alone; network errors no longer show a wrong microphone state.
+- 👉 After the update, reload open DSH pages before you start a voice call. An old page cannot start one and asks you to reload.
 
 ## 0.15.1
 
