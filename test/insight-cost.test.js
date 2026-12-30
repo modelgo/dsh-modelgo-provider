@@ -272,8 +272,12 @@ test('a call counted in another time zone than the page is in: its cost is where
 
 /** Every range there is to pick around `now`: each day by itself, and the wider ones. */
 const ranges = (now, days) => [...Array.from({ length: days }, (_, k) => { const day = dayOf(now - k * 24 * HOUR); return { range: 'custom', from: day, to: day }; }), { range: 'custom', from: dayOf(now - 2 * 24 * HOUR), to: dayOf(now - 24 * HOUR) }, { range: 'today' }, { range: '7d' }, { range: '30d' }, { range: 'all' }];
-/** What 0.15.0 and before kept: calls without their hour. */
-const older = ({ id, sum }) => ({ id, sum: { ...sum, calls: sum.calls.map((call) => call.slice(0, 8)) } });
+/** What 0.15.0 and before kept, in the present zone: calls without their hour, counted by the minutes on the clock. */
+const older = ({ id, sum }) => {
+  const hours = {};
+  for (const [model, from, , i, o] of sum.calls) { const b = hours[JSON.stringify([new Date(from).setMinutes(0, 0, 0), 'modelgo', model])] ??= { n: 0, i: 0, o: 0, cr: 0, cw: 0, parts: {}, money: {}, none: {} }; b.n += 1; b.i += i; b.o += o; }
+  return { id, sum: { ...sum, hours, calls: sum.calls.map((call) => call.slice(0, 8)) } };
+};
 /** Total, chart and list hold the same calls and the same money, in every range; the ranges' amounts by their name. */
 const agree = (sessions, usage, now, days, name) => Object.fromEntries(ranges(now, days).map((options) => {
   const at = `${name} ${options.from ?? options.range}`;
@@ -291,7 +295,7 @@ const agree = (sessions, usage, now, days, name) => Object.fromEntries(ranges(no
 test('sessions counted in one time zone and looked at in another: every range opens, and a cost is where its call is', () => {
   // The one call of an evening, half an hour from midnight there: its own hour began the day before.
   const t = Date.parse('2026-11-01T18:40:00Z');
-  const one = older(inZone('UTC', () => session([[t]])));
+  const one = inZone('UTC', () => older(session([[t]])));
   inZone('Asia/Kolkata', () => {
     const s = agree([one], [row(t, 1)], t + HOUR, 3, 'one call');
     assert.deepEqual(['2026-11-01', '2026-11-02', 'all'].map((range) => [s[range].total.calls, money(s[range].total.cost)]), [[1, 1], [0, 0], [1, 1]]);
@@ -326,7 +330,8 @@ test('a kept summary with its hours damaged: every range still opens, and what i
   const rekey = (sum, hour) => { const [, ...rest] = JSON.parse(first(sum)); sum.hours[JSON.stringify([hour, ...rest])] = sum.hours[first(sum)]; delete sum.hours[first(sum)]; };
   const cases = {
     'the hour of a call': [0, 1, -1, 1e300, t, t + 24 * HOUR, t - 24 * HOUR].map((hour) => [(sum) => { sum.calls[0][8] = hour; }, [2, 2, 3, undefined]]),
-    'an hour of tokens': [t - 48 * HOUR, t + 24 * HOUR, t + 1234, 8.6e15].map((hour) => [(sum) => rekey(sum, hour), [2, 2, 3, undefined]]),
+    'an hour of tokens, still near': [[(sum) => rekey(sum, t - HOUR), [2, 2, 3, undefined]]],
+    'an hour of tokens, too early or after the call': [t - 48 * HOUR, t - 3 * HOUR, t + 1234, t + 24 * HOUR, 8.6e15].map((hour) => [(sum) => rekey(sum, hour), [2, 1, 2, 1]]),
     'an hour gone': [[(sum) => { delete sum.hours[first(sum)]; }, [1, 1, 2, 1]]],
     'no hours at all': [[(sum) => { sum.hours = {}; }, [0, 0, 0, 2]]],
     'the time of a call': [[(sum) => { sum.calls[0][1] = sum.calls[0][2] = 1e300; }, [2, 1, 2, 1]]],
@@ -334,5 +339,40 @@ test('a kept summary with its hours damaged: every range still opens, and what i
   for (const [name, list] of Object.entries(cases)) for (const [change, [calls, priced, amount, left]] of list) {
     const { all } = agree([damaged(change)], usage, NOW, 4, name);
     assert.deepEqual([all.total.calls, all.total.cost.priced, money(all.total.cost), all.unmatched], [calls, priced, amount, left], name);
+  }
+});
+
+test('a call whose hour is gone or wrong takes no other call\'s place: each day has its own amount', () => {
+  inZone('UTC', () => {
+    const [first, second] = ['2026-12-24T09:10:00Z', '2026-12-25T09:10:00Z'].map((text) => Date.parse(text));
+    const usage = [row(first, 1), row(second, 10, { i: 1000 })];
+    const whole = session([[first], [second, { inputTokens: 1000, outputTokens: 20 }]]);
+    const days = (one) => { const s = summarizeInsight([one], { now: second + HOUR, usage, range: 'all' }); return [...s.series.points.slice(-2).map((p) => [p.day, p.input, p.cost.priced, money(p.cost)]), s.unmatched]; };
+    const right = [['2026-12-24', 100, 1, 1], ['2026-12-25', 1000, 1, 10], undefined];
+    for (const as of [(kept) => kept, older]) {
+      assert.deepEqual(days(as(whole)), right);
+      const gone = structuredClone(as(whole));
+      delete gone.sum.hours[Object.keys(gone.sum.hours)[0]];
+      assert.deepEqual(days(gone), [['2026-12-24', 0, 0, 0], ['2026-12-25', 1000, 1, 10], 1]);
+    }
+    // The hour kept with one is the other's, whichever way round.
+    for (const [k, from] of [[0, 1], [1, 0]]) {
+      const wrong = structuredClone(whole);
+      wrong.sum.calls[k][8] = wrong.sum.calls[from][8];
+      assert.deepEqual(days(wrong), right);
+    }
+  });
+});
+
+test('counted by 0.15.0 when the clocks went back, looked at elsewhere: no cost is lost', () => {
+  for (const [from, to, calls, points] of [
+    // By the clock the hour of either call is more than one before it; two hours in Troll.
+    ['Pacific/Chatham', 'Australia/Sydney', ['2026-04-04T14:05:00Z', '2026-04-04T14:30:00Z'], [['2026-04-04', 100, 1], ['2026-04-05', 1000, 10]]],
+    ['Antarctica/Troll', 'UTC', ['2026-10-25T01:10:00Z', '2026-10-25T02:50:00Z'], [['2026-10-24', 100, 1], ['2026-10-25', 1000, 10]]],
+  ]) {
+    const times = calls.map((text) => Date.parse(text));
+    const one = inZone(from, () => older(session([[times[0]], [times[1], { inputTokens: 1000, outputTokens: 20 }]])));
+    const s = inZone(to, () => summarizeInsight([one], { now: times[1] + HOUR, usage: [row(times[0], 1), row(times[1], 10, { i: 1000 })], range: 'all' }));
+    assert.deepEqual([s.series.points.filter((p) => p.calls || p.cost.priced).map((p) => [p.day, p.input, money(p.cost)]), s.unmatched], [points, undefined], `${from} to ${to}`);
   }
 });
