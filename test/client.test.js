@@ -864,6 +864,41 @@ test('pictures of a finished turn stay under its reply', async () => {
   assert.equal(none.text(), '');
 });
 
+// DSH's Agent mode, the default from DSH 0.4.1: `run_code` is the model's only tool, and what its programs call is recorded
+// as `tool/ptc-dispatch`, with the program's call id and no turn.
+test('pictures a program made stay under the reply of their turn', async () => {
+  const other = FILE.replace('a1b2c3', 'd4e5f6');
+  const saved = (file) => result(SAVED.replaceAll(FILE, file)).content;
+  const dispatch = (seq, root, n, name, content, more) => ({ seq, type: 'tool/ptc-dispatch', data: { rootCallId: root, parentCallId: root, subCallId: `${root}:ptc:${n}`, name, arguments: {}, isError: false, content, ...more } });
+  const events = { s1: [
+    { seq: 1, type: 'turn/start', data: { turn: 1 } },
+    { seq: 2, type: 'tool/call', data: { turn: 1, callId: 'p', name: 'run_code' } },
+    dispatch(3, 'p', 1, 'read', saved(FILE)),
+    dispatch(4, 'p', 2, 'modelgo_generate_image', result('Error: refused').content, { isError: true }),
+    { seq: 5, type: 'tool/result', surfaceOp: 'append', data: { turn: 1, message: { source: { callId: 'p' }, content: saved(FILE) } } },
+    { seq: 6, type: 'turn/start', data: { turn: 2 } },
+    { seq: 7, type: 'tool/call', data: { turn: 2, callId: 'q', name: 'run_code' } },
+    dispatch(8, 'q', 1, 'modelgo_generate_image', saved(FILE)),
+    { seq: 9, type: 'tool/result', surfaceOp: 'append', data: { turn: 2, message: { source: { callId: 'q' }, content: saved(FILE) } } },
+    { seq: 10, type: 'tool/call', data: { turn: 2, callId: 'r', name: 'run_code' } },
+    dispatch(11, 'r', 1, 'modelgo_generate_image', saved(other)),
+    // A program whose own call is before the loaded history: its turn is not known, so nothing is drawn.
+    dispatch(12, 'gone', 1, 'modelgo_generate_image', saved(FILE)),
+  ] };
+  const client = loadClient({ events });
+  const drawn = async (turn, sessionId = 's1') => {
+    const tail = client.mount(TAIL, { sessionId, turn: { turn, data: new Map() } });
+    await tail.settle();
+    return tail.find((n) => n.type === 'img').map((n) => n.props.alt);
+  };
+  assert.deepEqual(await drawn(1), [], 'neither another tool\'s output that looks alike nor a failed call');
+  assert.deepEqual(await drawn(2), [FILE, other], 'each once, in the order they were made');
+  assert.deepEqual(await drawn(2, 's2'), [], 'another conversation');
+  const old = loadClient({ events, fold: false }).mount(TAIL, { sessionId: 's1', turn: { turn: 2, data: new Map() } });
+  await old.settle();
+  assert.equal(old.text(), '', 'a host without session views');
+});
+
 // ------------------------------------------------------------------ costs
 const { CATALOG } = await import('../scripts/mock-gateway.mjs');
 const { parseCatalog, estimateCall } = await import('../lib/pricing.js');

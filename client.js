@@ -47,6 +47,7 @@ window.__ModuleLoader__.load({
     // The session's "ModelGo" view, next to Chat.
     const SESSION_VIEW = 'modelgo-session';
     const TURN_IMAGES = 'modelgo-images';
+    const PROGRAM_IMAGES = 'modelgo-program-images';
     const TURN_COST = 'modelgo-cost';
     const TURN_BLOCKED = 'modelgo-blocked';
     const INBOX = 'modelgo-inbox';
@@ -7915,6 +7916,27 @@ window.__ModuleLoader__.load({
     };
 
     /**
+     * The pictures of calls a program (`run_code`) made: the only way to call a tool in DSH's Agent mode, which is
+     * the default from DSH 0.4.1. DSH records such a call with the id of the program's own call and no turn, so they
+     * are folded per program here, in a target of their own, and found by turn (`useProgramImages`).
+     */
+    const programImages = {
+      kind: PROGRAM_IMAGES,
+      target: PROGRAM_IMAGES,
+      match(event) {
+        if (event.type === 'tool/call' && event.data.name !== IMAGE_TOOL) return { id: String(event.data.callId), role: 'start' };
+        if (event.type === 'tool/ptc-dispatch' && event.data.name === IMAGE_TOOL && event.data.rootCallId) return { id: String(event.data.rootCallId), role: 'update' };
+        return null;
+      },
+      start: (_context, { event }) => ({ turn: event.data.turn, seq: event.seq, images: [] }),
+      update({ state }, { event }) {
+        if (event.type !== 'tool/ptc-dispatch' || event.data.isError) return state;
+        return { ...state, images: [...state.images, ...savedImages(textOf(event.data.content))] };
+      },
+      buildViewNode: (context) => (context.state?.images.length ? { key: context.key, kind: context.kind, id: context.id, target: PROGRAM_IMAGES, data: context.state } : null),
+    };
+
+    /**
      * The ModelGo calls of each turn, as the conversation records them: model,
      * when, and the usage the API returned. Each turn also holds the one before
      * it, for the session view when the host has no separate turn source.
@@ -7988,15 +8010,15 @@ window.__ModuleLoader__.load({
       },
     };
 
-    /** The session tab's snapshot: { turn, calls } per loaded turn, oldest first. */
+    /** A target whose snapshot is what its nodes hold, oldest turn first: { turn, calls } per loaded turn for the session tab. */
     const EMPTY_TURNS = Object.freeze([]);
-    const turnRowsView = {
-      target: TURN_ROWS,
+    const rowsView = (target) => ({
+      target,
       create() {
         const nodes = new Map();
         let current = EMPTY_TURNS;
         const snapshot = () => {
-          current = [...nodes.values()].map((node) => node.data).sort((a, b) => a.turn - b.turn);
+          current = [...nodes.values()].map((node) => node.data).sort((a, b) => a.turn - b.turn || (a.seq ?? 0) - (b.seq ?? 0));
           return current;
         };
         return {
@@ -8017,7 +8039,9 @@ window.__ModuleLoader__.load({
           },
         };
       },
-    };
+    });
+    const turnRowsView = rowsView(TURN_ROWS);
+    const programImagesView = rowsView(PROGRAM_IMAGES);
 
     /**
      * How many messages wait in the session's queue, from the changes to it DSH records. What came before the loaded
@@ -8042,7 +8066,7 @@ window.__ModuleLoader__.load({
       },
     };
 
-    /** This session's TURN_ROWS (or INBOX) source, or undefined on a host without per-session targets. */
+    /** This session's TURN_ROWS (or INBOX, or PROGRAM_IMAGES) source, or undefined on a host without per-session targets. */
     const openTurnSource = (sessionId, target = TURN_ROWS) => {
       if (!sessionId || !turnSource) return undefined;
       try { return turnSource(sessionId, target); } catch { return undefined; }
@@ -8437,18 +8461,28 @@ window.__ModuleLoader__.load({
         state === 'failed' ? h('p', { key: 'failed', className: 'mgo-msg bad', role: 'alert' }, t.blockedRetryFailed) : null);
     }
 
+    /** The pictures programs made in one turn. */
+    function useProgramImages(sessionId, turn) {
+      const [, setTick] = useState(0);
+      const source = useRef({});
+      if (source.current.sessionId !== sessionId) source.current = { sessionId, value: openTurnSource(sessionId, PROGRAM_IMAGES) };
+      const { value } = source.current;
+      useEffect(() => value?.subscribe(() => setTick((n) => n + 1)), [value]);
+      return (value?.getSnapshot() ?? EMPTY_TURNS).filter((row) => row.turn === turn).flatMap((row) => row.images);
+    }
+
     /** What the plugin adds under a finished turn: its pictures, its estimated cost, and why ModelGo refused to go on. */
     function TurnImages({ turn, openFile, sessionId }) {
       const t = strings();
-      const images = turn?.data?.get(TURN_IMAGES);
+      const images = [...turn?.data?.get(TURN_IMAGES) ?? [], ...useProgramImages(sessionId, turn?.turn)];
       const cost = turn?.data?.get(TURN_COST);
       useEffect(() => { if (cost?.calls.length) turnLedger.note(sessionId, cost); }, [sessionId, cost]);
       const blocked = turn?.data?.get(TURN_BLOCKED);
       const refusal = useRefusal({ sessionId }, blocked?.text);
       const action = cost?.calls.length ? h(TurnCost, { t, value: cost }) : null;
-      if (!images?.length && !refusal) return action;
+      if (!images.length && !refusal) return action;
       return h('div', { className: 'mgo-tool' },
-        images?.length ? h(Gallery, { t, images, openFile }) : null,
+        images.length ? h(Gallery, { t, images, openFile }) : null,
         action,
         refusal ? h(BlockedNotice, { key: 'blocked', t, by: refusal.by, retry: refusal.retry, turn: blocked.turn, seq: blocked.seq, sessionId }) : null);
     }
@@ -9678,6 +9712,8 @@ window.__ModuleLoader__.load({
           if (typeof conversation.views?.register === 'function' && typeof conversation.binding === 'function') {
             conversation.views.register(turnRowsView);
             conversation.events.register(turnRows);
+            conversation.views.register(programImagesView);
+            conversation.events.register(programImages);
             conversation.views.register(inboxView);
             conversation.events.register(inbox);
             turnSource = (sessionId, name) => {

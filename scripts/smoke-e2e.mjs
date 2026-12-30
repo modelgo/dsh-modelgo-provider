@@ -16,7 +16,7 @@
  *   a broken pickerMarks → the plugin loads all the same
  *   a huge maxTokens    → held to the ceiling on both protocols, one cap in each request
  *   refused for money   → asked once, and recorded under the same code on both protocols
- *   image tool on       → the tool is offered, runs, and saves the picture
+ *   image tool on       → the tool is offered, by itself or to `run_code` programs (DSH's Agent mode), runs, and saves the picture
  *   a fixed temperature → another plugin's call with temperature 0.2 reaches kimi-k3.2-flash without it, gpt-5 with it
  *   list prices         → read from the mock catalog without the key, kept on disk
  *   session logs        → the Insight reader, inside the host and from the files, agrees with the usage records
@@ -36,7 +36,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { summarizeInsight } from '../lib/insight-summary.js';
-import { MOCK_KEY, startMockGateway } from './mock-gateway.mjs';
+import { MOCK_KEY, imageToolIn, startMockGateway } from './mock-gateway.mjs';
 import { pack } from './pack.mjs';
 
 const exec = promisify(execFile);
@@ -51,7 +51,6 @@ await mkdir(work);
 const env = { ...process.env, DSH_HOME: path.join(root, 'dsh-home'), NO_COLOR: '1', MODELGO_API_KEY: MOCK_KEY };
 const dsh = (args) => exec(dshBin, [...dshArgs, ...args], { env, cwd: work, maxBuffer: 64 * 1024 * 1024, timeout: 120_000 });
 const patchFile = path.join(env.DSH_HOME, 'profiles', 'headless', 'cordis.patch.yml');
-const IMAGE_TOOL = 'modelgo_generate_image';
 const configure = (model, { picker, imageTool, models, pickerMarks } = {}) => writeFile(patchFile, [
   '- id: modelgo',
   '  config:',
@@ -90,7 +89,7 @@ try {
     assert.match(stdout, new RegExp(c.reply), `${c.model}: expected the mock reply.\n${output.slice(-2000)}`);
     assert.ok(calls.length > 0 && calls.every((s) => s.route === c.route && s.model === c.model),
       `${c.model}: unexpected model requests ${JSON.stringify(calls.map(({ route, model }) => ({ route, model })))}`);
-    assert.ok(calls.every((s) => !s.tools.includes(IMAGE_TOOL)), `${c.model}: the image tool was offered without being switched on`);
+    assert.ok(calls.every((s) => !imageToolIn(s.body)), `${c.model}: the image tool was offered without being switched on`);
     console.log(`ok: modelgo/${c.model} → ${c.route} (${seen.length} requests, no image tool)`);
   }
 
@@ -169,7 +168,8 @@ try {
   ]) {
     await configure('gpt-5', { imageTool: { enabled: true, model } });
     const { stdout, output, calls } = await task(model, 'draw a sunset');
-    assert.ok(calls.some((s) => s.tools.includes(IMAGE_TOOL)), `${model}: the image tool was not offered`);
+    const offer = calls.map((s) => imageToolIn(s.body)).find(Boolean);
+    assert.ok(offer, `${model}: the image tool was not offered`);
     const images = calls.filter((s) => s.route === route);
     assert.deepEqual(images.map((s) => s.model), [model], `${model}: expected exactly one image request.\n${output.slice(-2000)}`);
     assert.match(stdout, /image-done/, `${model}: the turn did not finish.\n${output.slice(-2000)}`);
@@ -178,12 +178,12 @@ try {
     const saved = await readdir(imagesDir);
     assert.equal(saved.length, files, `${model}: expected ${files} saved pictures, found ${saved}`);
     assert.ok((await stat(path.join(imagesDir, saved[0]))).size > 1000);
-    console.log(`ok: image tool with ${model} → ${route}, picture saved`);
+    console.log(`ok: image tool with ${model} → ${route}, called ${offer === 'tool' ? 'directly' : 'by a program'}, picture saved`);
   }
 
   await configure('gpt-5', { imageTool: { enabled: false, model: 'gpt-image-2' } });
   const off = await task('image tool off', 'draw a sunset');
-  assert.ok(off.calls.every((s) => !s.tools.includes(IMAGE_TOOL) && s.route === '/v1/chat/completions'), 'switched off again, the tool must be gone');
+  assert.ok(off.calls.every((s) => !imageToolIn(s.body) && s.route === '/v1/chat/completions'), 'switched off again, the tool must be gone');
   console.log('ok: switched off again, the tool is gone');
 
   // Another plugin's calls through DSH's model service, as an extension makes them. The mock refuses kimi-k3 models any temperature but 1.

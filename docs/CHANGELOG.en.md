@@ -7,6 +7,10 @@
 ## Unreleased
 
 - 🆕 The logos, “New” and discount labels in the chat model picker and on the model button can be turned off, for DSH’s own look: **Logos and discounts in the model picker**, at the foot of the **Models** tab. It works at once; still shown by default.
+- 🐞 Images made in DSH’s Agent mode (the default from 0.4.1-alpha.1) now show under the reply too. Before, they were made and saved but not shown in the conversation.
+- 🐞 In Agent mode the plugin now tells the model to allow 10 minutes for an image, and to ask you before retrying one that was cut short. DSH stops after 2 minutes by default, when the image may already be charged.
+- 🐞 During a voice call in Agent mode, the progress shows the actual step, such as “Run command”, not just “Run program”.
+- ⚡ Accepts the dependency version DSH 0.4.1-alpha.1 uses, so installing both with npm no longer reports a version conflict.
 
 ## 0.15.0
 

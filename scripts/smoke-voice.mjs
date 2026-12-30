@@ -208,9 +208,13 @@ try {
   assert.deepEqual([output()[0].status, output()[0].done], ['started', false]);
   step('a task given by voice runs in the conversation, and the voice model is told "started", not "done"');
 
-  const question = asked[1].tools.map((tool) => tool.function.name).find((name) => /ask_user/.test(name));
+  // In DSH's Agent mode, the default from DSH 0.4.1, `run_code` is the only tool and its programs call the others, which the system prompt declares.
+  const names = asked[1].tools.map((tool) => tool.function.name);
+  const programs = names.includes('run_code') && !names.includes('bash');
+  const question = programs ? /tools\.(ask_user\w*):/.exec(JSON.stringify(asked[1].messages))?.[1] : names.find((name) => /ask_user/.test(name));
   assert.ok(question, 'this DSH offers no question tool');
-  release({ call: { name: question, args: { questions: [{ id: 'send', question: '要发送吗？', header: '发送', multiSelect: false, options: [{ label: '确认发送', description: '发出去' }, { label: '先不发', description: '不发' }] }] } } });
+  const use = (name, args) => ({ call: programs ? { name: 'run_code', args: { code: `inspect(await tools.${name}(${JSON.stringify(args)}));`, description: args.description ?? 'Ask the user', timeoutMs: 600_000 } } : { name, args } });
+  release(use(question, { questions: [{ id: 'send', question: '要发送吗？', header: '发送', multiSelect: false, options: [{ label: '确认发送', description: '发出去' }, { label: '先不发', description: '不发' }] }] }));
   await barSays(/等你确认[\s\S]*口头同意不算/, 'waiting for the click');
   const notices = () => voice.connections.flatMap((c) => c.received).filter((event) => event.item?.type === 'message').map((event) => event.item.content[0].text);
   await waitFor(() => notices().some((text) => /口头同意没有用/.test(text)), 'the voice model told about the click');
@@ -279,7 +283,7 @@ try {
     assert.equal(under.length, 3, asks.detail);
     fs.writeFileSync(lines, asks.detail);
     const from = asked.length;
-    answer = () => (asked.length === from + 1 ? { call: { name: question, args: { questions: [{ id: asks.id, question: asks.question, header: asks.header, multiSelect: false, options: asks.options }] } } } : { text: '这一步处理完了。' });
+    answer = () => (asked.length === from + 1 ? use(question, { questions: [{ id: asks.id, question: asks.question, header: asks.header, multiSelect: false, options: asks.options }] }) : { text: '这一步处理完了。' });
     await hear('在备忘录里新建一条');
     await until(`document.body.innerText.includes(${JSON.stringify(asks.options[1].label)})`, `the question in ${lang}`);
     // The questions answered before are still in the conversation, and nobody has to read them now.
@@ -318,7 +322,7 @@ try {
 
   // ------------------------------------------------------------ nothing runs without a click, whatever the main model does
   const made = () => fs.readdirSync(root, { recursive: true }).some((file) => /made-by-voice/.test(String(file)));
-  const run = { call: { name: 'bash', args: { command: `touch made-by-voice.txt${'\n# 很长的命令'.repeat(40)}`, description: 'Make a file' } } };
+  const run = use('bash', { command: `touch made-by-voice.txt${'\n# 很长的命令'.repeat(40)}`, description: 'Make a file' });
   for (const [label, ran] of [['不允许', false], ['只允许这一次', true]]) {
     const from = asked.length;
     answer = () => (asked.length === from + 1 ? run : { text: '这一步处理完了。' });
@@ -332,7 +336,7 @@ try {
     await barSays(/主模型已结束/);
   }
   const typed = asked.length;
-  answer = () => (asked.length === typed + 1 ? { call: { name: 'bash', args: { command: 'touch typed-by-hand.txt', description: 'Make a file' } } } : { text: '好了。' });
+  answer = () => (asked.length === typed + 1 ? use('bash', { command: 'touch typed-by-hand.txt', description: 'Make a file' }) : { text: '好了。' });
   await say('手动建一个文件');
   await waitFor(() => asked.length === typed + 2, 'the typed task, without a question');
   step('a command of a voice task runs only after the click in DSH; "no" keeps it from running; typed tasks are not asked about');
@@ -342,7 +346,7 @@ try {
   await hear('再检查一遍文件');
   await waitFor(() => asked.length === typed + 3, 'the next task');
   await barSays(/主模型正在做/);
-  release({ call: { name: 'bash', args: { command: 'ls', description: 'Look' } } });
+  release(use('bash', { command: 'ls', description: 'Look' }));
   await waitFor(() => asked.length === typed + 4, 'the step after a command that only reads');
   await barSays(/运行命令/, 'the step in plain words');
   await apart('chat-working');

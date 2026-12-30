@@ -13,7 +13,8 @@
  *   GET  /api/v1/catalog/models        the web catalog with list prices; no key, paged by cursor
  *
  * A chat request that offers the image tool and asks to "draw" gets a call to
- * that tool back, so one prompt runs the whole loop.
+ * that tool back, so one prompt runs the whole loop. In DSH's Agent mode, where
+ * `run_code` is the only tool of a request, it gets a program that calls it.
  *
  * Run it directly to try the plugin by hand:
  *
@@ -24,6 +25,18 @@ import { fileURLToPath } from 'node:url';
 import { crc32, deflateSync } from 'node:zlib';
 
 export const MOCK_KEY = 'mgk_smoke_test_key_0001';
+
+const IMAGE_TOOL = 'modelgo_generate_image';
+/**
+ * How a chat request offers the image tool: `tool`, in its own list; `program`, declared in the system prompt for
+ * `run_code` programs (DSH's Agent mode, the default from DSH 0.4.1); undefined, not at all.
+ */
+export function imageToolIn(body) {
+  const names = (body?.tools ?? []).map((tool) => tool.function?.name ?? tool.name);
+  if (names.includes(IMAGE_TOOL)) return 'tool';
+  const system = JSON.stringify([body?.system, (body?.messages ?? []).filter(({ role }) => role === 'system' || role === 'developer')]);
+  return names.includes('run_code') && system.includes(`tools.${IMAGE_TOOL}:`) ? 'program' : undefined;
+}
 
 /** An SSE reply; a number among the events is a pause of that many ms, so a stream takes time as a real one does. */
 const sse = async (res, events) => {
@@ -225,11 +238,14 @@ export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-so
       const since = payload.messages.slice(payload.messages.findLastIndex((m) => m.role === 'assistant') + 1);
       const asked = since.filter((m) => m.role === 'user');
       const answered = since.some((m) => m.role === 'tool');
-      if (tools.includes('modelgo_generate_image') && !answered && /\bdraw\b|画/.test(JSON.stringify(asked))) {
+      const offer = imageToolIn(payload);
+      if (offer && !answered && /\bdraw\b|画/.test(JSON.stringify(asked))) {
+        const args = { prompt: 'A warm sunset over layered green hills, flat illustration' };
+        const call = offer === 'tool' ? { name: IMAGE_TOOL, args } : { name: 'run_code', args: { code: `inspect(await tools.${IMAGE_TOOL}(${JSON.stringify(args)}));`, description: 'Draw the picture', timeoutMs: 600_000 } };
         const tool = (delta, finish = null) => `data: ${JSON.stringify({ id: 'chatcmpl-smoke', object: 'chat.completion.chunk', created: 1, model: payload.model, choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
         return sse(res, [
           tool({ role: 'assistant', content: '' }),
-          tool({ tool_calls: [{ index: 0, id: 'call_draw_1', type: 'function', function: { name: 'modelgo_generate_image', arguments: JSON.stringify({ prompt: 'A warm sunset over layered green hills, flat illustration' }) } }] }),
+          tool({ tool_calls: [{ index: 0, id: 'call_draw_1', type: 'function', function: { name: call.name, arguments: JSON.stringify(call.args) } }] }),
           tool({}, 'tool_calls'),
           'data: [DONE]\n\n',
         ]);
