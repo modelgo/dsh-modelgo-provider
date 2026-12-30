@@ -116,6 +116,8 @@ export const documentOf = (css, cases, situation, dark) => `<!doctype html><meta
 /** Runs in Chrome: a whole page at every width, which texts lie on each other and what is wider than the page. */
 const measureArea = (widths, dark) => {
   const out = [];
+  /** Made of several lines on purpose: a title with a description under it. */
+  const several = '#mgo-check-toggle';
   /** A text's colour and what is painted behind it, as [r, g, b], whatever notation the styles use. */
   const pen = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
   const colours = (el) => {
@@ -181,7 +183,14 @@ const measureArea = (widths, dark) => {
           (!badge || (price.right <= badge.left && badge.right <= button.left && aligned(price.top + price.bottom, badge.top + badge.bottom))) &&
           price.top >= button.top && price.bottom <= button.bottom && button.right <= footer.getBoundingClientRect().right + 1 };
       });
-      out.push({ case: root.dataset.case, width, charts, cell, recommendations, ...(dark ? { faint: [...new Set(boxes.map((box) => box.element))].filter((el) => !el.closest(':disabled') && contrast(el) < 3).map((el) => `${el.textContent.trim().slice(0, 40)} ${contrast(el).toFixed(2)}`) } : {}), texts: boxes.map((box) => box.label), covered: [...covered],
+      // How many lines the text in an element takes, however narrow the page, and the buttons that take more than one.
+      const lines = (el) => { const found = []; for (const { element, top, bottom } of boxes) if (el.contains(element) && !found.some((one) => Math.min(one.bottom, bottom) - Math.max(one.top, top) > 3)) found.push({ top, bottom }); return found.length; };
+      const broken = [...root.querySelectorAll('button,a.mgo-btn,[role=tab]')].filter((el) => !el.matches(several) && lines(el) > 1).map((el) => el.textContent.trim());
+      // The plugin's name: its lines, and how far the middle of each button beside it is from its own, in px.
+      const name = root.querySelector('.mgo-brand h3');
+      const middle = (el) => { const { top, bottom } = el.getBoundingClientRect(); return (top + bottom) / 2; };
+      const header = name && { lines: lines(name), apart: [...root.querySelectorAll('.mgo-hero-head .mgo-btn')].map((el) => Math.round(Math.abs(middle(el) - middle(name)))) };
+      out.push({ case: root.dataset.case, width, charts, cell, recommendations, broken, header, ...(dark ? { faint: [...new Set(boxes.map((box) => box.element))].filter((el) => !el.closest(':disabled') && contrast(el) < 3).map((el) => `${el.textContent.trim().slice(0, 40)} ${contrast(el).toFixed(2)}`) } : {}), texts: boxes.map((box) => box.label), covered: [...covered],
         cut: [...root.querySelectorAll('.mgo-ellipsis')].filter((el) => el.checkVisibility() && el.scrollWidth > el.clientWidth + 1).map((el) => `${el.textContent} ${el.clientWidth}/${el.scrollWidth}`), promo,
         figures: [...root.querySelectorAll('.mgo-usage-tiles .mgo-big')].map((el) => parseFloat(getComputedStyle(el.querySelector('.mgo-amt') ?? el).fontSize)),
         first: colours(root.querySelector('.mgo-usage-tiles .mgo-big .mgo-amt') ?? root.querySelector('.mgo-usage-tiles .mgo-big')) });
@@ -217,7 +226,7 @@ const measureUse = (widths) => {
 export const measureCards = (chrome, options) => run(chrome, measureUse, options);
 /** Every model row of every case at every width: [{ case, width, id, height, blank, context, wrapped, covered, name: [shown, full], stacked, struck, reachable, pencil: [width, height, room to New chat] }]. */
 export const measureRows = (chrome, options) => run(chrome, measure, options);
-/** Every case, a whole page, at every width: [{ case, width, texts, covered, cut, lead, promo, figures, first }]. `first`: the first figure's colours. `dark` draws DSH's dark theme, and adds `faint`: the texts too close in colour to what is behind them. */
+/** Every case, a whole page, at every width: [{ case, width, texts, covered, broken, header, cut, lead, promo, figures, first }]. `first`: the first figure's colours. `dark` draws DSH's dark theme, and adds `faint`: the texts too close in colour to what is behind them. */
 export const measurePages = (chrome, options) => run(chrome, measureArea, options);
 
 /**
