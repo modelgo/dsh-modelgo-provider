@@ -150,9 +150,11 @@ export const REFUSALS = {
  * @param options.chat - `(body) => undefined | { text } | { call: { name, args } }`, or a promise of it: what a Chat Completions request gets, instead of the usual reply.
  * @param options.onList - called as the model list is asked for; an HTTP status it answers with is the refusal sent instead.
  * @param options.refuse - (body) => why to refuse chats, a name in {@link REFUSALS}, or undefined.
- * @returns the origin, every request seen so far, and a close function.
+ * @param options.image - `(body, model) => undefined | { status, body } | { hangUp: true } | { usage, width, height }`, or a promise of it: how one image request
+ *   ends, instead of the usual picture; the last kind is a picture of that size, with the tokens it took.
+ * @returns the origin, every request seen so far, a close function, and one that also ends what is still being answered (`drop`).
  */
-export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-sonnet-5'], imageDelayMs = 0, catalog = CATALOG, catalogDelayMs = 0, hidden = [], hiddenDelayMs = 0, usage = { input: 5, cached: 0, output: 3 }, thinkMs = 0, listing = {}, onList, keyInfo, refuse, gemini, unlisted = {}, chat } = {}) {
+export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-sonnet-5'], imageDelayMs = 0, catalog = CATALOG, catalogDelayMs = 0, hidden = [], hiddenDelayMs = 0, usage = { input: 5, cached: 0, output: 3 }, thinkMs = 0, listing = {}, onList, keyInfo, refuse, gemini, unlisted = {}, chat, image } = {}) {
   const offered = (id) => unlisted[id] ?? protocolsOf(id);
   const seen = [];
   const server = http.createServer(async (req, res) => {
@@ -203,6 +205,16 @@ export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-so
     const endpoints = route.match(/^\/v1\/models\/([^/]+)\/endpoints$/);
     if (req.method === 'GET' && endpoints) {
       return json(res, 200, { object: 'list', model: endpoints[1], data: offered(endpoints[1]).map((code) => ({ code })) });
+    }
+    const drawing = req.method === 'POST' && (/^\/v1\/(images\/generations|modelgo\/images)$/.test(route) || route.endsWith(':generateContent'));
+    const drawn = drawing ? await image?.(payload, payload.model ?? /models\/([^/]+):/.exec(route)?.[1]) : undefined;
+    if (drawn?.hangUp) return req.socket.destroy();
+    if (drawn?.status) return json(res, drawn.status, drawn.body ?? {});
+    if (drawn) {
+      const picture = samplePng(drawn.width, drawn.height).toString('base64');
+      return json(res, 200, route.endsWith(':generateContent')
+        ? { candidates: [{ content: { parts: [{ inlineData: { mimeType: 'image/png', data: picture } }] }, finishReason: 'STOP' }], usageMetadata: drawn.usage }
+        : { created: 1795395612, data: [{ b64_json: picture }], ...(drawn.usage ? { usage: drawn.usage } : {}) });
     }
     if (req.method === 'POST' && offered(route.match(/^\/v1beta\/models\/([^/]+):generateContent$/)?.[1] ?? '').includes('gemini_generate_content_managed')) {
       if (gemini) return json(res, 200, gemini);
@@ -288,7 +300,7 @@ export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-so
     return json(res, 404, { error: { code: 404, message: `no mock for ${req.method} ${route}` } });
   });
   await new Promise((resolve) => server.listen(port, '127.0.0.1', resolve));
-  return { origin: `http://127.0.0.1:${server.address().port}`, seen, close: () => server.close() };
+  return { origin: `http://127.0.0.1:${server.address().port}`, seen, close: () => server.close(), drop: () => server.closeAllConnections(), server };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

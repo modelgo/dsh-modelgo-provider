@@ -27,6 +27,7 @@
 | `sites.modelgo.picker` | 显示全部 | 选择器里显示其中哪些模型，以及显示名称；由插件页写入 |
 | `imageTool.enabled` | `false` | 是否提供生图工具，每张图都会扣费 |
 | `imageTool.model` | 无 | 生图模型；不填则不提供工具 |
+| `imageCompare.enabled` | `false` | 是否开启**图像生成**页签里的生图对比；打开期间，每张图旁边会存一份提示词、模型和参数（见[网络与隐私](privacy.zh.md)） |
 | `pricing.enabled` | `true` | 是否读取官网价格、估算每次调用的费用并记录用量（关闭后用量统计页签不记录，会话顶部的 ModelGo 页签不显示） |
 | `peakHint.enabled` | `true` | 是否在输入框上方显示高峰省钱提示（`pricing.enabled` 关闭时也不显示） |
 | `insight.enabled` | `true` | **会话洞察**页签：打开页签后读取本机的会话日志并统计；关闭后不读取（见[网络与隐私](privacy.zh.md#洞察读什么存什么)） |

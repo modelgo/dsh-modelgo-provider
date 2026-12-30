@@ -831,7 +831,7 @@ test('the tool view shows the picture, the failure, or that it is being drawn', 
   const view = async (block) => { const v = client.mount(TOOL, { block }); await v.settle(); return v; };
   assert.match((await view({ argsRaw: '{}' })).text(), /is generating an image/);
   const done = await view(result(SAVED));
-  assert.equal(done.find((n) => n.type === 'img')[0].props.src, `http://dsh.local/api/modelgo.file?name=${FILE}`);
+  assert.equal(done.find((n) => n.type === 'img')[0].props.src, `http://dsh.local/api/modelgo.file?name=${FILE}&v=2`);
   const failed = await view(result('Error: ModelGo refused: size', true));
   assert.match(failed.text(), /could not generate the image ModelGo refused: size/);
   assert.equal(failed.find((n) => n.type === 'img').length, 0);
@@ -4561,7 +4561,7 @@ test('image examples work without the suggested model and open an editable draft
   button(page, /^生成历史$/).props.onClick();
   await page.settle();
   const thumb = within(panel(page, 'image'), (n) => n.type === 'img' && n.props.alt === FILE)[0];
-  assert.equal(thumb.props.src, 'http://dsh.local/api/modelgo.file?name=' + FILE);
+  assert.equal(thumb.props.src, 'http://dsh.local/api/modelgo.file?name=' + FILE + '&v=2');
 });
 
 test('with no image model chosen yet the Host\'s default is the one picked, wherever Gemini is in the list', async () => {

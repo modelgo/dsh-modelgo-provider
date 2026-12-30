@@ -6,6 +6,11 @@
 
 ## Unreleased
 
+- 🆕 Compare image models on the **Images** tab: one prompt, 2–3 models, results side by side with time and estimated cost. The button shows the price first; you can cancel, and failures are never retried. Off by default; every image is charged.
+- 🆕 While that is on, every image, those made in chat too, keeps its prompt, model and settings on this computer. In **History** you can read or copy the prompt, or **Draw again** with the price shown. Older images still show.
+- 🆕 Images can be deleted in **History**, along with their record.
+- ⚡ 20 example prompts instead of 4, with **Next** to move through them. The **Images** tab is now in Japanese and Korean too.
+- ⚡ FLUX in chat: a size in pixels such as `1024x1024` is now stopped before it is sent, at no charge, and the model is told which aspect ratios, resolutions and qualities it can use instead. Ratio and resolution could not be set for FLUX before.
 - 🆕 **Pictures for models that cannot see** (off by default, **Models** tab): paste screenshots to text-only models like DeepSeek V4 Pro. A ModelGo model gets and describes each new picture of the turn: one more call each, its cost under the reply.
 - 🆕 With a key saved, one click on **Chat with …** opens a session with a model selected; **Choose another model** is beside it. A default of yours that works is used. If no recommended model does, **Choose models** says how to pick one.
 - 🆕 If you never chose a default and no other provider is added or set up, a recommended ModelGo model becomes the default for new sessions: after you save a key, open DSH’s page or top up, once per profile. In **New session**, send once the model name shows.

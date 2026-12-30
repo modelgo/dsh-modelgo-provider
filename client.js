@@ -481,7 +481,7 @@ window.__ModuleLoader__.load({
       folder: '打开文件夹',
       folderFail: '无法打开文件夹，请使用上方路径查看图片。',
       reloadImages: '刷新',
-      noHistory: '还没有图片。在对话中生成的图片会保存在这里。',
+      noHistory: '还没有图片。生成的图片会保存在这里。',
       earlierPage: '上一页',
       laterPage: '下一页',
       closeImage: '关闭',
@@ -494,10 +494,34 @@ window.__ModuleLoader__.load({
       artFrom: ' 起',
       artUnit: '按张计费的模型显示单张价格。按 Token 计费的模型依次显示每百万文本输入和图片输出 Token 的价格。',
       artPrompts: [
-        '画一张太空旅行插画，紫色星环围绕漂浮的玻璃花园，远处有一艘白色飞船。',
-        '生成一张清晨的高山湖泊照片，薄雾贴着水面，暖阳照亮远处的雪峰，胶片质感。',
-        '设计一张橙色音乐节海报，标题为「日落现场」，用米白色粗体字搭配黑胶唱片。',
-        '画一张极简风格的蓝色闪电图标，圆润的立体造型，浅蓝背景，柔和投影。',
+        [
+          '画一张太空旅行插画，紫色星环围绕漂浮的玻璃花园，远处有一艘白色飞船。',
+          '画一间开在云朵上的小书店，暖黄的灯光从窗里透出来，一只猫趴在门口的邮筒上，绘本风格。',
+          '用剪纸风格画一座海底城市，层层叠叠的珊瑚当楼房，鱼群像车流一样穿过街道。',
+          '设计一只用蔬菜拼成的小恐龙，黄瓜作背、豌豆作眼，站在木质砧板上，明亮的棚拍光线。',
+          '画一幅水彩四季树，同一棵树从左到右依次是春花、夏叶、秋果和冬雪，白色背景。',
+        ],
+        [
+          '生成一张清晨的高山湖泊照片，薄雾贴着水面，暖阳照亮远处的雪峰，胶片质感。',
+          '拍一张雨后老街的夜景，石板路映出店铺灯光，一个撑伞的人走远，浅景深。',
+          '拍一碗刚出锅的番茄牛腩面，热气升起，木桌旁放着筷子和一小碟葱花，侧面自然光。',
+          '拍一张手工陶艺师的手部特写，指尖沾着湿泥，转盘上的碗正在成形，窗边柔光。',
+          '拍一副哑光黑色无线耳机的产品图，放在浅灰石材上，一束斜光打出清晰的轮廓，背景干净。',
+        ],
+        [
+          '设计一张橙色音乐节海报，标题为「日落现场」，用米白色粗体字搭配黑胶唱片。',
+          '设计一张咖啡店新品海报，标题为「桂花拿铁」，副标题「十月限定」，深绿背景，杯口撒着桂花。',
+          '设计一张读书会海报，标题为「一起读完一本书」，下方写「周六下午三点」，用几何色块拼成打开的书。',
+          '设计一张城市马拉松海报，标题为「跑过这座城」，用一条连续的线条画出跑者和天际线，蓝白配色。',
+          '设计一张会议邀请卡，标题为「产品发布会」，下方写「3 月 18 日 上午 10 点」，留白多，细线装饰。',
+        ],
+        [
+          '画一张极简风格的蓝色闪电图标，圆润的立体造型，浅蓝背景，柔和投影。',
+          '画一个天气应用图标：半个太阳从白云后露出来，圆角方形底，黄蓝渐变。',
+          '画一只表情惊讶的柴犬贴纸，粗白描边，平涂上色，纯色背景。',
+          '画一张空状态插图：一个打开的空盒子，旁边飘着几颗小星星，线条简洁，只用两种颜色。',
+          '画一组三个扁平图标：放大镜、日历和信封，线条粗细一致，蓝色，白色背景。',
+        ],
       ],
       imagePerM: '每百万 token，输入 / 输出',
       imagePerImage: ' / 张',
@@ -516,6 +540,74 @@ window.__ModuleLoader__.load({
       imageGoneHint: '选中的生图模型已不可用，请换一个。',
       imageUnread: (n) => `有 ${n} 个模型的信息没读到，列表可能不全。`,
       imageDir: (d) => `图片保存在 ${d}`,
+      artNext: (i, n) => `换一条 ${i} / ${n}`,
+      artCompare: '用来对比',
+      cmpTitle: '生图对比',
+      cmpAbout: '写一句话，让 2–3 个模型各画一张，并排挑选。每个模型都按自己的价格收费，提示词会发给所选的模型。打开后，每张图的提示词、模型和参数会存在这台电脑上，对话里生成的图也存，可在生成历史里查看和删除。',
+      cmpSwitch: '开启生图对比',
+      cmpPrompt: '要画什么',
+      cmpHint: '例如：一只在雨中撑伞的橘猫，水彩风格',
+      cmpPick: (n) => `选 2–3 个模型（已选 ${n} 个）`,
+      cmpShape: '尺寸',
+      cmpShapes: { square: '方图', landscape: '横图', portrait: '竖图' },
+      cmpGo: (n, price) => `生成 ${n} 张，预计约 ${price}`,
+      cmpGoIdle: '生成对比',
+      cmpNeedModels: '请选 2–3 个模型。',
+      cmpNeedPrompt: '请写一句要画的内容。',
+      cmpNoPrice: '没有价格',
+      cmpNoModels: '目前没有两个以上能估算价格的生图模型，暂时不能对比。',
+      cmpPricesOff: '费用估算已关闭，不能先告诉你要花多少钱，所以暂时不能对比。请在配置里打开 pricing.enabled。',
+      cmpPricesUnread: '现在读不到最新价格，暂时不能生成。请过一分钟再试。',
+      cmpOnce: '点一次，每个模型只画一张、各收一次费；失败不会自动重试。价格按 ModelGo 官网定价估算，以账单为准。对比和“再画一次”计入用量统计，对话里生成的图暂未计入。',
+      cmpStarting: '正在提交…',
+      cmpWaiting: (done, n, s) => `已完成 ${done} / ${n}，已等 ${s} 秒`,
+      cmpResults: '对比结果',
+      cmpAgainResults: '再画一次',
+      cmpDrawing: '正在画…',
+      cmpCancel: '取消未完成的',
+      cmpDismiss: '收起',
+      cmpTook: (s) => `${s} 秒`,
+      cmpAbt: (price) => `约 ${price}`,
+      cmpNoCost: '费用未知',
+      cmpCancelled: '已取消。',
+      cmpInterrupted: 'DSH 停止或插件重新加载，这张没有等到结果。',
+      cmpLeft: '上次生图中途断开了。',
+      cmpMaybe: '可能已经计费，以 ModelGo 账单为准。',
+      cmpFree: '这张没有计费。',
+      cmpGone: '图片已删除。',
+      cmpWhy: {
+        off: '生图对比在发出前已关闭，请求没有发出。',
+        offline: '连不上 ModelGo，请求没有发出。请检查网络，稍后再试。', gone: '这把密钥现在不能用这个模型生图，请换一个。', params: '这个模型不接受这个尺寸或参数，请换个尺寸或模型。',
+        content: '内容没有通过审核。请换个说法再试。', refused: 'ModelGo 没有接受这次请求。请换个说法、尺寸或模型再试。',
+        key: 'ModelGo 不接受当前的密钥，请更换密钥。', forbidden: '这把密钥没有使用这个模型的权限，请在控制台开通，或换一个模型。',
+        busy: '请求太多，请等一会儿再试。', empty: '模型没有给出图片，可能是内容不符合它的规定。请换个说法，或换一个模型。',
+        disk: '图片画好了，但没能存到这台电脑。请检查磁盘空间。', lost: '还没等到图片，连接就断了。请检查网络，稍后再试。',
+        failed: 'ModelGo 或模型出错了。请稍后再试，或换一个模型。', funds: '余额或额度不够画这张图。补足后再试；如果余额被其他进行中的请求占用，等它们结束再试。用的是团队的密钥时，请联系管理员。',
+        billing_insufficient: '余额或额度不够画这张图。补足后再试，也可以换一个便宜些的模型。用的是团队的密钥时，请联系管理员。', reservation_exceeds_funds: '余额或额度不够画这张图。补足后再试，也可以换一个便宜些的模型。用的是团队的密钥时，请联系管理员。',
+        temporary_hold: '余额暂时被其他进行中的请求占用。不用充值，等那些请求结束后再试。', api_key_limit_reached: '这把密钥剩余的消费限额不够画这张图。可以在 ModelGo 控制台调高限额，或等限额重置后再试。',
+        key_budget_limit_reached: '这把密钥的剩余预算不够画这张图。请联系管理员调高预算，或等预算重置后再试。', workspace_budget_limit_reached: '所在空间的剩余预算不够画这张图。请联系空间管理员调高预算，再试。',
+        member_budget_limit_reached: '你在这个空间的剩余成员预算不够画这张图。请联系空间管理员调高预算，再试。',
+      },
+      cmpFail: {
+        PRICE_CHANGED: '价格刚刚变了，没有开始生成。按钮上已是新价格，请看过再点一次。', MODEL_GONE: '所选的模型现在不能用了，没有开始生成。请重新选择。',
+        BUSY: '已经有图片在生成，请等它完成。', NO_PRICE: '现在读不到最新价格，没有开始生成。请过一分钟再试。', OFF: '生图对比已关闭，没有开始生成。',
+        NO_RECORD: '这张图没有提示词记录，不能再画一次。', MISSING_CREDENTIAL: '还没有保存 API 密钥。',
+      },
+      cmpStartLost: '没有收到 DSH 的回应，不确定有没有开始。请先看下面和生成历史里有没有新图，再决定要不要重试。',
+      cmpLost: '暂时连不上 DSH，看不到进度。已发出的请求可能已经计费。',
+      hisDetails: '图片详情',
+      hisPrompt: '提示词',
+      hisNone: '这张图没有提示词记录。打开“生图对比”期间生成的图才会存。',
+      hisFrom: { chat: '对话中生成', compare: '来自对比', again: '再画一次' },
+      hisAgain: (price) => `再画一次，约 ${price}`,
+      hisAgainNote: '用同样的提示词、模型和参数画一张新的，单独收费。',
+      hisAgainNo: '这个模型现在没有可用的价格，不能再画一次。',
+      hisAgainOff: '打开“生图对比”后可以再画一次。',
+      hisDelete: '删除',
+      hisDeleteSure: '确认删除',
+      hisDeleteNote: '会从这台电脑上删除图片和它的提示词记录，不能恢复。对话里引用这张图的地方也会看不到它。',
+      hisDeleteFail: '没有删除成功，请重试，或在文件夹里手动删除。',
+      hisView: (file) => `查看 ${file}`,
 
       checkSection: '连接自检与更新',
       checkSectionSub: '检查密钥、网络和模型，查看插件版本，开关自动更新',
@@ -664,7 +756,8 @@ window.__ModuleLoader__.load({
       usageUnpricedShort: (n) => `${n} 次未定价`,
       usageRulesNoPrice: '缺少定价数据，暂无法判断计费档位。',
       usageRulesSome: (n) => `已定价调用均按基础价计费，另有 ${n} 次调用缺少定价。`,
-      usagePurpose: { 'session-title': '生成标题', compaction: '压缩上下文', 'modelgo-vision': '看图' },
+      usagePurpose: { 'session-title': '生成标题', compaction: '压缩上下文', 'modelgo-vision': '看图', 'image-compare': '生图对比', 'image-again': '再画一次' },
+      usageImages: (n) => `含 ${n} 次在插件页发起的生图（对比和再画一次）。对话里生成的图片没有计入，实际花费会更高。`,
       eyes: {
         name: '让不会看图的模型也能看图', title: '看图：',
         about: (names) => `用${names.length ? ` ${names.join('、')} 这类` : ''}只收文字的模型时，也能直接贴截图提问。每张新图会连同你当时那句话，先发给下面选的看图模型写成文字，再交给当前模型。本来就能看图的模型不受影响。`,
@@ -1237,7 +1330,7 @@ window.__ModuleLoader__.load({
       folder: 'Open folder',
       folderFail: 'Could not open the folder. Use the path above to find the images.',
       reloadImages: 'Refresh',
-      noHistory: 'Images you generate in chat will appear here.',
+      noHistory: 'Images you generate will appear here.',
       earlierPage: 'Previous',
       laterPage: 'Next',
       closeImage: 'Close',
@@ -1250,10 +1343,34 @@ window.__ModuleLoader__.load({
       artFrom: '+',
       artUnit: 'Prices are per image or per million tokens. Token rates show text input first and image output second.',
       artPrompts: [
-        'Illustrate a floating glass garden with purple planetary rings and a distant white spaceship.',
-        'Create a film photograph of an alpine lake at dawn with low mist and sunlit snowy peaks.',
-        'Design an orange music festival poster with a bold cream title “Sunset Live” and a vinyl record.',
-        'Draw a minimalist blue lightning bolt icon with rounded edges, a pale blue background and soft shadows.',
+        [
+          'Illustrate a floating glass garden with purple planetary rings and a distant white spaceship.',
+          'Illustrate a tiny bookshop on a cloud, warm light in its windows and a cat asleep on the postbox by the door, picture-book style.',
+          'Show an underwater city in layered paper-cut style, with coral towers and schools of fish flowing through the streets like traffic.',
+          'Design a little dinosaur made of vegetables, with a cucumber back and pea eyes, standing on a wooden board in bright studio light.',
+          'Paint one tree in watercolour through four seasons, from left to right: blossom, green leaves, autumn fruit and snow, on white.',
+        ],
+        [
+          'Create a film photograph of an alpine lake at dawn with low mist and sunlit snowy peaks.',
+          'Photograph an old street at night after rain, shop lights reflected in the paving and one person with an umbrella walking away, shallow depth of field.',
+          'Photograph a steaming bowl of tomato beef noodles on a wooden table, chopsticks and a small dish of spring onion beside it, natural side light.',
+          'Take a close-up of a potter\'s hands covered in wet clay as a bowl takes shape on the wheel, soft window light.',
+          'Take a product shot of matte black wireless headphones on pale grey stone, one slanted light tracing the outline, clean background.',
+        ],
+        [
+          'Design an orange music festival poster with a bold cream title “Sunset Live” and a vinyl record.',
+          'Design a café poster titled “Maple Latte” with the line “October only”, dark green background and leaves scattered around the cup.',
+          'Design a book club poster titled “One Book, Together” with “Saturday, 3 pm” below, an open book built from geometric colour blocks.',
+          'Design a city marathon poster titled “Run This City”, one continuous line drawing both the runner and the skyline, blue and white.',
+          'Design an invitation card titled “Product Launch” with “18 March, 10 am” below, plenty of white space and fine line ornaments.',
+        ],
+        [
+          'Draw a minimalist blue lightning bolt icon with rounded edges, a pale blue background and soft shadows.',
+          'Draw a weather app icon: half a sun behind a white cloud on a rounded square, yellow to blue gradient.',
+          'Draw a sticker of a surprised Shiba Inu with a thick white outline, flat colours and a plain background.',
+          'Draw an empty-state illustration: an open empty box with a few small stars floating beside it, simple lines, two colours only.',
+          'Draw three matching flat icons, a magnifier, a calendar and an envelope, with even line weight, in blue on white.',
+        ],
       ],
       imagePerM: 'per million tokens, input / output',
       imagePerImage: ' per image',
@@ -1272,6 +1389,74 @@ window.__ModuleLoader__.load({
       imageGoneHint: 'The selected image model is no longer available. Pick another one.',
       imageUnread: (n) => `Details of ${n} models could not be read, so this list may be incomplete.`,
       imageDir: (d) => `Images are saved in ${d}`,
+      artNext: (i, n) => `Next ${i} / ${n}`,
+      artCompare: 'Use to compare',
+      cmpTitle: 'Compare image models',
+      cmpAbout: 'Write one prompt, let 2–3 models each draw it, and pick side by side. Each model charges its own price, and your prompt is sent to the models you choose. While this is on, the prompt, model and settings of every image are kept on this computer, for images made in chat too. See and delete them in History.',
+      cmpSwitch: 'Turn on image comparison',
+      cmpPrompt: 'What to draw',
+      cmpHint: 'For example: an orange cat holding an umbrella in the rain, watercolour',
+      cmpPick: (n) => `Choose 2–3 models (${n} chosen)`,
+      cmpShape: 'Size',
+      cmpShapes: { square: 'Square', landscape: 'Landscape', portrait: 'Portrait' },
+      cmpGo: (n, price) => `Generate ${n}, about ${price}`,
+      cmpGoIdle: 'Generate',
+      cmpNeedModels: 'Choose 2–3 models.',
+      cmpNeedPrompt: 'Write what to draw.',
+      cmpNoPrice: 'No price',
+      cmpNoModels: 'There are not two image models with a known price right now, so nothing can be compared.',
+      cmpPricesOff: 'Cost estimates are off, so the price cannot be shown before you spend. Turn on pricing.enabled in the configuration to compare.',
+      cmpPricesUnread: 'The latest prices cannot be read right now, so nothing can be generated yet. Try again in a minute.',
+      cmpOnce: 'One click makes one image per model, each charged once. A failure is never retried by itself. Prices are estimates at ModelGo’s published rates; your bill is what counts. Comparisons and “Draw again” are in your usage statistics; images made in chat are not yet.',
+      cmpStarting: 'Sending…',
+      cmpWaiting: (done, n, s) => `${done} of ${n} done, ${s} s so far`,
+      cmpResults: 'Results',
+      cmpAgainResults: 'Draw again',
+      cmpDrawing: 'Drawing…',
+      cmpCancel: 'Cancel the rest',
+      cmpDismiss: 'Close results',
+      cmpTook: (s) => `${s} s`,
+      cmpAbt: (price) => `about ${price}`,
+      cmpNoCost: 'cost unknown',
+      cmpCancelled: 'Cancelled.',
+      cmpInterrupted: 'DSH stopped or the plugin was reloaded before this image arrived.',
+      cmpLeft: 'The last generation was cut short.',
+      cmpMaybe: 'It may have been charged. Your ModelGo bill is what counts.',
+      cmpFree: 'This one was not charged.',
+      cmpGone: 'The image was deleted.',
+      cmpWhy: {
+        off: 'Image comparison was turned off before this was sent, so nothing was sent.',
+        offline: 'ModelGo could not be reached, so nothing was sent. Check your network and try again later.', gone: 'This key cannot make images with this model right now. Choose another.', params: 'This model does not take this size or setting. Choose another size or model.',
+        content: 'Refused under content rules. Reword the prompt and try again.', refused: 'ModelGo did not accept this request. Try another wording, size or model.',
+        key: 'ModelGo did not accept the current key. Replace it.', forbidden: 'This key may not use this model. Allow it in the console, or choose another model.',
+        busy: 'Too many requests. Wait a moment and try again.', empty: 'The model returned no image, perhaps because of its content rules. Reword the prompt or choose another model.',
+        disk: 'The image was made but could not be saved on this computer. Check the disk space.', lost: 'The connection ended before the image arrived. Check your network and try again later.',
+        failed: 'ModelGo or the model had a problem. Try again later, or choose another model.', funds: 'The balance or a limit does not cover this image. Once it does, try again; if other calls that are still running hold the balance, wait until they have finished. With a team’s key, ask your admin.',
+        billing_insufficient: 'The balance or a limit does not cover this image. Once it does, try again; a cheaper model may do too. With a team’s key, ask your admin.', reservation_exceeds_funds: 'The balance or a limit does not cover this image. Once it does, try again; a cheaper model may do too. With a team’s key, ask your admin.',
+        temporary_hold: 'Your balance is held by other calls that are still running. No need to top up: try again once they have finished.', api_key_limit_reached: 'What is left of this key’s spending limit does not cover this image. Raise the limit in the ModelGo console, or try again after it resets.',
+        key_budget_limit_reached: 'What is left of this key’s budget does not cover this image. Ask your admin to raise it, or try again after it resets.', workspace_budget_limit_reached: 'What is left of the workspace budget does not cover this image. Ask your workspace admin to raise it, then try again.',
+        member_budget_limit_reached: 'What is left of your member budget in this workspace does not cover this image. Ask your workspace admin to raise it, then try again.',
+      },
+      cmpFail: {
+        PRICE_CHANGED: 'The price has just changed, so nothing was started. The button shows the new price: check it and click again.', MODEL_GONE: 'A chosen model is no longer available, so nothing was started. Choose again.',
+        BUSY: 'Images are being made already. Wait for them to finish.', NO_PRICE: 'The latest prices cannot be read right now, so nothing was started. Try again in a minute.', OFF: 'Image comparison is off, so nothing was started.',
+        NO_RECORD: 'No prompt is kept with this image, so it cannot be drawn again.', MISSING_CREDENTIAL: 'No API key is saved yet.',
+      },
+      cmpStartLost: 'DSH did not answer, so it is not certain whether this started. Look for new images below and in History before trying again.',
+      cmpLost: 'DSH cannot be reached, so progress is not shown. Requests already sent may have been charged.',
+      hisDetails: 'Image details',
+      hisPrompt: 'Prompt',
+      hisNone: 'No prompt is kept with this image. Prompts are kept only while “Compare image models” is on.',
+      hisFrom: { chat: 'Made in chat', compare: 'From a comparison', again: 'Drawn again' },
+      hisAgain: (price) => `Draw again, about ${price}`,
+      hisAgainNote: 'Makes a new image with the same prompt, model and settings, charged separately.',
+      hisAgainNo: 'There is no price for this model right now, so it cannot be drawn again.',
+      hisAgainOff: 'Turn on “Compare image models” to draw it again.',
+      hisDelete: 'Delete',
+      hisDeleteSure: 'Confirm delete',
+      hisDeleteNote: 'This deletes the image and its prompt from this computer for good. Conversations that show this image will no longer have it.',
+      hisDeleteFail: 'It could not be deleted. Try again, or delete it in the folder.',
+      hisView: (file) => `View ${file}`,
 
       checkSection: 'Self-check and updates',
       checkSectionSub: 'Check the key, network and models; see the plugin version; switch automatic updates',
@@ -1420,7 +1605,8 @@ window.__ModuleLoader__.load({
       usageUnpricedShort: (n) => `${n} unpriced`,
       usageRulesNoPrice: 'Pricing data is unavailable for this period.',
       usageRulesSome: (n) => `All priced calls used base rates. ${n} ${n === 1 ? 'call lacks' : 'calls lack'} pricing data.`,
-      usagePurpose: { 'session-title': 'session title', compaction: 'compaction', 'modelgo-vision': 'reading a picture' },
+      usagePurpose: { 'session-title': 'session title', compaction: 'compaction', 'modelgo-vision': 'reading a picture', 'image-compare': 'image comparison', 'image-again': 'image drawn again' },
+      usageImages: (n) => `Includes ${n} image ${n === 1 ? 'request' : 'requests'} from the Images tab (comparisons and redraws). Images made in chat are not counted, so the real cost of images is higher.`,
       eyes: {
         name: 'Pictures for models that cannot see', title: 'Pictures: ',
         about: (names) => `Paste a screenshot and ask, also with a model that takes text only${names.length ? `, such as ${names.join(' or ')}` : ''}. Each new picture goes, with the message you sent it with, to the model chosen below, which writes down what is in it for the current model. Models that can see are not changed.`,
@@ -1837,7 +2023,332 @@ window.__ModuleLoader__.load({
         }],
       },
     };
+    /** The Images tab in Japanese and Korean: whole, so that one tab speaks one language. The rest of the page is in Chinese or English. */
+    const IMAGE_JA = {
+      imageTitle: '会話での画像生成',
+      imageFee: '料金はモデルごとに異なり、1枚単位またはトークン単位です。詳しくは ModelGo の公式サイトをご覧ください。',
+      artHint: 'カードを選ぶとプロンプト例が表示されます。どの画像モデルでも使えます。',
+      artDefault: '現在の画像モデル  ',
+      artHistory: '生成履歴',
+      backImages: 'モデルに戻る',
+      folder: 'フォルダーを開く',
+      folderFail: 'フォルダーを開けませんでした。上のパスから画像を確認してください。',
+      reloadImages: '更新',
+      noHistory: '生成した画像がここに表示されます。',
+      earlierPage: '前へ',
+      laterPage: '次へ',
+      closeImage: '閉じる',
+      artScenes: ['イラスト', '写真', 'ポスター', 'すばやく作成'],
+      artExample: 'プロンプト例',
+      artDraft: '新しい会話に下書きとして入れます。送信前に編集できます',
+      artEnable: '先に会話での画像生成をオンにしてください',
+      artFail: 'プロンプトをコピーして、新しい会話に貼り付けてください。',
+      artCopy: 'プロンプトをコピー',
+      artFrom: '〜',
+      artUnit: '1枚単位のモデルは1枚の価格です。トークン単位のモデルは、100万トークンあたりのテキスト入力と画像出力の価格を順に示します。',
+      artPrompts: [
+        [
+          '紫色の環に囲まれて宙に浮かぶガラスの庭園と、遠くの白い宇宙船を描いた宇宙旅行のイラスト。',
+          '雲の上の小さな本屋を絵本風に。窓から暖かい明かりがもれ、入口の郵便ポストの上で猫が眠っている。',
+          '切り絵を重ねた海底都市。サンゴが建物になり、魚の群れが車の流れのように通りを泳いでいる。',
+          '野菜でできた小さな恐竜。背中はきゅうり、目はえんどう豆。木のまな板の上に立ち、明るいスタジオ照明。',
+          '一本の木の四季を水彩で。左から順に春の花、夏の葉、秋の実、冬の雪。背景は白。',
+        ],
+        [
+          '夜明けの高原の湖をフィルム写真風に。水面に低い霧、奥の雪山に朝日が当たっている。',
+          '雨上がりの古い通りの夜景。石畳に店の明かりが映り、傘をさした人が遠ざかっていく。浅い被写界深度。',
+          '湯気の立つトマト牛すじ麺の写真。木のテーブルに箸と小皿のねぎ、横からの自然光。',
+          '陶芸家の手のクローズアップ。湿った土のついた指先と、ろくろの上で形になっていく器。窓辺のやわらかい光。',
+          'マットブラックのワイヤレスヘッドホンの商品写真。薄いグレーの石の上、斜めの光で輪郭を際立たせ、背景はすっきりと。',
+        ],
+        [
+          'オレンジ色の音楽フェスのポスター。タイトルは「夕焼けライブ」、クリーム色の太字とレコード盤。',
+          'カフェの新作ポスター。タイトルは「きんもくせいラテ」、サブタイトルは「10月限定」。深緑の背景に、カップへ散らした小さな花。',
+          '読書会のポスター。タイトルは「みんなで一冊」、下に「土曜 15時」。幾何学的な色面で開いた本を表現。',
+          '市民マラソンのポスター。タイトルは「この街を走る」。一本の線でランナーと街並みを描き、青と白でまとめる。',
+          '招待状のデザイン。タイトルは「新製品発表会」、下に「3月18日 午前10時」。余白を広く取り、細い線で飾る。',
+        ],
+        [
+          '丸みのある立体的な青い稲妻のミニマルなアイコン。淡い水色の背景とやわらかい影。',
+          '天気アプリのアイコン。白い雲の後ろから半分のぞく太陽、角丸の四角、黄色から青へのグラデーション。',
+          '驚いた顔の柴犬のステッカー。太い白フチ、ベタ塗り、無地の背景。',
+          '空の状態を示すイラスト。開いた空の箱のそばに小さな星がいくつか浮かぶ。シンプルな線で、色は2色だけ。',
+          '虫めがね、カレンダー、封筒の3つのフラットアイコン。線の太さをそろえ、白い背景に青で。',
+        ],
+      ],
+      imagePerM: '100万トークンあたり、入力 / 出力',
+      imagePerImage: ' / 枚',
+      imageSwitch: '画像ツール',
+      imageModel: '画像モデル',
+      artVendor: 'メーカー',
+      artPrice: '価格',
+      artDiscount: '割引',
+      artPricing: '料金の見方',
+      artSearch: 'モデルやメーカーを検索',
+      imageNone: 'このキーで使える画像モデルがありません。ModelGo コンソールでモデルの権限を確認してください。',
+      imageGone: (id) => `${id}（提供終了）`,
+      imageGoneHint: '選択中の画像モデルは使えなくなりました。別のモデルを選んでください。',
+      imageUnread: (n) => `${n} 個のモデルの情報を読み取れなかったため、一覧に不足があるかもしれません。`,
+      imageDir: (d) => `画像の保存先：${d}`,
+      openImage: '画像を開く',
+      download: 'ダウンロード',
+      imageMissing: '画像ファイルはこのコンピューターにありません。',
+      copied: 'コピーしました',
+      loading: '読み込み中…',
+      retry: '再試行',
+      needKey: 'API キーを保存すると使えます。',
+      auth: 'このキーは無効です。削除されていないか確認してください。',
+      network: 'ModelGo に接続できません。ネットワークを確認してから、もう一度お試しください。',
+      refused: 'DSH がこの操作を拒否しました。',
+      readOnly: 'この DSH では、ここから設定を変更できません。',
+      saveFailed: (m) => `保存できませんでした：${m}`,
+      loadFailed: (m) => `読み込めませんでした：${m}`,
+      cancel: 'キャンセル',
+      none: '一致するモデルがありません。',
+      recommended: 'おすすめ',
+      freshTag: '新着',
+      freshTagHint: 'ModelGo に最近追加されたモデル',
+      usageColModel: 'モデル',
+      startWith: '会話を開始',
+      topup: 'チャージ',
+      newTab: '（新しいタブで開きます）',
+      modelDiscount: (d) => `${d.off}% 引き`,
+      modelDiscountLabel: (_, d) => `${d.official ? '公式価格' : '定価'}より ${d.off}% 安い`,
+      priceFromList: (o) => [`${o.vendor ?? ''} ${o.vendorModel ?? ''}`.trim(), '公式価格', o.checkedOn ? `${o.checkedOn} 確認` : '', o.source ? `出典：${o.source}` : ''].filter(Boolean).join(' · '),
+      priceFromCatalog: (o) => (o.official ? '公式価格：メーカーの公開価格' : '定価：ModelGo の価格一覧にある割引前の価格'),
+      artNext: (i, n) => `次の例 ${i} / ${n}`,
+      artCompare: '比較に使う',
+      cmpTitle: '画像モデルの比較',
+      cmpAbout: '1つのプロンプトを2〜3個のモデルに描かせ、並べて選べます。料金はモデルごとにかかり、プロンプトは選んだモデルに送られます。オンの間は、会話で生成した画像も含め、各画像のプロンプト、モデル、設定をこのコンピューターに保存します。生成履歴で確認、削除できます。',
+      cmpSwitch: '画像モデルの比較をオンにする',
+      cmpPrompt: '描く内容',
+      cmpHint: '例：雨の中で傘をさす茶トラ猫、水彩風',
+      cmpPick: (n) => `モデルを2〜3個選択（${n} 個選択中）`,
+      cmpShape: 'サイズ',
+      cmpShapes: { square: '正方形', landscape: '横長', portrait: '縦長' },
+      cmpGo: (n, price) => `${n} 枚を生成、約 ${price}`,
+      cmpGoIdle: '比較を生成',
+      cmpNeedModels: 'モデルを2〜3個選んでください。',
+      cmpNeedPrompt: '描く内容を入力してください。',
+      cmpNoPrice: '価格なし',
+      cmpNoModels: '価格のわかる画像モデルが2個以上ないため、今は比較できません。',
+      cmpPricesOff: '費用の見積もりがオフのため、事前に金額を表示できません。比較するには、設定で pricing.enabled をオンにしてください。',
+      cmpPricesUnread: '最新の価格を読み取れないため、今は生成できません。1 分ほどしてからもう一度お試しください。',
+      cmpOnce: '1回のクリックで各モデルが1枚ずつ描き、それぞれ1回課金されます。失敗しても自動では再試行しません。価格は ModelGo の公開価格による見積もりで、請求書の金額が正となります。比較と「もう一度描く」は使用量に含まれますが、会話で生成した画像はまだ含まれません。',
+      cmpStarting: '送信中…',
+      cmpWaiting: (done, n, s) => `${n} 枚中 ${done} 枚完了、${s} 秒経過`,
+      cmpResults: '比較結果',
+      cmpAgainResults: 'もう一度描く',
+      cmpDrawing: '生成中…',
+      cmpCancel: '残りをキャンセル',
+      cmpDismiss: '結果を閉じる',
+      cmpTook: (s) => `${s} 秒`,
+      cmpAbt: (price) => `約 ${price}`,
+      cmpNoCost: '費用不明',
+      cmpCancelled: 'キャンセルしました。',
+      cmpInterrupted: 'DSH の停止またはプラグインの再読み込みにより、この画像を受け取れませんでした。',
+      cmpLeft: '前回の生成は途中で終わりました。',
+      cmpMaybe: '課金されている可能性があります。ModelGo の請求書で確認してください。',
+      cmpFree: 'この画像は課金されていません。',
+      cmpGone: '画像は削除されました。',
+      cmpWhy: {
+        off: '送信前に画像モデルの比較がオフになったため、リクエストは送信されていません。',
+        offline: 'ModelGo に接続できず、リクエストは送信されていません。ネットワークを確認してから、もう一度お試しください。', gone: 'このキーでは今、このモデルで画像を生成できません。別のモデルを選んでください。', params: 'このモデルはこのサイズや設定に対応していません。サイズかモデルを変えてください。',
+        content: '内容の規定により拒否されました。表現を変えてお試しください。', refused: 'ModelGo がこのリクエストを受け付けませんでした。表現、サイズ、モデルのいずれかを変えてお試しください。',
+        key: 'ModelGo が現在のキーを受け付けませんでした。キーを変更してください。', forbidden: 'このキーにはこのモデルの権限がありません。コンソールで許可するか、別のモデルを選んでください。',
+        busy: 'リクエストが多すぎます。少し待ってからお試しください。', empty: 'モデルが画像を返しませんでした。内容の規定に触れた可能性があります。表現かモデルを変えてください。',
+        disk: '画像は生成されましたが、このコンピューターに保存できませんでした。空き容量を確認してください。', lost: '画像が届く前に接続が切れました。ネットワークを確認し、しばらくしてからお試しください。',
+        failed: 'ModelGo またはモデルで問題が発生しました。後でもう一度試すか、別のモデルを選んでください。', funds: '残高または上限がこの画像には足りません。補充してからもう一度お試しください。実行中のほかのリクエストに残高が確保されている場合は、それらが終わってからお試しください。チームのキーを使っている場合は、管理者に連絡してください。',
+        billing_insufficient: '残高または上限がこの画像には足りません。補充してからもう一度試すか、安いモデルを選んでください。チームのキーを使っている場合は、管理者に連絡してください。', reservation_exceeds_funds: '残高または上限がこの画像には足りません。補充してからもう一度試すか、安いモデルを選んでください。チームのキーを使っている場合は、管理者に連絡してください。',
+        temporary_hold: '残高が実行中のほかのリクエストに一時的に確保されています。チャージは不要です。それらが終わってからもう一度お試しください。', api_key_limit_reached: 'このキーの残りの利用上限がこの画像には足りません。ModelGo コンソールで上限を上げるか、リセット後にもう一度お試しください。',
+        key_budget_limit_reached: 'このキーの残りの予算がこの画像には足りません。管理者に引き上げを依頼するか、リセット後にもう一度お試しください。', workspace_budget_limit_reached: 'ワークスペースの残りの予算がこの画像には足りません。ワークスペースの管理者に引き上げを依頼してから、もう一度お試しください。',
+        member_budget_limit_reached: 'このワークスペースでのあなたの残りのメンバー予算がこの画像には足りません。ワークスペースの管理者に引き上げを依頼してから、もう一度お試しください。',
+      },
+      cmpFail: {
+        PRICE_CHANGED: '価格が変わったため、生成を開始しませんでした。ボタンの新しい価格を確認して、もう一度押してください。', MODEL_GONE: '選んだモデルが使えなくなったため、生成を開始しませんでした。選び直してください。',
+        BUSY: 'すでに画像を生成中です。終わるまでお待ちください。', NO_PRICE: '最新の価格を読み取れないため、生成を開始しませんでした。1 分ほどしてからもう一度お試しください。', OFF: '画像モデルの比較がオフのため、生成を開始しませんでした。',
+        NO_RECORD: 'この画像にはプロンプトの記録がないため、もう一度描けません。', MISSING_CREDENTIAL: 'API キーがまだ保存されていません。',
+      },
+      cmpStartLost: 'DSH から応答がなく、開始されたかどうか確認できません。再試行の前に、下の結果と生成履歴に新しい画像がないか確認してください。',
+      cmpLost: 'DSH に接続できず、進み具合を表示できません。送信済みのリクエストは課金されている可能性があります。',
+      hisDetails: '画像の詳細',
+      hisPrompt: 'プロンプト',
+      hisNone: 'この画像にはプロンプトの記録がありません。保存されるのは「画像モデルの比較」がオンの間だけです。',
+      hisFrom: { chat: '会話で生成', compare: '比較で生成', again: 'もう一度描いた画像' },
+      hisAgain: (price) => `もう一度描く、約 ${price}`,
+      hisAgainNote: '同じプロンプト、モデル、設定で新しく1枚描きます。別途課金されます。',
+      hisAgainNo: 'このモデルの価格が今はわからないため、もう一度描けません。',
+      hisAgainOff: '「画像モデルの比較」をオンにすると、もう一度描けます。',
+      hisDelete: '削除',
+      hisDeleteSure: '削除を確定',
+      hisDeleteNote: 'この画像とプロンプトの記録をこのコンピューターから完全に削除します。会話でもこの画像は表示されなくなります。',
+      hisDeleteFail: '削除できませんでした。もう一度試すか、フォルダーで削除してください。',
+      hisView: (file) => `${file} を表示`,
+    };
+    const IMAGE_KO = {
+      imageTitle: '대화에서 이미지 생성',
+      imageFee: '요금은 모델마다 다르며 장당 또는 토큰당으로 계산됩니다. 자세한 단가는 ModelGo 공식 사이트를 확인하세요.',
+      artHint: '카드를 선택하면 예시 프롬프트가 표시됩니다. 모든 이미지 모델에서 쓸 수 있습니다.',
+      artDefault: '현재 이미지 모델  ',
+      artHistory: '생성 기록',
+      backImages: '모델로 돌아가기',
+      folder: '폴더 열기',
+      folderFail: '폴더를 열 수 없습니다. 위 경로에서 이미지를 확인하세요.',
+      reloadImages: '새로 고침',
+      noHistory: '생성한 이미지가 여기에 표시됩니다.',
+      earlierPage: '이전',
+      laterPage: '다음',
+      closeImage: '닫기',
+      artScenes: ['일러스트', '사진', '포스터', '빠른 시안'],
+      artExample: '예시 프롬프트',
+      artDraft: '새 대화에 초안으로 넣습니다. 보내기 전에 수정할 수 있습니다',
+      artEnable: '먼저 대화에서 이미지 생성을 켜세요',
+      artFail: '프롬프트를 복사해 새 대화에 붙여 넣으세요.',
+      artCopy: '프롬프트 복사',
+      artFrom: '부터',
+      artUnit: '장당 과금 모델은 한 장의 가격을, 토큰당 과금 모델은 100만 토큰당 텍스트 입력과 이미지 출력 가격을 차례로 표시합니다.',
+      artPrompts: [
+        [
+          '보라색 고리에 둘러싸여 떠 있는 유리 정원과 멀리 보이는 하얀 우주선을 담은 우주여행 일러스트.',
+          '구름 위의 작은 책방을 그림책 풍으로 그려 줘. 창문에서 따뜻한 불빛이 새어 나오고 문 앞 우체통 위에서 고양이가 자고 있어.',
+          '종이를 겹겹이 오려 만든 해저 도시. 산호가 건물이 되고 물고기 떼가 차량 행렬처럼 거리를 지나가.',
+          '채소로 만든 꼬마 공룡. 등은 오이, 눈은 완두콩이고 나무 도마 위에 서 있어. 밝은 스튜디오 조명.',
+          '나무 한 그루의 사계절을 수채화로. 왼쪽부터 봄꽃, 여름 잎, 가을 열매, 겨울 눈 순서이고 배경은 흰색.',
+        ],
+        [
+          '새벽의 고산 호수를 필름 사진처럼. 수면에 옅은 안개가 깔리고 멀리 눈 덮인 봉우리에 햇살이 비쳐.',
+          '비 갠 오래된 골목의 야경. 돌바닥에 가게 불빛이 비치고 우산을 쓴 사람이 멀어져 가. 얕은 심도.',
+          '김이 오르는 토마토 소고기 국수 사진. 나무 식탁 위에 젓가락과 송송 썬 파 한 접시, 옆에서 드는 자연광.',
+          '도예가의 손 클로즈업. 젖은 흙이 묻은 손끝과 물레 위에서 모양을 잡아 가는 그릇, 창가의 부드러운 빛.',
+          '무광 검정 무선 헤드폰 제품 사진. 연회색 석재 위에 놓고 비스듬한 빛으로 윤곽을 살려. 배경은 깔끔하게.',
+        ],
+        [
+          '주황색 음악 축제 포스터. 제목은 “노을 라이브”, 크림색 굵은 글씨와 레코드판.',
+          '카페 신메뉴 포스터. 제목은 “단풍 라테”, 부제는 “10월 한정”. 짙은 초록 배경에 컵 주위로 흩어진 단풍잎.',
+          '독서 모임 포스터. 제목은 “함께 읽는 한 권”, 아래에 “토요일 오후 3시”. 기하학적인 색 조각으로 펼친 책을 표현해.',
+          '도시 마라톤 포스터. 제목은 “이 도시를 달리다”. 한 줄로 이어진 선으로 달리는 사람과 스카이라인을 그리고 파랑과 흰색만 써.',
+          '초대장 디자인. 제목은 “신제품 발표회”, 아래에 “3월 18일 오전 10시”. 여백을 넉넉히 두고 가는 선으로 장식해.',
+        ],
+        [
+          '둥글고 입체적인 파란 번개 모양의 미니멀 아이콘. 연한 하늘색 배경과 부드러운 그림자.',
+          '날씨 앱 아이콘. 흰 구름 뒤로 반쯤 보이는 해, 모서리가 둥근 사각형, 노랑에서 파랑으로 이어지는 그러데이션.',
+          '깜짝 놀란 표정의 시바견 스티커. 두꺼운 흰 테두리, 단색 채색, 무지 배경.',
+          '빈 상태 일러스트. 열린 빈 상자 옆에 작은 별 몇 개가 떠 있어. 단순한 선으로 두 가지 색만 사용해.',
+          '돋보기, 달력, 봉투 플랫 아이콘 세 개. 선 굵기를 맞추고 흰 배경에 파란색으로.',
+        ],
+      ],
+      imagePerM: '100만 토큰당, 입력 / 출력',
+      imagePerImage: ' / 장',
+      imageSwitch: '이미지 도구',
+      imageModel: '이미지 모델',
+      artVendor: '제조사',
+      artPrice: '가격',
+      artDiscount: '할인',
+      artPricing: '요금 안내',
+      artSearch: '모델 또는 제조사 검색',
+      imageNone: '이 키로 쓸 수 있는 이미지 모델이 없습니다. ModelGo 콘솔에서 모델 권한을 확인하세요.',
+      imageGone: (id) => `${id} (제공 종료)`,
+      imageGoneHint: '선택한 이미지 모델을 더 이상 쓸 수 없습니다. 다른 모델을 선택하세요.',
+      imageUnread: (n) => `모델 ${n}개의 정보를 읽지 못해 목록이 완전하지 않을 수 있습니다.`,
+      imageDir: (d) => `이미지 저장 위치: ${d}`,
+      openImage: '이미지 열기',
+      download: '다운로드',
+      imageMissing: '이미지 파일이 이 컴퓨터에 없습니다.',
+      copied: '복사됨',
+      loading: '불러오는 중…',
+      retry: '다시 시도',
+      needKey: 'API 키를 저장하면 사용할 수 있습니다.',
+      auth: '이 키는 유효하지 않습니다. 삭제되지 않았는지 확인하세요.',
+      network: 'ModelGo에 연결할 수 없습니다. 네트워크를 확인한 뒤 다시 시도하세요.',
+      refused: 'DSH가 이 작업을 거부했습니다.',
+      readOnly: '이 DSH에서는 여기서 설정을 바꿀 수 없습니다.',
+      saveFailed: (m) => `저장하지 못했습니다: ${m}`,
+      loadFailed: (m) => `불러오지 못했습니다: ${m}`,
+      cancel: '취소',
+      none: '일치하는 모델이 없습니다.',
+      recommended: '추천',
+      freshTag: '신규',
+      freshTagHint: 'ModelGo에 최근 출시된 모델',
+      usageColModel: '모델',
+      startWith: '대화 시작',
+      topup: '충전하기',
+      newTab: '(새 탭에서 열림)',
+      modelDiscount: (d) => `${d.off}% 할인`,
+      modelDiscountLabel: (_, d) => `${d.official ? '공식 가격' : '정가'}보다 ${d.off}% 저렴`,
+      priceFromList: (o) => [`${o.vendor ?? ''} ${o.vendorModel ?? ''}`.trim(), '공식 가격', o.checkedOn ? `${o.checkedOn} 확인` : '', o.source ? `출처: ${o.source}` : ''].filter(Boolean).join(' · '),
+      priceFromCatalog: (o) => (o.official ? '공식 가격: 제조사 공개 가격' : '정가: ModelGo 가격표의 할인 전 가격'),
+      artNext: (i, n) => `다음 예시 ${i} / ${n}`,
+      artCompare: '비교에 사용',
+      cmpTitle: '이미지 모델 비교',
+      cmpAbout: '프롬프트 하나를 모델 2~3개가 각각 그리게 하고 나란히 비교해 고릅니다. 모델마다 요금이 따로 부과되며, 프롬프트는 선택한 모델로 전송됩니다. 켜져 있는 동안에는 대화에서 만든 이미지까지 포함해 각 이미지의 프롬프트, 모델, 설정을 이 컴퓨터에 저장합니다. 생성 기록에서 보고 삭제할 수 있습니다.',
+      cmpSwitch: '이미지 모델 비교 켜기',
+      cmpPrompt: '그릴 내용',
+      cmpHint: '예: 빗속에서 우산을 쓴 주황색 고양이, 수채화 스타일',
+      cmpPick: (n) => `모델 2~3개 선택 (${n}개 선택됨)`,
+      cmpShape: '크기',
+      cmpShapes: { square: '정사각형', landscape: '가로형', portrait: '세로형' },
+      cmpGo: (n, price) => `${n}장 생성, 약 ${price}`,
+      cmpGoIdle: '비교 생성',
+      cmpNeedModels: '모델을 2~3개 선택하세요.',
+      cmpNeedPrompt: '그릴 내용을 입력하세요.',
+      cmpNoPrice: '가격 없음',
+      cmpNoModels: '가격을 알 수 있는 이미지 모델이 두 개 이상 없어 지금은 비교할 수 없습니다.',
+      cmpPricesOff: '비용 추정이 꺼져 있어 미리 금액을 보여 드릴 수 없습니다. 비교하려면 설정에서 pricing.enabled를 켜세요.',
+      cmpPricesUnread: '지금은 최신 가격을 읽을 수 없어 이미지를 만들 수 없습니다. 1분쯤 뒤에 다시 시도하세요.',
+      cmpOnce: '한 번 누르면 모델마다 한 장씩 그리고 각각 한 번 과금됩니다. 실패해도 자동으로 다시 시도하지 않습니다. 가격은 ModelGo 공개 가격으로 추정한 값이며 실제 청구서가 기준입니다. 비교와 “다시 그리기”는 사용량 통계에 포함되고, 대화에서 만든 이미지는 아직 포함되지 않습니다.',
+      cmpStarting: '보내는 중…',
+      cmpWaiting: (done, n, s) => `${n}장 중 ${done}장 완료, ${s}초 경과`,
+      cmpResults: '비교 결과',
+      cmpAgainResults: '다시 그리기',
+      cmpDrawing: '그리는 중…',
+      cmpCancel: '나머지 취소',
+      cmpDismiss: '결과 닫기',
+      cmpTook: (s) => `${s}초`,
+      cmpAbt: (price) => `약 ${price}`,
+      cmpNoCost: '비용 알 수 없음',
+      cmpCancelled: '취소했습니다.',
+      cmpInterrupted: 'DSH가 중지되었거나 플러그인이 다시 로드되어 이 이미지를 받지 못했습니다.',
+      cmpLeft: '지난번 생성이 중간에 끊겼습니다.',
+      cmpMaybe: '이미 과금되었을 수 있습니다. ModelGo 청구서를 확인하세요.',
+      cmpFree: '이 이미지는 과금되지 않았습니다.',
+      cmpGone: '이미지가 삭제되었습니다.',
+      cmpWhy: {
+        off: '보내기 전에 이미지 모델 비교가 꺼져 요청을 보내지 않았습니다.',
+        offline: 'ModelGo에 연결할 수 없어 요청을 보내지 않았습니다. 네트워크를 확인하고 나중에 다시 시도하세요.', gone: '지금 이 키로는 이 모델에서 이미지를 만들 수 없습니다. 다른 모델을 선택하세요.', params: '이 모델은 이 크기나 설정을 지원하지 않습니다. 크기나 모델을 바꾸세요.',
+        content: '콘텐츠 규정에 따라 거부되었습니다. 표현을 바꿔 다시 시도하세요.', refused: 'ModelGo가 이 요청을 받아들이지 않았습니다. 표현, 크기, 모델 중 하나를 바꿔 다시 시도하세요.',
+        key: 'ModelGo가 현재 키를 받아들이지 않았습니다. 키를 교체하세요.', forbidden: '이 키에는 이 모델을 쓸 권한이 없습니다. 콘솔에서 허용하거나 다른 모델을 선택하세요.',
+        busy: '요청이 너무 많습니다. 잠시 후 다시 시도하세요.', empty: '모델이 이미지를 돌려주지 않았습니다. 콘텐츠 규정 때문일 수 있으니 표현이나 모델을 바꿔 보세요.',
+        disk: '이미지는 만들어졌지만 이 컴퓨터에 저장하지 못했습니다. 디스크 공간을 확인하세요.', lost: '이미지가 도착하기 전에 연결이 끊겼습니다. 네트워크를 확인하고 나중에 다시 시도하세요.',
+        failed: 'ModelGo 또는 모델에 문제가 생겼습니다. 나중에 다시 시도하거나 다른 모델을 선택하세요.', funds: '잔액이나 한도가 이 이미지에 부족합니다. 보충한 뒤 다시 시도하세요. 진행 중인 다른 요청이 잔액을 잡고 있다면 끝난 뒤 다시 시도하세요. 팀 키를 쓰고 있다면 관리자에게 문의하세요.',
+        billing_insufficient: '잔액이나 한도가 이 이미지에 부족합니다. 보충한 뒤 다시 시도하거나 더 저렴한 모델을 선택하세요. 팀 키를 쓰고 있다면 관리자에게 문의하세요.', reservation_exceeds_funds: '잔액이나 한도가 이 이미지에 부족합니다. 보충한 뒤 다시 시도하거나 더 저렴한 모델을 선택하세요. 팀 키를 쓰고 있다면 관리자에게 문의하세요.',
+        temporary_hold: '진행 중인 다른 요청이 잔액을 잠시 잡고 있습니다. 충전할 필요는 없습니다. 그 요청들이 끝난 뒤 다시 시도하세요.', api_key_limit_reached: '이 키의 남은 사용 한도가 이 이미지에 부족합니다. ModelGo 콘솔에서 한도를 올리거나 초기화된 뒤 다시 시도하세요.',
+        key_budget_limit_reached: '이 키의 남은 예산이 이 이미지에 부족합니다. 관리자에게 증액을 요청하거나 초기화된 뒤 다시 시도하세요.', workspace_budget_limit_reached: '워크스페이스의 남은 예산이 이 이미지에 부족합니다. 워크스페이스 관리자에게 증액을 요청한 뒤 다시 시도하세요.',
+        member_budget_limit_reached: '이 워크스페이스에서 남은 내 멤버 예산이 이 이미지에 부족합니다. 워크스페이스 관리자에게 증액을 요청한 뒤 다시 시도하세요.',
+      },
+      cmpFail: {
+        PRICE_CHANGED: '가격이 방금 바뀌어 생성을 시작하지 않았습니다. 버튼의 새 가격을 확인하고 다시 누르세요.', MODEL_GONE: '선택한 모델을 더 이상 쓸 수 없어 생성을 시작하지 않았습니다. 다시 선택하세요.',
+        BUSY: '이미 이미지를 만들고 있습니다. 끝날 때까지 기다리세요.', NO_PRICE: '지금은 최신 가격을 읽을 수 없어 생성을 시작하지 않았습니다. 1분쯤 뒤에 다시 시도하세요.', OFF: '이미지 모델 비교가 꺼져 있어 생성을 시작하지 않았습니다.',
+        NO_RECORD: '이 이미지에는 프롬프트 기록이 없어 다시 그릴 수 없습니다.', MISSING_CREDENTIAL: '아직 저장된 API 키가 없습니다.',
+      },
+      cmpStartLost: 'DSH가 응답하지 않아 시작되었는지 알 수 없습니다. 다시 시도하기 전에 아래 결과와 생성 기록에 새 이미지가 있는지 확인하세요.',
+      cmpLost: 'DSH에 연결할 수 없어 진행 상황을 볼 수 없습니다. 이미 보낸 요청은 과금되었을 수 있습니다.',
+      hisDetails: '이미지 상세',
+      hisPrompt: '프롬프트',
+      hisNone: '이 이미지에는 프롬프트 기록이 없습니다. “이미지 모델 비교”가 켜져 있는 동안에만 저장됩니다.',
+      hisFrom: { chat: '대화에서 생성', compare: '비교에서 생성', again: '다시 그린 이미지' },
+      hisAgain: (price) => `다시 그리기, 약 ${price}`,
+      hisAgainNote: '같은 프롬프트, 모델, 설정으로 새 이미지를 한 장 만들며 따로 과금됩니다.',
+      hisAgainNo: '지금은 이 모델의 가격을 알 수 없어 다시 그릴 수 없습니다.',
+      hisAgainOff: '“이미지 모델 비교”를 켜면 다시 그릴 수 있습니다.',
+      hisDelete: '삭제',
+      hisDeleteSure: '삭제 확인',
+      hisDeleteNote: '이 이미지와 프롬프트 기록을 이 컴퓨터에서 완전히 삭제합니다. 대화에서도 이 이미지가 보이지 않게 됩니다.',
+      hisDeleteFail: '삭제하지 못했습니다. 다시 시도하거나 폴더에서 직접 삭제하세요.',
+      hisView: (file) => `${file} 보기`,
+    };
     const strings = () => (/^zh/i.test(document.documentElement.lang || navigator.language || '') ? ZH : EN);
+    const IMAGE_WORDS = { ja: { ...EN, ...IMAGE_JA }, ko: { ...EN, ...IMAGE_KO } };
+    const imageStrings = (t) => (t === ZH ? ZH : IMAGE_WORDS[/^(ja|ko)/i.exec(document.documentElement.lang || navigator.language || '')?.[1].toLowerCase()] ?? EN);
 
     // Neutral colours are the host's own tokens, so the page follows light and dark
     // themes. The accent is ModelGo blue: the host's brand token is black and white.
@@ -3061,9 +3572,56 @@ window.__ModuleLoader__.load({
       .mgo-thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(180px,100%),1fr));gap:12px}
       .mgo-thumbs button{display:grid;gap:6px;cursor:zoom-in;background:transparent;border:0;padding:0;color:var(--mgo-ink2);font-size:12px}
       .mgo-thumbs img{width:100%;aspect-ratio:4/3;border-radius:10px;object-fit:cover;background:var(--mgo-soft)}
-      .mgo-history dialog{border:0;border-radius:14px;background:var(--mgo-card);color:var(--mgo-ink);padding:14px;margin:auto}
-      .mgo-history dialog::backdrop{background:#0009}
-      .mgo-history dialog img{display:block;max-height:75vh;max-width:85vw;margin:0 auto 10px}
+      .mgo-cmp{gap:11px}
+      .mgo-cmp>p,.mgo-cmp .mgo-label{margin:0}
+      .mgo-cmp .mgo-label{margin-bottom:7px}
+      body [data-mgo-panel] .mgo-cmp-prompt{box-sizing:border-box;width:100%;height:auto;min-height:68px;padding:9px 11px;line-height:1.5;resize:vertical}
+      .mgo-cmp-models{display:grid;gap:7px;grid-template-columns:repeat(auto-fill,minmax(min(250px,100%),1fr))}
+      .mgo-cmp-model{display:flex;align-items:center;gap:8px;min-width:0;min-height:38px;box-sizing:border-box;padding:5px 10px;border:1px solid var(--mgo-line);border-radius:10px;font-size:13px;cursor:pointer}
+      .mgo-cmp-model:hover{background:var(--mgo-soft)}
+      .mgo-cmp-model.on{border-color:var(--mgo-blue);background:color-mix(in srgb,var(--mgo-blue-soft) 58%,transparent)}
+      .mgo-cmp-model:has(input:disabled){cursor:default}
+      .mgo-cmp-model:not(.on):has(input:disabled){opacity:.6}
+      .mgo-cmp-model input{flex:none;margin:0;accent-color:var(--mgo-blue)}
+      .mgo-cmp-model .mgo-note{white-space:nowrap}
+      .mgo-cmp-id{min-width:0;line-height:1.35;overflow-wrap:anywhere}
+      .mgo-cmp-go{flex-wrap:wrap;gap:8px 12px}
+      .mgo-cmp-go .mgo-btn{margin-left:auto;white-space:nowrap}
+      .mgo-cmp-shapes{display:inline-flex;gap:2px;padding:2px;border-radius:10px;background:var(--mgo-soft)}
+      .mgo-cmp-shapes button{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border:0;border-radius:8px;background:none;color:var(--mgo-ink2);font:inherit;font-size:13px;white-space:nowrap;cursor:pointer}
+      .mgo-cmp-shapes button[aria-pressed=true]{background:var(--mgo-card);color:var(--mgo-ink);box-shadow:0 0 0 1px var(--mgo-line)}
+      .mgo-cmp-shapes button:disabled{cursor:default}
+      .mgo-cmp-shapes i{box-sizing:border-box;width:11px;height:11px;border:1.5px solid currentColor;border-radius:2px}
+      .mgo-cmp-shapes i.landscape{width:15px;height:10px}
+      .mgo-cmp-shapes i.portrait{width:9px;height:13px}
+      .mgo-cmp-shapes button:focus-visible,.mgo-run-pic:focus-visible{outline:2px solid var(--mgo-blue-text);outline-offset:2px}
+      .mgo-run{display:grid;gap:9px;min-width:0;padding-top:12px;border-top:1px solid var(--mgo-hair)}
+      .mgo-history>.mgo-run{padding:12px 14px;border:1px solid var(--mgo-line);border-radius:14px}
+      .mgo-run>.mgo-row{flex-wrap:wrap}
+      .mgo-run p{margin:0}
+      .mgo-run-prompt{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+      .mgo-run-list{display:grid;gap:12px;margin:0;padding:0;list-style:none;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr))}
+      .mgo-run-list.n1{grid-template-columns:minmax(0,340px)}
+      .mgo-run-one{display:grid;gap:5px;align-content:start;min-width:0}
+      .mgo-run-pic{display:grid;place-items:center;box-sizing:border-box;width:100%;height:230px;padding:0;overflow:hidden;border:1px solid var(--mgo-hair);border-radius:12px;background:var(--mgo-soft);font:inherit;color:var(--mgo-ink)}
+      button.mgo-run-pic{cursor:zoom-in}
+      .mgo-run-pic img{display:block;width:100%;height:100%;min-height:0;object-fit:contain}
+      .mgo-run-pic p{display:grid;gap:6px;padding:12px;font-size:13px;line-height:1.55;overflow-wrap:anywhere}
+      .mgo-run-wait{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--mgo-ink2)}
+      .mgo-run-wait i{width:14px;height:14px;border:2px solid var(--mgo-line);border-top-color:var(--mgo-blue);border-radius:50%;animation:mgo-turn 1s linear infinite}
+      @keyframes mgo-turn{to{transform:rotate(1turn)}}
+      @media (prefers-reduced-motion:reduce){.mgo-run-wait i{animation:none}}
+      .mgo-run-name{display:flex;align-items:center;gap:7px;min-width:0;font-size:13px}
+      .mgo-run-name strong{min-width:0;font-weight:600;overflow-wrap:anywhere}
+      [data-mgo-panel] .mgo-img-dialog{box-sizing:border-box;width:min(760px,92vw);max-height:92vh;overflow:auto;border:0;border-radius:14px;background:var(--mgo-card);color:var(--mgo-ink);padding:14px;margin:auto}
+      .mgo-img-dialog::backdrop{background:#0009}
+      [data-mgo-panel] .mgo-img-dialog>img{display:block;max-width:100%;max-height:56vh;margin:0 auto 10px;border-radius:8px}
+      .mgo-img-dialog p{margin:6px 0}
+      .mgo-img-prompt>p:not(.mgo-note){max-height:22vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.6}
+      .mgo-img-actions{flex-wrap:wrap;margin-top:10px}
+      .mgo-img-actions .mgo-grow{flex-basis:200px;overflow-wrap:anywhere}
+      .mgo-thumb-model{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mgo-ink)}
+      .mgo-thumbs button{min-width:0}
       @container mgo (max-width:775px){
         .mgo-art-list{--art-columns:minmax(0,1fr) 172px 74px 16px}
         .mgo-art-vendor{display:none}
@@ -4848,42 +5406,268 @@ window.__ModuleLoader__.load({
           path('M52 6 19 46H40L53 31H46Z', '#8abaff'), path('M12 23H30L27 26H9ZM9 33H22L19 36H6ZM56 54H74L71 57H53Z', '#72a2fc')));
     }
 
-    function ImageHistory({ t, call, dir }) {
+    // ------------------------------------------------------------------ comparing image models
+    /** A range as one amount, or both ends where they differ as shown: `$0.04`, `$0.04–0.07`. `up`, for what a click will cost: never shown lower than it is. */
+    const priceRange = ({ currency, low, high }, up) => {
+      const digits = (n) => {
+        const step = n >= 0.1 || !(n > 0) ? 0.01 : 10 ** (Math.floor(Math.log10(n)) - 1);
+        // A hair under a whole step is what adding up fractions leaves.
+        const at = up ? Math.ceil(n / step - 1e-6) * step : n;
+        return at >= 0.0999999 ? at.toFixed(2) : String(+at.toPrecision(2));
+      };
+      const [from, to] = [digits(low), digits(high)];
+      const text = from === to ? from : `${from}–${to}`;
+      return SYMBOLS[currency] ? `${SYMBOLS[currency]}${text}` : `${text} ${currency}`;
+    };
+    const COMPARE_MAX = 3;
+    const RUN_POLL_MS = 1000;
+    /** Pictures deleted from this page: one that is on screen, here or in a conversation, does not ask DSH for it again. */
+    const deletedImages = new Set();
+    const deletedWatchers = new Set();
+    const markDeleted = (file) => { deletedImages.add(file); for (const redraw of deletedWatchers) redraw(); };
+    function useDeleted(file) {
+      const [, setN] = useState(0);
+      useEffect(() => { const redraw = () => setN((n) => n + 1); deletedWatchers.add(redraw); return () => deletedWatchers.delete(redraw); }, []);
+      return deletedImages.has(file);
+    }
+    const newRunId = () => Array.from({ length: 16 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
+
+    /**
+     * The comparison as the Images tab holds it: the switch, the prices, what is chosen, and the run under way,
+     * which goes on in DSH whether or not this page is open (lib/image-compare.js). Asked for once the tab is opened.
+     */
+    function useCompare(t, call, version, active, onSpent) {
+      const [opened, setOpened] = useState(false);
+      useEffect(() => { if (active) setOpened(true); }, [active]);
+      const state = useLoad(opened && call, 'imageCompare', `${version}|${opened}`, undefined, true);
+      const [run, setRun] = useState(undefined);
+      const [prompt, setPrompt] = useState('');
+      const [shape, setShape] = useState('square');
+      const [picked, setPicked] = useState(undefined);
+      const [wanted, setWanted] = useState(undefined);
+      const [busy, setBusy] = useState(false);
+      const [message, setMessage] = useState(undefined);
+      const [lost, setLost] = useState(false);
+      const [beat, setBeat] = useState(0);
+      const data = state.value;
+      useEffect(() => { if (data) setRun(data.run); }, [state.at]);
+      // Told once a second while there is something to wait for. Losing DSH in between is said, and asked on.
+      useEffect(() => {
+        if (!run?.running) return undefined;
+        const timer = setTimeout(async () => {
+          try { const answer = await call('imageRunState'); setLost(false); setRun(answer.run); } catch { setLost(true); }
+          setBeat((n) => n + 1);
+        }, RUN_POLL_MS);
+        return () => clearTimeout(timer);
+      }, [run?.id, run?.running, beat]);
+      // The usage tab beside this one was read before these calls.
+      const spending = useRef(false);
+      useEffect(() => { if (spending.current && !run?.running) onSpent?.(); spending.current = run?.running === true; }, [run?.running]);
+      const enabled = wanted ?? data?.enabled === true;
+      const models = data?.models ?? [];
+      const quoteOf = (id) => models.find((model) => model.id === id)?.quotes[shape];
+      const priced = models.filter((model) => model.quotes[shape]);
+      // Until the user chooses: the three that cost least, as long as they are offered.
+      const cheapest = () => [...priced].sort((a, b) => a.quotes[shape].high - b.quotes[shape].high).slice(0, COMPARE_MAX).map((model) => model.id);
+      const chosen = (picked ?? cheapest()).filter((id) => quoteOf(id));
+      const text = prompt.trim();
+      const quotes = chosen.map(quoteOf);
+      const total = quotes.length && quotes.every((quote) => quote.currency === quotes[0].currency)
+        ? quotes.reduce((sum, quote) => ({ ...sum, low: sum.low + quote.low, high: sum.high + quote.high + (quote.perChar ?? 0) * text.length }), { currency: quotes[0].currency, low: 0, high: 0 }) : undefined;
+      const start = async (payload) => {
+        if (busy || run?.running) return false;
+        setBusy(true);
+        setMessage(undefined);
+        try {
+          const answer = await call('imageRunStart', { ...payload, id: newRunId() });
+          setLost(false);
+          setRun(answer);
+          return true;
+        } catch (error) {
+          setMessage(t.cmpFail[error?.code] ?? (error?.code ? t.loadFailed(describe(t, error)) : t.cmpStartLost));
+          // The price or the models moved, or it may have started after all: shown as they are now.
+          void state.load();
+          return false;
+        } finally { setBusy(false); }
+      };
+      return {
+        state, data, enabled, models, priced, quoteOf, chosen, total, prompt, setPrompt, shape, setShape, run, busy, lost, message,
+        available: data?.available === true,
+        toggle: (on) => {
+          setWanted(on);
+          setMessage(undefined);
+          call('setImageCompare', { enabled: on }).then(() => state.load(), (error) => setMessage(t.saveFailed(describe(t, error)))).then(() => setWanted(undefined));
+        },
+        pick: (id, on) => setPicked(on ? [...chosen, id].slice(0, COMPARE_MAX) : chosen.filter((other) => other !== id)),
+        compare: () => start({ prompt: text, models: chosen, shape, expect: total }),
+        again: (name, expect) => start({ again: name, expect }),
+        cancel: () => call('imageRunCancel', { id: run.id }).then((answer) => setRun(answer.run), () => setLost(true)),
+        dismiss: () => { setRun(undefined); setMessage(undefined); call('imageRunDismiss', { id: run.id }).catch(() => {}); },
+      };
+    }
+
+    /** One model's place in a run: its picture, or how far it is, or why there is none and whether that may cost. */
+    function RunEntry({ t, entry, onOpen }) {
+      const [failed, setMissing] = useState(false);
+      const missing = useDeleted(entry.file) || failed;
+      const family = familyOf(entry.model);
+      const why = entry.state === 'cancelled' ? t.cmpCancelled : entry.state === 'interrupted' ? t.cmpInterrupted : entry.state === 'failed' ? t.cmpWhy[entry.reason] ?? t.cmpWhy.failed : undefined;
+      const cost = entry.state === 'done' ? (entry.cost ? t.cmpAbt(priceRange(entry.cost)) : t.cmpNoCost) : entry.state === 'running' && entry.quote ? t.cmpAbt(priceRange(entry.quote)) : undefined;
+      return h('li', { className: `mgo-run-one ${entry.state}` },
+        entry.state === 'done' && entry.file && !missing ? h('button', { type: 'button', className: 'mgo-run-pic', 'aria-label': t.hisView(entry.model), title: t.openImage, onClick: () => onOpen(entry.file) },
+          h('img', { src: imageURL(entry.file), alt: entry.model, onError: () => setMissing(true) }))
+          : h('div', { className: 'mgo-run-pic' }, entry.state === 'running' ? h('span', { className: 'mgo-run-wait' }, h('i', { 'aria-hidden': true }), t.cmpDrawing)
+            : h('p', { role: entry.state === 'failed' ? 'alert' : undefined }, why ?? (entry.state === 'done' ? t.cmpGone : ''),
+              entry.state === 'done' ? null : h('span', { className: 'mgo-note' }, entry.charged ? t.cmpMaybe : t.cmpFree),
+              TOPUP.includes(entry.reason) ? h(FailedTopup, { t, className: 'mgo-link' }) : null)),
+        h('div', { className: 'mgo-run-name' }, h(Logo, { family, id: entry.model, size: 20 }), h('strong', { title: entry.model }, entry.model)),
+        h('div', { className: 'mgo-note' }, [entry.ms ? t.cmpTook((entry.ms / 1000).toFixed(1)) : null, entry.width ? `${entry.width}×${entry.height}` : null, cost].filter(Boolean).join(' · ')));
+    }
+
+    /** The run under way or just finished, its pictures side by side. */
+    function RunView({ t, compare, onOpen }) {
+      const { run } = compare;
+      if (!run) return null;
+      const done = run.entries.filter((entry) => entry.state !== 'running').length;
+      return h('div', { className: 'mgo-run' },
+        h('div', { className: 'mgo-row' },
+          h('strong', { className: 'mgo-grow', role: 'status' }, run.left ? t.cmpLeft : run.running ? t.cmpWaiting(done, run.entries.length, Math.round((run.elapsed ?? 0) / 1000)) : run.source === 'again' ? t.cmpAgainResults : t.cmpResults),
+          run.running ? h('button', { type: 'button', className: 'mgo-btn', onClick: compare.cancel }, t.cmpCancel)
+            : h('button', { type: 'button', className: 'mgo-btn', onClick: compare.dismiss }, t.cmpDismiss)),
+        run.prompt ? h('p', { className: 'mgo-note mgo-run-prompt', title: run.prompt }, run.prompt) : null,
+        compare.lost ? h('p', { className: 'mgo-notice bad', role: 'alert' }, t.cmpLost) : null,
+        h('ul', { className: `mgo-run-list n${run.entries.length}` }, run.entries.map((entry) => h(RunEntry, { key: `${run.id}${entry.model}`, t, entry, onOpen }))));
+    }
+
+    /** The card on the Images tab: the switch with what it means and costs; once on, what to draw, with which models, and the button that says the price. */
+    function CompareCard({ t, compare, onOpen }) {
+      const { data, enabled, models, chosen, total, shape, run, busy } = compare;
+      if (!compare.available) return null;
+      const problem = compare.state.error;
+      const need = chosen.length < 2 ? t.cmpNeedModels : !compare.prompt.trim() ? t.cmpNeedPrompt : undefined;
+      const working = Boolean(busy || run?.running);
+      const choice = (model) => {
+        const quote = model.quotes[shape];
+        const on = chosen.includes(model.id);
+        return h('label', { key: model.id, className: `mgo-cmp-model${on ? ' on' : ''}`, title: model.id },
+          h('input', { type: 'checkbox', checked: on, disabled: working || !quote || (!on && chosen.length >= COMPARE_MAX), onChange: (event) => compare.pick(model.id, event.target.checked) }),
+          h(Logo, { family: familyOf(model.id), id: model.id, size: 20 }),
+          h('span', { className: 'mgo-grow mgo-cmp-id' }, model.id),
+          h('span', { className: 'mgo-note' }, quote ? priceRange(quote) : t.cmpNoPrice));
+      };
+      const form = () => [
+        h('textarea', { key: 'prompt', className: 'mgo-input mgo-text mgo-cmp-prompt', id: 'mgo-cmp-prompt', rows: 3, maxLength: 4000, 'aria-label': t.cmpPrompt, placeholder: t.cmpHint, value: compare.prompt, disabled: working, onChange: (event) => compare.setPrompt(event.target.value) }),
+        h('div', { key: 'models', role: 'group', 'aria-label': t.cmpPick(chosen.length) },
+          h('p', { className: 'mgo-label' }, t.cmpPick(chosen.length)), h('div', { className: 'mgo-cmp-models' }, models.map(choice))),
+        h('div', { key: 'go', className: 'mgo-row mgo-cmp-go' },
+          h('div', { className: 'mgo-cmp-shapes', role: 'group', 'aria-label': t.cmpShape }, ['square', 'landscape', 'portrait'].map((id) => h('button', {
+            key: id, type: 'button', 'aria-pressed': shape === id, disabled: working, onClick: () => compare.setShape(id),
+          }, h('i', { className: id, 'aria-hidden': true }), t.cmpShapes[id]))),
+          need ? h('span', { className: 'mgo-note' }, need) : null,
+          h('button', { type: 'button', className: 'mgo-btn primary', disabled: working || Boolean(need) || !total, onClick: compare.compare },
+            busy ? t.cmpStarting : total && chosen.length > 1 ? t.cmpGo(chosen.length, priceRange(total, true)) : t.cmpGoIdle)),
+        h('p', { key: 'once', className: 'mgo-note' }, t.cmpOnce),
+      ];
+      return h('section', { className: 'mgo-voice-card mgo-cmp', 'aria-labelledby': 'mgo-cmp-title' },
+        h('div', { className: 'mgo-row' },
+          glyph(17, 'M2 3h5v10H2ZM9 3h5v10H9Z'),
+          h('h3', { id: 'mgo-cmp-title', className: 'mgo-title mgo-grow' }, t.cmpTitle),
+          h('input', { id: 'mgo-cmp-switch', type: 'checkbox', role: 'switch', className: 'mgo-switch', 'aria-label': t.cmpSwitch, 'aria-describedby': 'mgo-cmp-about', checked: enabled, disabled: data.writable === false || working,
+            onChange: (event) => compare.toggle(event.target.checked) })),
+        h('p', { id: 'mgo-cmp-about', className: 'mgo-note' }, t.cmpAbout),
+        compare.message ? h('p', { className: 'mgo-notice bad', role: 'alert' }, compare.message) : null,
+        !enabled ? null : problem ? h(Pending, { t, state: compare.state })
+          : !data.models ? h(Pending, { t, state: {} })
+          : data.pricesOff ? h('p', { className: 'mgo-notice' }, t.cmpPricesOff)
+          : data.pricesUnread ? h('div', { className: 'mgo-notice bad' }, h('span', { className: 'mgo-grow', role: 'alert' }, t.cmpPricesUnread),
+            h('button', { type: 'button', className: 'mgo-btn', disabled: compare.state.busy, onClick: () => void compare.state.load() }, compare.state.busy ? t.loading : t.retry))
+          : compare.priced.length < 2 ? h('p', { className: 'mgo-notice' }, t.cmpNoModels) : form(),
+        enabled || run?.running || run?.left ? h(RunView, { t, compare, onOpen }) : null);
+    }
+
+    /** One picture large, with what is kept beside it; `record` undefined is an image from before prompts were kept;
+     * `waiting`: the price of drawing it again is still being read. */
+    function ImageDialog({ t, file, record, again, waiting, compare, call, onClose, onDeleted }) {
+      const dialog = useRef(null);
+      const [copied, setCopied] = useState(false);
+      const [asking, setAsking] = useState(false);
+      const [failed, setFailed] = useState(false);
+      const [busy, setBusy] = useState(false);
+      const [missing, setMissing] = useState(false);
+      useEffect(() => { setCopied(false); setAsking(false); setFailed(false); setMissing(false); dialog.current?.showModal(); }, [file]);
+      const close = () => dialog.current?.close();
+      const remove = async () => {
+        setBusy(true);
+        try { await call('deleteImage', { name: file }); markDeleted(file); close(); onDeleted(file); } catch { setFailed(true); } finally { setBusy(false); }
+      };
+      const facts = record ? [record.model, record.time ? new Date(record.time).toLocaleString(document.documentElement.lang || undefined, { dateStyle: 'medium', timeStyle: 'short' }) : null, record.width ? `${record.width}×${record.height}` : null,
+        ...Object.values(record.params ?? {}).filter((value) => value !== `${record.width}x${record.height}`), record.ms ? t.cmpTook((record.ms / 1000).toFixed(1)) : null, t.hisFrom[record.source]] : [];
+      return h('dialog', { ref: dialog, className: 'mgo-img-dialog', 'aria-label': t.hisDetails, onClose, onClick: (event) => { if (event.target === dialog.current) close(); } },
+        missing ? h('p', { className: 'mgo-notice' }, t.cmpGone) : h('img', { src: imageURL(file), alt: file, onError: () => setMissing(true) }),
+        record ? h('div', { className: 'mgo-img-prompt' },
+          h('div', { className: 'mgo-row' }, h('strong', { className: 'mgo-grow' }, t.hisPrompt),
+            h('button', { type: 'button', className: 'mgo-btn', onClick: async () => setCopied(await copyText(record.prompt)) }, copied ? t.copied : t.artCopy)),
+          h('p', null, record.prompt),
+          h('p', { className: 'mgo-note' }, facts.filter(Boolean).join(' · '))) : missing ? null : h('p', { className: 'mgo-note' }, t.hisNone),
+        record ? h('p', { className: 'mgo-note' }, waiting ? t.loading : !again ? t.hisAgainOff : record.quote ? t.hisAgainNote : t.hisAgainNo) : null,
+        asking ? h('p', { className: 'mgo-notice' }, t.hisDeleteNote) : null,
+        failed ? h('p', { className: 'mgo-notice bad', role: 'alert' }, t.hisDeleteFail) : null,
+        h('div', { className: 'mgo-row mgo-img-actions' },
+          h('span', { className: 'mgo-note mgo-grow' }, file),
+          missing ? null : h('a', { className: 'mgo-link', href: imageURL(file), download: file }, t.download),
+          missing && !record ? null : h('button', { type: 'button', className: 'mgo-btn danger', disabled: busy, onClick: () => (asking ? void remove() : setAsking(true)) }, asking ? t.hisDeleteSure : t.hisDelete),
+          asking ? h('button', { type: 'button', className: 'mgo-btn', onClick: () => setAsking(false) }, t.cancel) : null,
+          record?.quote && again && !asking ? h('button', { type: 'button', className: 'mgo-btn primary', disabled: compare.busy || Boolean(compare.run?.running), onClick: () => { close(); void compare.again(file, record.quote); } }, t.hisAgain(priceRange(record.quote, true))) : null,
+          asking ? null : h('button', { type: 'button', className: 'mgo-btn', onClick: close }, t.closeImage)));
+    }
+
+    /** One picture opened large: what is kept beside it is read then, and shown at once where the list told it (`listed`); its price is not taken from there. */
+    function OpenedImage({ t, file, listed, compare, call, onClose, onDeleted }) {
+      const state = useLoad(call, 'imageRecord', file, () => ({ name: file }));
+      const told = state.value || state.error;
+      const { quote: _older, ...known } = listed ?? {};
+      return told || listed ? h(ImageDialog, { t, file, record: told ? state.value?.record : known, again: state.value?.again, waiting: !told, compare, call, onClose, onDeleted }) : null;
+    }
+
+    function ImageHistory({ t, call, dir, compare }) {
       const [offset, setOffset] = useState(0);
       const [preview, setPreview] = useState('');
       const [failed, setFailed] = useState(false);
-      const dialog = useRef(null);
-      const state = useLoad(call, 'imageHistory', offset, () => ({ offset }));
+      // Read again when a run ends: its pictures are the newest.
+      const state = useLoad(call, 'imageHistory', `${offset}|${compare.run?.id ?? ''}|${Boolean(compare.run?.running)}`, () => ({ offset }), true);
       const files = state.value?.files ?? [];
+      const records = state.value?.records ?? {};
       const open = async () => {
         try {
           const result = await hostNav.files.open({ path: dir });
           setFailed(!result?.ok || !result.value?.opened);
         } catch { setFailed(true); }
       };
-      useEffect(() => { if (preview) dialog.current?.showModal(); }, [preview]);
+      const deleted = () => { if (files.length === 1 && offset) setOffset(offset - 12); else void state.load(); };
       return h('div', { className: 'mgo-history' },
         h('div', { className: 'mgo-row' },
           h('span', { className: 'mgo-note mgo-grow' }, t.imageDir(dir)),
           hostNav.files && files.length ? h('button', { type: 'button', className: 'mgo-btn', onClick: open }, t.folder) : null,
           h('button', { type: 'button', className: 'mgo-btn', disabled: state.busy, onClick: () => offset ? setOffset(0) : state.load() }, t.reloadImages)),
         failed ? h('p', { role: 'alert', className: 'mgo-note' }, t.folderFail) : null,
+        compare.message ? h('p', { className: 'mgo-notice bad', role: 'alert' }, compare.message) : null,
+        compare.run ? h(RunView, { t, compare, onOpen: setPreview }) : null,
         !state.value ? h(Pending, { t, state }) : files.length ? h('div', { className: 'mgo-thumbs' }, files.map((file) =>
-          h('button', { key: file, type: 'button', title: file, onClick: () => setPreview(file) },
+          h('button', { key: file, type: 'button', title: records[file]?.prompt ?? file, onClick: () => setPreview(file) },
             h('img', { loading: 'lazy', src: imageURL(file), alt: file }),
-            h('span', null, file.replace(/^modelgo-(....)(..)(..)-(..)(..).*$/, '$1-$2-$3  $4:$5'))))) : h('p', { className: 'mgo-empty' }, t.noHistory),
+            h('span', null, file.replace(/^modelgo-(....)(..)(..)-(..)(..).*$/, '$1-$2-$3  $4:$5')),
+            records[file] ? h('span', { className: 'mgo-thumb-model' }, records[file].model) : null))) : h('p', { className: 'mgo-empty' }, t.noHistory),
         offset || state.value?.total > 12 ? h('div', { className: 'mgo-row' },
           h('button', { type: 'button', className: 'mgo-btn', disabled: !offset || state.busy, onClick: () => setOffset(offset - 12) }, t.earlierPage),
           h('span', { className: 'mgo-note' }, `${offset / 12 + 1} / ${Math.max(1, Math.ceil((state.value?.total ?? 0) / 12))}`),
           h('button', { type: 'button', className: 'mgo-btn', disabled: offset + 12 >= state.value?.total || state.busy, onClick: () => setOffset(offset + 12) }, t.laterPage)) : null,
-        preview ? h('dialog', { ref: dialog, 'aria-label': t.openImage, onClose: () => setPreview(''), onClick: (e) => { if (e.target === dialog.current) dialog.current.close(); } },
-          h('img', { src: imageURL(preview), alt: preview }),
-          h('div', { className: 'mgo-row' }, h('span', { className: 'mgo-note mgo-grow' }, preview),
-            h('a', { className: 'mgo-link', href: imageURL(preview), download: preview }, t.download),
-            h('button', { type: 'button', className: 'mgo-btn', onClick: () => dialog.current.close() }, t.closeImage))) : null);
+        preview ? h(OpenedImage, { key: preview, t, file: preview, listed: records[preview], compare, call, onClose: () => setPreview(''), onDeleted: deleted }) : null);
     }
 
-    function ImagePanel({ t, image, prices, fresh: freshValue, call, active }) {
+    function ImagePanel({ t: page, image, prices, fresh: freshValue, call, active, version, onSpent }) {
+      const t = imageStrings(page);
+      const compare = useCompare(t, call, version, active, onSpent);
+      const [opened, setOpened] = useState('');
       const { data, state, model, problem, gone } = image;
       const [history, setHistory] = useState(false);
       const [copied, setCopied] = useState(false);
@@ -4898,7 +5682,11 @@ window.__ModuleLoader__.load({
       }) : models;
       const missing = !words.length && data?.model && !models.includes(data.model);
       const [example, setExample] = useState(0);
-      const prompt = t.artPrompts[example];
+      // Which of a scene's prompts is shown; each scene keeps its own place.
+      const [shots, setShots] = useState([0, 0, 0, 0]);
+      const prompts = t.artPrompts[example];
+      const shot = shots[example];
+      const prompt = prompts[shot];
       const canStart = image.enabled && !image.saving && !problem && models.includes(model);
       useEffect(() => {
         setCopied(false);
@@ -4942,7 +5730,9 @@ window.__ModuleLoader__.load({
         h('p', { key: 'fee', id: 'mgo-image-fee', className: 'mgo-note' }, t.imageFee),
         image.message ? h('div', { key: 'message', className: `mgo-notice ${image.message.kind}`, role: 'alert' }, image.message.text) : null,
         gone ? h('p', { key: 'gone', className: 'mgo-notice bad' }, t.imageGoneHint) : null,
-        history && data ? (active ? h(ImageHistory, { key: 'history', t, call, dir: data.dir }) : null) :
+        history ? null : h(CompareCard, { key: 'compare', t, compare, onOpen: setOpened }),
+        opened && !history ? h(OpenedImage, { key: `open ${opened}`, t, file: opened, compare, call, onClose: () => setOpened(''), onDeleted: () => {} }) : null,
+        history && data ? (active ? h(ImageHistory, { key: 'history', t, call, dir: data.dir, compare }) : null) :
           !data ? h(Pending, { key: 'wait', t, state })
           : problem ? h(Pending, { key: 'problem', t, state: { error: problem, load: state.load } })
           : !models.length && !data.model ? h('p', { key: 'none', className: 'mgo-empty' }, t.imageNone)
@@ -4957,6 +5747,13 @@ window.__ModuleLoader__.load({
               h('button', { type: 'button', className: 'mgo-btn', 'aria-label': t.artCopy, title: copied ? t.copied : t.artCopy, onClick: async () => {
                 const ok = await copyText(prompt); setCopied(ok); setFailed(!ok);
               } }, glyph(16, copied ? 'M2 8l4 4 8-8' : 'M5 5h9v9H5ZM2 10V2h8')),
+              h('button', { type: 'button', className: 'mgo-btn', onClick: () => setShots(shots.map((n, i) => (i === example ? (n + 1) % prompts.length : n))) }, t.artNext(shot + 1, prompts.length)),
+              compare.available && compare.enabled ? h('button', { type: 'button', className: 'mgo-btn', disabled: Boolean(compare.run?.running), onClick: () => {
+                compare.setPrompt(prompt);
+                const box = document.getElementById('mgo-cmp-prompt');
+                box?.scrollIntoView?.({ block: 'center' });
+                box?.focus({ preventScroll: true });
+              } }, t.artCompare) : null,
               hostNav.workspace ? h('button', { type: 'button', className: 'mgo-btn primary', disabled: !canStart, title: image.enabled ? t.artDraft : t.artEnable, onClick: start }, t.startWith) : null,
               failed ? h('p', { role: 'alert' }, t.artFail) : null) : null,
             h('div', { className: 'mgo-row mgo-art-tools' },
@@ -5517,6 +6314,8 @@ window.__ModuleLoader__.load({
       const t = strings();
       // The host's own answer to whether this person may update plugins (an owner may; a Liveshare guest may not).
       const updateAllowed = typeof access === 'function' ? access('pluginManager/updateBundle') !== false : true;
+      // How often pictures made on this page have cost something: the usage tab reads again then.
+      const [spent, setSpent] = useState(0);
       const [version, setVersion] = useState(0);
       // The tab a person picked; until then, and once it is gone, the page's own choice.
       const [picked, setTab] = useState(undefined);
@@ -5667,7 +6466,7 @@ window.__ModuleLoader__.load({
           // Always there, so that a screen reader hears what is put in it.
           h('div', { key: 'said', className: `mgo-said mgo-msg ${k.result?.kind ?? ''}`, role: 'status' }, k.result?.stay ? k.result.text : null),
           ...[empty === false ? h(VoiceSection, { key: 'voice', t, start, newSession: callStarter() }) : null,
-            h(UsageBoard, { key: 'board', t, call, connected: !k.problem && k.configured && k.count !== undefined, start, onModels: () => setTab('models'), newSession: hostNav.newSession(), startWith: sessionStarter(), onEmpty: setEmpty, onCleared: () => void models.refresh() }),
+            h(UsageBoard, { key: 'board', t, call, spent, connected: !k.problem && k.configured && k.count !== undefined, start, onModels: () => setTab('models'), newSession: hostNav.newSession(), startWith: sessionStarter(), onEmpty: setEmpty, onCleared: () => void models.refresh() }),
             // The first conversation comes before anything else to try.
             empty ? h(VoiceSection, { key: 'voice', t, start, newSession: callStarter() }) : null].filter(Boolean),
           h(CheckSection, { key: 'check', t, open: checking, onToggle: setChecking },
@@ -5675,7 +6474,7 @@ window.__ModuleLoader__.load({
             h(UpdateSettings, { key: 'updates', t, call, allowed: updateAllowed }))]],
         ['insight', t.tabInsight, () => h(InsightPanel, { t, call, active: tab === 'insight' })],
         ['models', t.tabModels, () => [h(VoiceHint, { key: 'voice', t, onOpen: openVoiceCard }), h(EyesCard, { key: 'eyes', t, call, version, prices: prices.value }), h(ModelsPanel, { key: 'models', t, left: facts.left, models, prices, fresh: freshValue, call, focus, onImages: () => { setTab('image'); document.getElementById('mgo-tab-image')?.focus(); } })]],
-        image.data && !image.data.available ? null : ['image', t.tabImage, () => h(ImagePanel, { t, image, call, active: picked === 'image', prices: prices.value, fresh: freshValue })],
+        image.data && !image.data.available ? null : ['image', t.tabImage, () => h(ImagePanel, { t, image, call, version, onSpent: () => setSpent((n) => n + 1), active: picked === 'image', prices: prices.value, fresh: freshValue })],
       ].filter(Boolean);
       // Without a key the page opens on setting one; with one, on usage.
       const tab = tabs.some(([id]) => id === picked) ? picked : setup ? 'setup' : 'usage';
@@ -6171,7 +6970,7 @@ window.__ModuleLoader__.load({
     }
 
     const RECENT_PREVIEW = 15;
-    function UsageBoard({ t, call, start, newSession, startWith, onEmpty, onCleared, onModels, connected }) {
+    function UsageBoard({ t, call, start, newSession, startWith, onEmpty, onCleared, onModels, connected, spent }) {
       const [recentExpanded, setRecentExpanded] = useState(false);
       const [range, setRange] = useState('7d');
       const [groupBy, setGroupBy] = useState('family');
@@ -6195,7 +6994,7 @@ window.__ModuleLoader__.load({
           (error) => { if (mine === turn.current) setState({ busy: false, error }); },
         );
         return () => { turn.current += 1; };
-      }, [range, span.from, span.to, version, Boolean(call)]);
+      }, [range, span.from, span.to, version, spent, Boolean(call)]);
       const data = state.value;
       // With estimates off nothing is recorded; the Host says whether there was a call at all.
       const empty = data ? (data.enabled ? !data.kept : data.called === false) : state.busy ? undefined : false;
@@ -6229,6 +7028,7 @@ window.__ModuleLoader__.load({
           h('div', { className: 'mgo-row', role: 'group', 'aria-label': t.usageRange }, ranges.map(([id, name]) => h('button', { key: id, type: 'button', className: 'mgo-pill', 'aria-pressed': range === id, onClick: () => setRange(id) }, name))),
           h('button', { type: 'button', className: 'mgo-btn', disabled: state.busy, onClick: () => setVersion((n) => n + 1) }, state.busy ? t.loading : t.usageRefresh)));
       const note = [h('p', { key: 'note', className: 'mgo-notice info', role: 'note' }, t.usageNote),
+        data?.imageCalls ? h('p', { key: 'images', className: 'mgo-notice info', role: 'note' }, t.usageImages(data.imageCalls)) : null,
         data?.unwritten ? h('p', { key: 'unwritten', className: 'mgo-notice', role: 'status' }, t.usageUnwritten(data.unwritten)) : null];
       const saving = h('p', { key: 'saving', className: 'mgo-note' }, t.costSaving);
       if (!data) return [head, customRow, note, h(Pending, { key: 'wait', t, state })];
@@ -8433,11 +9233,13 @@ window.__ModuleLoader__.load({
     // ------------------------------------------------- images in the conversation
     const SAVED_FILE = /^- (.*?(modelgo-\d{8}-\d{6}-[0-9a-f]{6}-\d\.(?:png|jpg|webp|gif))) \((.*)\)$/gm;
 
-    const imageURL = (file) => new URL(`api/modelgo.file?name=${encodeURIComponent(file)}`, document.baseURI).href;
+    // `v`: up to 0.15.1 browsers were told to keep a picture for a year without asking, deleted or not. Another address leaves those copies behind.
+    const imageURL = (file) => new URL(`api/modelgo.file?name=${encodeURIComponent(file)}&v=2`, document.baseURI).href;
 
     function Picture({ t, image, openFile }) {
-      const [missing, setMissing] = useState(false);
-      if (missing) return h('p', null, `${t.imageMissing} ${image.path}`);
+      const [failed, setMissing] = useState(false);
+      const deleted = useDeleted(image.file);
+      if (failed || deleted) return h('p', null, `${t.imageMissing} ${image.path}`);
       const src = imageURL(image.file);
       return h('figure', { className: 'mgo-figure' },
         h('button', { type: 'button', className: 'mgo-image', title: t.openImage, 'aria-label': t.openImage, onClick: () => openFile?.(image.path) },
