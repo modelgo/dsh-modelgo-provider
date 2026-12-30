@@ -649,12 +649,14 @@ test('the image picker displays generation prices independently of chat and refe
   }));
   const token = model([{ bucket: 'image_output', price: '27.9', original_price: '30', unit_en: 'M' }]);
   assert.equal(token.price, undefined);
-  assert.deepEqual(token.shown, { currency: 'USD', input: 1.395, output: 27.9, imageOutput: true, original: { input: 1.5, output: 30 } });
+  assert.deepEqual(token.shown, { currency: 'USD', input: 1.395, output: 27.9, imageOutput: true, textOutput: 6.975, original: { input: 1.5, output: 30 } });
   const per = model([
     { bucket: 'image_input', price: '0.001', unit_en: 'image' },
     { bucket: 'image_output_small', price: '0.0121', unit_en: 'image', label_en: 'Layer decomposition' },
     { bucket: 'image_output_small', price: '0.0242', unit_en: 'image', original_price: '0.0448' },
     { bucket: 'image_output_large', price: '0.0484', unit_en: 'image' },
   ]);
-  assert.deepEqual(per.shown, { currency: 'USD', perCall: 0.0242, from: true, original: { perCall: 0.0448 } });
+  assert.deepEqual(per.shown, { currency: 'USD', perCall: 0.0242, from: true, original: { perCall: 0.0448 }, tiers: [
+    { perCall: 0.0242, bucket: 'image_output_small', label: '' }, { perCall: 0.0484, bucket: 'image_output_large', label: '' },
+  ] });
 });

@@ -27,6 +27,7 @@ Everything is optional. Override the plugin row in your profile's `cordis.patch.
 | `sites.modelgo.picker` | show all | Which of those models the picker shows, and their names; written by the plugin page |
 | `imageTool.enabled` | `false` | Offer the image tool; every image is charged |
 | `imageTool.model` | none | Image model; without one the tool is not offered |
+| `imageCompare.enabled` | `false` | Compare image models on the **Images** tab; while on, each image's prompt, model and settings are kept beside it (see [Network and privacy](privacy.en.md)) |
 | `pricing.enabled` | `true` | Read ModelGo's published prices, estimate what each call costs and record usage (off records no usage and hides the session's ModelGo tab) |
 | `peakHint.enabled` | `true` | Show the peak-hour hint above the message box (also off while `pricing.enabled` is off) |
 | `insight.enabled` | `true` | The **Insight** tab: read this computer's session logs once the tab is opened; off, none is read (see [Network and privacy](privacy.en.md#what-insight-reads-and-keeps)) |
@@ -35,9 +36,13 @@ Everything is optional. Override the plugin row in your profile's `cordis.patch.
 | `pickerMarks.enabled` | `true` | Show vendor logos and the “New” and discount labels in the chat model picker and on the model button; off, both have DSH’s own look, and the Models tab stays as it is |
 | `voice.enabled` | `false` | **Voice call**: operate the computer by talking in the DSH window, and interrupt at any time; during a call your voice goes to ModelGo's realtime voice model, charged by use (see [Network and privacy](privacy.en.md#voice-calls)) |
 | `voice.quick` | `true` | During a call, open applications and websites, search and change the volume as soon as you say so, without the main model and without a click; only when DSH and its window are on the same Mac (see [Network and privacy](privacy.en.md#voice-calls)) |
-| `voice.bar` | `true` | During a call, while another app is in front, show a floating bar at the top right of the screen: the current step and a stop button; only when DSH and its window are on the same Mac (see [Network and privacy](privacy.en.md#voice-calls)) |
+| `voice.bar` | `true` | During a call, while another app is in front, show a floating bar at the top right of the screen: the current step, a stop button and a microphone switch; only when DSH and its window are on the same Mac (see [Network and privacy](privacy.en.md#voice-calls)) |
 | `voice.idleSeconds` | `90` | Seconds of silence after which a call turns the microphone off and disconnects, 60–300 |
 | `answerCompare.enabled` | `false` | **Compare answers**: an **Answers** tab where two or three models answer one question, each charged once by use; the last 20 are kept on this computer (see [Network and privacy](privacy.en.md#comparing-answers)) |
+| `vision.enabled` | `false` | **Pictures for models that cannot see**: a picture given to such a model goes, with your message, to a model that can see and writes down what is in it; one more call per new picture, charged by use (see [Network and privacy](privacy.en.md#pictures-for-models-that-cannot-see)) |
+| `vision.model` | automatic | The model that looks; when empty, the first of the plugin's recommended models that your key can use and you have not hidden |
+| `vision.perTurn` | `10` | The most new pictures looked at in one turn, 1–50; every sub-agent has its own count |
+| `vision.instead` | `false` | Whether to use this one although another plugin already gives these models pictures; written by the plugin page |
 | `pricing.catalogURL` | by site | Price catalog address; empty picks the one matching the site address |
 | `catalogTtlMs` | `600000` | How long a fetched model list is reused |
 | `streamIdleTimeoutMs` | `300000` | Abort a stream that stays silent this long |

@@ -27,6 +27,7 @@
 | `sites.modelgo.picker` | 모두 표시 | 그중 선택기에 표시할 모델과 표시 이름. 플러그인 페이지가 기록합니다 |
 | `imageTool.enabled` | `false` | 이미지 도구 제공. 이미지마다 요금이 부과됩니다 |
 | `imageTool.model` | 없음 | 이미지 모델. 지정하지 않으면 도구를 제공하지 않습니다 |
+| `imageCompare.enabled` | `false` | **Images** 탭의 이미지 모델 비교. 켜져 있는 동안 이미지마다 프롬프트, 모델, 설정을 함께 저장합니다([네트워크와 개인정보 보호](privacy.ko.md) 참고) |
 | `pricing.enabled` | `true` | ModelGo 공개 가격을 읽어 호출마다 비용을 추정하고 사용량을 기록(끄면 사용량을 기록하지 않고 세션의 ModelGo 탭도 숨김) |
 | `peakHint.enabled` | `true` | 메시지 입력창 위에 피크 시간대 안내 표시(`pricing.enabled`가 꺼져 있을 때도 표시하지 않음) |
 | `insight.enabled` | `true` | **Insight** 탭. 탭을 열면 이 컴퓨터의 세션 로그를 읽어 집계. 꺼져 있으면 읽지 않음([네트워크와 개인정보 보호](privacy.ko.md#insight가-읽고-저장하는-내용) 참고) |
@@ -35,9 +36,13 @@
 | `pickerMarks.enabled` | `true` | 대화의 모델 선택기와 모델 버튼에 공급사 아이콘과 "New"·할인 라벨을 표시. 끄면 DSH 원래 모습으로 돌아가며 Models 탭은 그대로입니다 |
 | `voice.enabled` | `false` | **Voice call**(음성 통화): DSH 창에서 말로 컴퓨터를 조작하고 언제든 끼어들 수 있음. 통화 중 음성은 ModelGo의 실시간 음성 모델로 전송되며 사용량에 따라 과금됩니다([네트워크와 개인정보 보호](privacy.ko.md#음성-통화) 참고) |
 | `voice.quick` | `true` | 통화 중 앱과 사이트 열기, 검색, 음량 조절을 메인 모델이나 클릭 없이 바로 함. DSH와 창이 같은 Mac에 있을 때만 사용 가능([네트워크와 개인정보 보호](privacy.ko.md#음성-통화) 참고) |
-| `voice.bar` | `true` | 통화 중 다른 앱이 앞에 있는 동안 화면 오른쪽 위에 작은 막대를 표시: 현재 단계와 중지 버튼. DSH와 창이 같은 Mac에 있을 때만 사용 가능([네트워크와 개인정보 보호](privacy.ko.md#음성-통화) 참고) |
+| `voice.bar` | `true` | 통화 중 다른 앱이 앞에 있는 동안 화면 오른쪽 위에 작은 막대를 표시: 현재 단계, 중지 버튼, 마이크 스위치. DSH와 창이 같은 Mac에 있을 때만 사용 가능([네트워크와 개인정보 보호](privacy.ko.md#음성-통화) 참고) |
 | `voice.idleSeconds` | `90` | 통화 중 이 시간(초) 동안 조용하면 마이크를 끄고 연결을 끊음. 60–300 |
 | `answerCompare.enabled` | `false` | **Compare answers**(답변 비교): 질문 하나에 모델 2~3개가 답하는 **Answers** 탭을 추가. 모델마다 사용량에 따라 한 번씩 과금되며 최근 20회를 이 컴퓨터에 보관([네트워크와 개인정보 보호](privacy.ko.md#답변-비교) 참고) |
+| `vision.enabled` | `false` | **Pictures for models that cannot see**: 이미지를 못 보는 모델에 준 이미지를 메시지와 함께 볼 수 있는 모델에 먼저 보내 글로 옮김. 새 이미지마다 호출이 한 번 늘고 사용량에 따라 과금([네트워크와 개인정보](privacy.ko.md#이미지를-못-보는-모델을-위한-이미지) 참고) |
+| `vision.model` | 자동 | 이미지를 보는 모델. 비어 있으면 플러그인 추천 중 키로 쓸 수 있고 직접 숨기지 않은 첫 번째 |
+| `vision.perTurn` | `10` | 한 턴에 보는 새 이미지의 최대 수, 1–50. 하위 에이전트는 따로 셈 |
+| `vision.instead` | `false` | 다른 플러그인이 이미 이 모델들에 이미지를 지원하더라도 이쪽을 쓸지 여부. 플러그인 페이지가 기록 |
 | `pricing.catalogURL` | 사이트별 | 가격 카탈로그 주소. 비어 있으면 사이트 주소에 맞는 것을 고릅니다 |
 | `catalogTtlMs` | `600000` | 가져온 모델 목록을 재사용하는 시간 |
 | `streamIdleTimeoutMs` | `300000` | 이 시간 동안 응답이 없는 스트림을 중단 |

@@ -813,7 +813,7 @@ test('with estimates switched off nothing is recorded and the page says so', wit
   await chatOnce(plugin, { usage: { inputTokens: 10, outputTokens: 5 } });
   await settle();
   assert.equal(fs.existsSync(usageFile()), false);
-  assert.deepEqual((await plugin.call('usage')).value, { enabled: false });
+  assert.deepEqual((await plugin.call('usage')).value, { enabled: false, called: true });
 }));
 
 // ------------------------------------------------------------------ peak-hour hint

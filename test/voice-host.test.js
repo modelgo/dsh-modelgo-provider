@@ -20,7 +20,7 @@ async function begin(t, { voice = { enabled: true }, key = KEY, agents, services
   const plugin = startPlugin({ key, config: { sites: { modelgo: { baseURL: server.url } }, ...(voice ? { voice } : {}), pricing: { enabled: false } }, extra: { agents: agents ?? { get: (id) => (id === 's1' ? agent : undefined), list: () => [] }, ...services }, ...rest });
   t.after(async () => { await plugin.dispose(); await server.close(); });
   /** Open a call the way the page does, and read its lines as they come. */
-  const open = async (payload = { sessionId: 's1', lang: 'zh' }) => {
+  const open = async (payload = { sessionId: 's1', lang: 'zh', mic: true }) => {
     const response = await plugin.routes.get('/api/modelgo.voice').fetch(envelope('voice', payload));
     if (!/ndjson/.test(response.headers.get('content-type'))) return { refused: (await response.json()).result?.error?.code };
     const lines = [];
@@ -327,7 +327,7 @@ function sameMac({ peers = '/Applications/Safari.app/Contents/MacOS/Safari', hos
   const { connect } = voice;
   voice.connect = (site, options) => { sessions.push(options.session); return connect.call(voice, site, options); };
   const from = (headers = {}) => new Request('http://dsh.internal/api/modelgo.voice', { headers: { host: '127.0.0.1:5140', ...headers } });
-  const tools = async (request = from()) => { sessions.length = 0; voice.open({ sessionId: 's1', lang: 'zh' }, undefined, request); await wait(() => sessions.length && !voice.call); return sessions[0].tools.map((tool) => tool.function.name); };
+  const tools = async (request = from()) => { sessions.length = 0; voice.open({ sessionId: 's1', lang: 'zh', mic: true }, undefined, request); await wait(() => sessions.length && !voice.call); return sessions[0].tools.map((tool) => tool.function.name); };
   return { voice, config, ran, tools, from };
 }
 

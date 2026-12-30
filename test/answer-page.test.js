@@ -32,7 +32,7 @@ const open = async (lang, over = {}) => {
     lang, dom: { body: make(), make }, timers: { setTimeout: (run, ms) => { timers.push({ run, ms }); return timers.length; }, clearTimeout: (n) => { if (timers[n - 1]) timers[n - 1].gone = true; } },
     globals: { navigator: { language: lang, clipboard: { writeText: async (text) => { copied.push(text); } } } },
     workspace: { startSession: (...args) => nav.push(['startSession', ...args]), ...(over.noOpen ? {} : { openSession: (id) => { if (over.shut) throw new Error('no such session'); nav.push(['openSession', id]); } }) },
-    ...(over.workspaces ? { workspaces: { initializeDefault: async () => { nav.push(['initializeDefault']); return over.workspaces(state); } } } : {}),
+    ...(over.workspaces ? { workspaces: { list: { getSnapshot: () => ({ phase: 'ready', items: [] }) }, initializeDefault: async () => { nav.push(['initializeDefault']); return over.workspaces(state); } } } : {}),
     session: over.noSelect ? undefined : { selectModel: async (request) => { nav.push(['selectModel', request]); return { ok: true }; } },
     answer: async (name, payload) => {
       if (state.refuse[name] === 'LOST') return { ok: false, error: { message: 'socket hang up' } };
@@ -158,7 +158,7 @@ test('answers side by side as plain text, with first text, time, length and cost
   for (const word of [/640 ms/, /3\.46 s/, /360 tokens/, /思考 120/, /约 \$0\.0042/]) assert.match(textOf(first), word);
   assert.match(textOf(second), /Because of/);
   assert.match(textOf(second), /4\.20 s/);
-  assert.match(textOf(third), /余额不足/);
+  assert.match(textOf(third), /余额或额度不够写这个回答/);
   assert.match(textOf(third), /没有计费/);
   // The rest of the text is added to what is here.
   ui.state.run = RUN({ elapsed: 5000, entries: RUN().entries.map((entry, i) => ({ ...entry, from: i === 1 ? 10 : entry.text.length, text: i === 1 ? ' scattering.' : '' })) });
@@ -221,7 +221,8 @@ test('every refusal has a sentence in every language, and the Host\'s own words 
       await ui.go();
       texts.add(textOf(ui.inTab((n) => n.type === 'article')[0].children).replace(/Top up.*|去充值.*/, ''));
     }
-    assert.equal(texts.size, reasons.length, lang);
+    // A balance that is used up and one that is too small for this read the same, as everywhere on the page.
+    assert.equal(texts.size, reasons.length - 1, lang);
   }
 });
 

@@ -117,7 +117,8 @@ test('"saved" takes the place of the connection\'s state and gives it back, so n
   assert.doesNotMatch(page.text(), /已保存/);
   assert.deepEqual([parts(), marks()], [before, 1]);
   await save('short');
-  assert.ok(parts().includes('mgo-notice bad'));
+  assert.ok(parts().includes('mgo-glass mgo-key'));
+  assert.match(textOf(within(hero(), (n) => n.props.className === 'mgo-key-form')[0]), /密钥以 mgk_ 开头/, 'right under the field');
 });
 
 test('where the key goes cannot be told: nothing is stored or removed, and the page says so, whatever the error', async () => {
@@ -830,7 +831,7 @@ test('the tool view shows the picture, the failure, or that it is being drawn', 
   const view = async (block) => { const v = client.mount(TOOL, { block }); await v.settle(); return v; };
   assert.match((await view({ argsRaw: '{}' })).text(), /is generating an image/);
   const done = await view(result(SAVED));
-  assert.equal(done.find((n) => n.type === 'img')[0].props.src, `http://dsh.local/api/modelgo.file?name=${FILE}`);
+  assert.equal(done.find((n) => n.type === 'img')[0].props.src, `http://dsh.local/api/modelgo.file?name=${FILE}&v=2`);
   const failed = await view(result('Error: ModelGo refused: size', true));
   assert.match(failed.text(), /could not generate the image ModelGo refused: size/);
   assert.equal(failed.find((n) => n.type === 'img').length, 0);
@@ -1398,14 +1399,24 @@ test('Token activity spans the row above trend and model mix, grouping only reta
   assert.equal(cells().length, 86, 'no zero usage inferred from missing history');
   assert.match(cells().at(-1), /2027-01-05 · 160 Token · 1 次调用/);
   assert.ok(cells().some((s) => s.startsWith('2026-12-31 · 20 Token')));
+  /** Which of the three ways to look at it is marked as chosen, read as a page has it: true or "true". */
+  const chosen = () => {
+    const modes = page.find((n) => n.props.role === 'group' && n.props.className === 'mgo-activity-modes')[0].children.flat(Infinity);
+    assert.equal(modes.length, 3);
+    for (const mode of modes) assert.match(String(mode.props['aria-pressed']), /^(true|false)$/, `${textOf(mode)} says whether it is chosen`);
+    return modes.filter((mode) => String(mode.props['aria-pressed']) === 'true').map(textOf);
+  };
+  assert.deepEqual(chosen(), ['每天']);
   button(page, /^每周$/).props.onClick();
   await page.settle();
+  assert.deepEqual(chosen(), ['每周']);
   assert.equal(cells().length, 13, 'weekly totals exclude the unavailable months');
   assert.match(cells().at(-2), /2026-12-28 – 2027-01-03 · 60 Token · 2 次调用/);
   assert.match(cells().at(-1), /2027-01-04 – 2027-01-05 · 240 Token · 2 次调用/);
   assert.equal(button(page, /^累计总量$/), undefined, 'not a total of all time');
   button(page, /^13 周累计$/).props.onClick();
   await page.settle();
+  assert.deepEqual(chosen(), ['13 周累计']);
   assert.match(cells().at(-1), /2027-01-05 · 300 Token · 4 次调用/);
   assert.match(cells().at(-2), /2027-01-04 · 140 Token · 3 次调用/);
   assert.equal(calls.filter((c) => c.method === 'modelgo.usage').length, 1);
@@ -1449,7 +1460,8 @@ test('the usage page in English, empty, and with estimates off', async () => {
 });
 
 test('no records yet: show first-use actions instead of an empty dashboard', async () => {
-  const none = { usage: { enabled: true, currency: 'USD', file: '/x/usage-modelgo.jsonl', ...summarize([], { now: NOW }) } };
+  const picked = { model: { id: 'gpt-6.2-sol', name: 'gpt-6.2-sol' } };
+  const none = { firstChat: { yours: { mine: true, id: 'gpt-6.2-sol', name: 'gpt-6.2-sol' } }, usage: { enabled: true, currency: 'USD', file: '/x/usage-modelgo.jsonl', ...summarize([], { now: NOW }) } };
   const { page, nav } = await openUsage({ lang: 'zh', answer: usageHost(none), services: ['connection', 'uiConversation', 'uiWorkspace'] });
   // The usage tab only: the price tab, mounted behind it, lists real models.
   let text = '';
@@ -1457,17 +1469,17 @@ test('no records yet: show first-use actions instead of an empty dashboard', asy
   // Under it only the folded self-check.
   text = text.split('连接自检与更新')[0];
   assert.match(text, /已连接，开始第一次对话吧/);
-  assert.match(text, /选择一个 ModelGo 模型并发送消息/);
+  assert.match(text, /模型已经选好，直接发消息/);
   assert.equal(page.find((n) => n.props.className === 'mgo-chart').length, 0);
   assert.doesNotMatch(text, /估算费用 \$0|Token 0|NaN|undefined/);
-  button(page, /^选择模型$/).props.onClick();
+  button(page, /^换一个模型$/).props.onClick();
   await page.settle();
   assert.equal(panel(page, 'models').props.hidden, false);
   button(page, /^用量统计$/).props.onClick();
   await page.settle();
   assert.doesNotMatch(text, /gpt-5|claude|deepseek|示例/i, 'no sample data');
   assert.doesNotMatch(text, /0\.7\.0/, 'no talk of older versions on a fresh start');
-  const start = button(page, /^新建会话$/);
+  const start = button(page, /^用 gpt-6\.2-sol 开始对话$/);
   assert.ok(start);
   start.props.onClick();
   assert.deepEqual(nav, [['startSession']]);
@@ -1477,7 +1489,11 @@ test('no records yet: show first-use actions instead of an empty dashboard', asy
   assert.doesNotMatch(textOf(panel(failed.page, 'usage')), /已连接/);
   const plain = await openUsage({ lang: 'en', answer: usageHost(none) });
   assert.match(plain.page.text(), /Send a message to get started/);
-  assert.equal(button(plain.page, /^New session$/), undefined);
+  assert.equal(button(plain.page, /^Chat with/), undefined);
+  // A host that cannot open a session with a model: the way to the models is the main button.
+  const other = await openUsage({ lang: 'en', answer: usageHost({ ...none, firstChat: picked }) });
+  assert.equal(button(other.page, /^Chat with/), undefined);
+  assert.match(button(other.page, /^Choose models$/).props.className, /primary/);
 });
 
 const VIEW = 'conversation.view#modelgo-session';
@@ -1616,7 +1632,7 @@ test('no session tab while estimates are off, or on a host without session views
   assert.equal(old.slots.has(VIEW), false, 'silently absent');
   assert.ok(old.slots.has(ENTRY), 'the sidebar entry is still there');
   const failing = await openSession({ lang: 'en', answer: async (method) => (method === 'modelgo.pricing' || method === 'pricing' ? { ok: true, value: TABLE } : { ok: false, error: { code: 'boom', message: 'down' } }) });
-  assert.match(failing.view.text(), /Could not load: down Try again/, 'a failed read says so and offers to try again');
+  assert.match(failing.view.text(), /Could not load\. Please try again shortly\. Details down Try again/, 'a failed read says so, with the host\'s words folded, and offers to try again');
 });
 
 test('ranges ask again, and clearing asks first', async () => {
@@ -2360,6 +2376,19 @@ test('with no newer price a hidden model\'s price and discount go, for a reason 
     assert.equal(open.badges(), 1, `${lang}, ${label}: back`);
     assert.deepEqual(open.count(), [priced, all]);
   }
+});
+
+test('while no newer price can be read, the page asks for one a minute after the last time, each time', async () => {
+  const { at, id, host: plugin, drawn } = await leftOpen('zh');
+  const asked = [];
+  const none = without(plugin.pricing, id);
+  plugin.pricing = () => { asked.push(at.now()); return none; };
+  at.sleep(CALM + DAY_MS - 30_000);
+  await at.until(CALM + DAY_MS + 10 * 60_000, drawn);
+  assert.ok(asked.length >= 7, `${asked.length} times in ten minutes`);
+  // The page looks at the clock every 20 seconds, so it can be that much late.
+  const waits = asked.slice(1).map((time, i) => (time - asked[i]) / 1000);
+  assert.ok(waits.every((s) => s >= 60 && s <= 80), `seconds between: ${waits.join(', ')}`);
 });
 
 test('a hidden model\'s price runs out also when no model in the catalog has peak hours', async () => {
@@ -4532,7 +4561,7 @@ test('image examples work without the suggested model and open an editable draft
   button(page, /^生成历史$/).props.onClick();
   await page.settle();
   const thumb = within(panel(page, 'image'), (n) => n.type === 'img' && n.props.alt === FILE)[0];
-  assert.equal(thumb.props.src, 'http://dsh.local/api/modelgo.file?name=' + FILE);
+  assert.equal(thumb.props.src, 'http://dsh.local/api/modelgo.file?name=' + FILE + '&v=2');
 });
 
 test('with no image model chosen yet the Host\'s default is the one picked, wherever Gemini is in the list', async () => {

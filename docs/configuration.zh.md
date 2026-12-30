@@ -27,6 +27,7 @@
 | `sites.modelgo.picker` | 显示全部 | 选择器里显示其中哪些模型，以及显示名称；由插件页写入 |
 | `imageTool.enabled` | `false` | 是否提供生图工具，每张图都会扣费 |
 | `imageTool.model` | 无 | 生图模型；不填则不提供工具 |
+| `imageCompare.enabled` | `false` | 是否开启**图像生成**页签里的生图对比；打开期间，每张图旁边会存一份提示词、模型和参数（见[网络与隐私](privacy.zh.md)） |
 | `pricing.enabled` | `true` | 是否读取官网价格、估算每次调用的费用并记录用量（关闭后用量统计页签不记录，会话顶部的 ModelGo 页签不显示） |
 | `peakHint.enabled` | `true` | 是否在输入框上方显示高峰省钱提示（`pricing.enabled` 关闭时也不显示） |
 | `insight.enabled` | `true` | **会话洞察**页签：打开页签后读取本机的会话日志并统计；关闭后不读取（见[网络与隐私](privacy.zh.md#洞察读什么存什么)） |
@@ -35,9 +36,13 @@
 | `pickerMarks.enabled` | `true` | 是否在对话的模型选择框和模型按钮上显示厂商图标、“新”和折扣标识；关掉后恢复 DSH 原来的样子，模型管理页签不受影响 |
 | `voice.enabled` | `false` | **语音通话**：在 DSH 窗口里用说话操作电脑，可以随时打断；通话时声音会发给 ModelGo 的实时语音模型，按用量计费（见[网络与隐私](privacy.zh.md#语音通话)） |
 | `voice.quick` | `true` | 通话时，打开应用和网站、搜索、调音量说完就做，不经过主模型，也不用点允许；只在 DSH 和窗口都在同一台 Mac 上时可用（见[网络与隐私](privacy.zh.md#语音通话)） |
-| `voice.bar` | `true` | 通话时切到别的应用，在屏幕右上角显示悬浮条：当前步骤和停止按钮；只在 DSH 和窗口都在同一台 Mac 上时可用（见[网络与隐私](privacy.zh.md#语音通话)） |
+| `voice.bar` | `true` | 通话时切到别的应用，在屏幕右上角显示悬浮条：当前步骤、停止、麦克风开关；只在 DSH 和窗口都在同一台 Mac 上时可用（见[网络与隐私](privacy.zh.md#语音通话)） |
 | `voice.idleSeconds` | `90` | 通话中安静多少秒后关闭麦克风并断开，60–300 |
 | `answerCompare.enabled` | `false` | **多模型对比回答**：多一个**回答对比**页签，同一个问题让 2 到 3 个模型回答，每个模型按用量各收一次费；最近 20 次存在本机（见[网络与隐私](privacy.zh.md#多模型对比回答)） |
+| `vision.enabled` | `false` | **让不会看图的模型也能看图**：贴给这些模型的图，连同你当时那句话，先发给看图模型写成文字；每张新图多一次调用，按用量计费（见[网络与隐私](privacy.zh.md#让不会看图的模型看图)） |
+| `vision.model` | 自动 | 看图用的模型；不填时用插件推荐的第一个可用、且没被你隐藏的模型 |
+| `vision.perTurn` | `10` | 每轮对话最多看多少张新图，1–50；子智能体各算各的 |
+| `vision.instead` | `false` | 检测到另一个插件已经给这些模型加了看图时，是否仍用这里的；由插件页写入 |
 | `pricing.catalogURL` | 按站点 | 价格目录地址；不填时按站点地址选择 |
 | `catalogTtlMs` | `600000` | 模型列表的缓存时长 |
 | `streamIdleTimeoutMs` | `300000` | 流式响应静默超过该时长则中止 |

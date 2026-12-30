@@ -76,8 +76,9 @@ const conversationHost = (definitions, viewDefs, events, fold) => {
   return service;
 };
 
-export function loadClient({ lang = 'en', services = ['connection', 'uiConversation'], answer = async () => ({ ok: true, value: {} }), discover = async () => ({ ok: true, value: ['a'] }), undeclared = [], titles, session, localStorage, workspace, workspaces, events, fold, pluginManager, timers, visibility = 'visible', reducedMotion, dom, elementFor, clock, MutationObserver, credentials, globals, mediaDevices, windowMore, hasFocus = () => true, styles = [] } = {}) {
+export function loadClient({ expose, lang = 'en', services = ['connection', 'uiConversation'], answer = async () => ({ ok: true, value: {} }), discover = async () => ({ ok: true, value: ['a'] }), undeclared = [], titles, sessionList, session, localStorage, workspace, workspaces, events, fold, pluginManager, timers, visibility = 'visible', reducedMotion, dom, elementFor, clock, MutationObserver, credentials, globals, mediaDevices, windowMore, hasFocus = () => true, styles = [] } = {}) {
   let current;
+  let keyTurns = 0;
   const hook = (create) => { const i = current.at; current.at += 1; return (current.hooks[i] ??= create()); };
   const React = {
     createElement: (type, props, ...children) => ({ type, props: { ...props, children: children.flat(Infinity) } }),
@@ -108,7 +109,14 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
     removeEventListener: (name, listener) => { winListeners[name]?.delete(listener); },
     __ModuleLoader__: { load: ({ factory }) => { client = factory((name) => name === 'react-dom' ? ReactDOM : React); } },
   };
-  vm.runInNewContext(fs.readFileSync(new URL('../../client.js', import.meta.url), 'utf8'), {
+  let source = fs.readFileSync(new URL('../../client.js', import.meta.url), 'utf8');
+  // Names of the module's own, as they are once it has run: handed out just before it answers the loader.
+  if (expose) {
+    const end = source.lastIndexOf('\n    return {\n');
+    if (end < 0) throw new Error('client.js no longer ends its factory with "return {"; `expose` relies on it');
+    source = `${source.slice(0, end)}\n    window.exposed = { ${expose.join(', ')} };${source.slice(end)}`;
+  }
+  vm.runInNewContext(source, {
     window, document, navigator: { language: lang, clipboard: { writeText: async () => {} }, ...(mediaDevices ? { mediaDevices } : {}) }, URL, console,
     // Timers run only when a test brings its own (to watch them); otherwise nothing is scheduled.
     setTimeout: timers?.setTimeout ?? (() => 0), clearTimeout: timers?.clearTimeout ?? (() => {}),
@@ -153,15 +161,22 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
       ...(pluginManager ? { pluginManager } : {}),
       $on: (name, listener) => { (remoteListeners[name] ??= new Set()).add(listener); return () => remoteListeners[name].delete(listener); },
     },
-    connection: { rpc: { call: async (_channel, method, payload, signal) => { calls.push({ method, payload: structuredClone(payload) }); return answer(method.replace('modelgo.', ''), payload, signal); } } },
+    connection: { rpc: { call: async (_channel, method, payload, signal) => {
+      calls.push({ method, payload: structuredClone(payload) });
+      const name = method.replace('modelgo.', '');
+      const said = await answer(name, payload, signal);
+      // The order of saving the key, as lib/panel.js keeps it, where the test has no word on it.
+      if (name !== 'keyTurn' || said?.ok === false || Object.keys(said?.value ?? {}).length) return said;
+      return { ok: true, value: payload.step === 'take' ? { turn: keyTurns += 1 } : payload.step === 'store' ? { go: payload.turn === keyTurns } : {} };
+    } } },
     uiConversation: conversation,
     layout: { selectPanel: (id) => nav.push(['selectPanel', id]) },
     uiWorkspace: { startSession: (...args) => nav.push(['startSession', ...args]) },
     // The host's public session list, with the titles a test gives.
-    sessions: { list: { getSnapshot: () => ({ ids: Object.keys(titles ?? {}), byId: Object.fromEntries(Object.entries(titles ?? {}).map(([id, row]) => [id, { id, ...(typeof row === 'string' ? { title: row } : row) }])) }), subscribe: () => () => {} } },
+    sessions: { list: sessionList ?? { getSnapshot: () => ({ ids: Object.keys(titles ?? {}), byId: Object.fromEntries(Object.entries(titles ?? {}).map(([id, row]) => [id, { id, ...(typeof row === 'string' ? { title: row } : row) }])) }), subscribe: () => () => {} } },
     // The host's New Session, when a test gives it (`startSession`).
     ...(workspace ? { uiWorkspace: workspace } : {}),
-    // The host's workspaces, when a test gives them (`initializeDefault`).
+    // The host's public list of workspaces, when a test gives it (or `initializeDefault`).
     ...(workspaces ? { workspaces } : {}),
     // DSH's own events in the page (`connection/reset`).
     on: (name, listener) => { (ownListeners[name] ??= new Set()).add(listener); return () => ownListeners[name].delete(listener); },
@@ -242,5 +257,5 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
   const listening = (name) => remoteListeners[name]?.size ?? 0;
   /** The plugin is taken out of the page: what its effects set up is undone. */
   const dispose = () => { for (const undo of undos.splice(0).reverse()) undo(); };
-  return { slots, definitions, append: conversation.append, calls, nav, mount, dispose, emit, emitOwn, sheets, listening, visible, hidden, onDocument, onWindow, resize, pageListeners };
+  return { ...(expose ? { exposed: window.exposed } : {}), slots, definitions, append: conversation.append, calls, nav, mount, dispose, emit, emitOwn, sheets, listening, visible, hidden, onDocument, onWindow, resize, pageListeners };
 }

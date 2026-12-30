@@ -13,7 +13,9 @@ The usage DSH shows by itself counts tokens, not money (DSH's `TokenUsage` has n
 
 - **Prices** are read from the site's public model catalog, without your key, cached for 6 hours and kept on disk. If they cannot be read, the last prices are used; a model never priced shows no estimate. Chats are never held up.
 - **The formula** is the usage the API returns × ModelGo's published price per million tokens, with input, cache reads, cache writes and output each at their own price. A model priced by context length bills the whole call at the band its prompt (input + cache reads + cache writes) falls in; a model with peak hours is priced by when the call started, in the time zone the catalog gives, at its base prices (input, output, cache reads and cache writes) × the catalog's multiplier. Peak hours apply on the weekdays the catalog names; where it names none, **they apply Monday to Friday**, and public holidays are not treated apart.
-- **Not estimated:** models billed per call, and models that are not billed by tokens such as image, video and speech models, the image tool included.
+- **Not estimated:** models billed per call, and models that are not billed by tokens such as image, video and speech models, the image tool in conversations included. Comparisons of image models and **Draw again** are, as the next point says.
+- **Comparing image models and Draw again** show an approximate price before you click, and every request they send is in the usage statistics. A model billed per image is priced by its size tier. For a model billed by tokens the amount is not known beforehand, so a range is shown, and the finished image is priced by the usage the site reports. Both use the published prices, discounts and peak hours included. If the prices were last read 6 hours ago or more when you open the tab or click, they are read again first: if a price has changed, nothing is sent and the button shows the new one; if they cannot be read, or not within 8 seconds, nothing is sent either and the page says why. **A price change less than 6 hours after the last reading goes unnoticed**: the button still shows the old price, and ModelGo charges the new one. A request refused outright is recorded at $0; one that was cut off, timed out, was cancelled or was refused over its content may have been charged, and is recorded with its cost unknown. Images made in conversations are not in the usage statistics yet; the page says so when it has comparisons to show.
+- **Reading pictures** ([Pictures for models that cannot see](features.en.md#pictures-for-models-that-cannot-see), off by default) takes calls of its own, estimated at the price of the model that looks: they are added to the turn's cost and listed under that model in **Usage**.
 - Estimates appear in three places: the amount beside **Usage** in the toolbar under a reply (on its own line below the reply where DSH has no such toolbar), the session's **ModelGo** tab, and the **Usage** tab of the **ModelGo** page in the left sidebar. Select the amount to see how the turn's cost is made up, each call, and the conversation so far. The **Models** tab gives every model's input / output price and discount; one without a price says "no price".
 - **Discounts:** the badge beside each model on the Models tab is ModelGo's actual price ÷ the comparison price, on whichever of input and output saves less, at the usual (off-peak) price. Rounding: the ratio is first read to 0.1% (to the nearest, as catalog prices have four decimals), then rounded up to a whole percent: 0.26661 reads as 26.7%, rounds up to 27% and shows as 73% off. The first step moves the ratio by at most 0.05 percentage points; the second only ever makes the discount shown smaller. The comparison price is the pre-promotion price in the ModelGo catalog, and it goes by one of two names, shown on hover or focus of the discount badge:
   - **Official price:** checked against the vendor's published price before a release, and the same. The data file keeps, per model, **the vendor's figures**, their currency and the day they were checked: input and output apart, and the cache-read price where there is one. The comparison price, the discount (Models tab and picker), "Saved vs. official" and Insight all go by one rule:
@@ -33,7 +35,7 @@ The usage DSH shows by itself counts tokens, not money (DSH's `TokenUsage` has n
 
 - **Each model is charged once**, for its own input and output tokens: three models are three charges. Nothing is spent before you click send, and a failed request is not sent again by itself.
 - **The estimate before you send is a range.** The low end is a short answer of 300 tokens, the high end one that uses the whole limit you chose, thinking included. It uses current public ModelGo prices, discounts and peak hours included. If a price changes before you click, nothing is sent and the button shows the new one for you to check.
-- **How recent the prices are.** Public prices are read again every 6 hours. When you open the tab or click send and the last reading is 6 hours old, they are read first, for up to 5 seconds; if the new prices cannot be read, nothing is sent and the page says why. So a change made within the last 6 hours may go unnoticed: the estimate then uses the old price and the charge the new one.
+- **How recent the prices are.** Public prices are read again every 6 hours. When you open the tab or click send and the last reading is 6 hours old, they are read first, for up to 8 seconds; if the new prices cannot be read, nothing is sent and the page says why. So a change made within the last 6 hours may go unnoticed: the estimate then uses the old price and the charge the new one.
 - **When the estimate may be low.** For a model priced by service tier the lowest tier is used, and for one priced by prompt length the band for short questions. If you choose such a model, a note below the button names it.
 - **Afterwards** the cost is worked out from the usage the API reports. Each model is one entry on the **Usage** tab, marked “answer comparison”.
 - **Stopping, closing the page and quitting:**
@@ -45,7 +47,7 @@ The usage DSH shows by itself counts tokens, not money (DSH's `TokenUsage` has n
 
 ## The usage dashboard
 
-**ModelGo** in the left sidebar opens on the **Usage** tab once a key is set. It adds up every call this computer made through ModelGo. With nothing recorded yet, it shows how to start and a **New session** button. Once there are records it looks like this:
+**ModelGo** in the left sidebar opens on the **Usage** tab once a key is set. It adds up every call this computer made through ModelGo. With nothing recorded yet, it shows two buttons, **Chat with …** and **Choose another model** (see [Which model a first conversation uses](#which-model-a-first-conversation-uses)). Once there are records it looks like this:
 
 <img alt="The Usage tab of the ModelGo page, last 7 days: the Voice call card at the top, switched off; then the saving against official prices, then estimated cost, tokens, calls, cache hits and what the cache saved; below, the Token Activity cells, laid out over 12 months with records for the last 13 weeks, then the usage trend and the split by model" src="images/screenshot-usage-en.png" width="100%">
 
@@ -68,6 +70,21 @@ The usage DSH shows by itself counts tokens, not money (DSH's `TokenUsage` has n
 <img alt="A custom range on the ModelGo usage dashboard: Custom is selected, with From and To date fields; under them, only the last 90 days can be chosen because older records are deleted; the totals and the chart cover the chosen days" src="images/screenshot-usage-range-en.png" width="100%">
 
 <img alt="Request performance: average first output, average duration, output speed and failure rate; a bar for the response time breakdown (first output wait, reasoning, text generation, tool arguments, other); then a table of each model with its average, P50 and P95 first output, output speed, failure rate and calls" src="images/screenshot-usage-timing-en.png" width="100%">
+
+## Which model a first conversation uses
+
+**Chat with …** uses your current default model if it is in the model list now and can chat. If that cannot be confirmed, it uses a recommended one: the best scored of those that set little aside for a usual first question in a new session. Where a small balance can be read, those it covers come first; if it covers none, the cheapest is used, a line beside the button says that the balance may not cover it, and it is not made the default by itself. The page then says that clicking changes your default model. If no recommended model can be used, the button is **Choose models** instead.
+
+The plugin makes that recommended model the default for new sessions by itself, at most once per profile, when all of this is true:
+
+- You just saved a key on the page, just opened DSH’s chat page, or came back from **Top up** and the page has just seen your available balance go up. Starting DSH alone, the SDK and command-line calls never do it.
+- The default model is still the one DSH ships with, and the plugin has not seen you change it.
+- The model list was just read with the current key, and ModelGo is not switched off.
+- Besides ModelGo, DSH has only its own providers, none with a key or signed in. If another plugin brings a provider, whether or not it works now, nothing is set. If one of DSH’s own cannot be checked, it is checked again a few seconds later, and then left alone.
+
+It is usually set about a second after the page opens. In DSH’s **New session**, wait until the model name shows beside the message box before you send; a message sent earlier fails and is not sent again. Where nothing was set, start with the button on the ModelGo page.
+
+After that it is never set again, whether you change it or clear it. The plugin sees only the present settings: a model you chose and cleared before installing it cannot be noticed, nor can a provider that another plugin adds only after the check. When you remove the key or the plugin, this default stays in DSH; change it in the model picker.
 
 ## The session's ModelGo tab
 

@@ -34,7 +34,7 @@ export const SOUND = Buffer.alloc(15360).toString('base64');
  * @param options.limitMs - every connection is cut this long after it was opened, without a word.
  * @param options.behave - `(link, clock)`, for each connection: a server that acts by itself ({@link listener}).
  */
-export function startCall({ limitMs = 0, behave, openMs = 0, refuse = () => undefined, idleMs = 90_000, lang = 'zh', accept = true, stops = true, background, quick, quickOn } = {}) {
+export function startCall({ limitMs = 0, behave, openMs = 0, refuse = () => undefined, idleMs = 90_000, lang = 'zh', accept = true, stops = true, background, quick, quickOn, silent = false } = {}) {
   const clock = new Clock();
   const links = [];
   const out = [];
@@ -100,6 +100,8 @@ export function startCall({ limitMs = 0, behave, openMs = 0, refuse = () => unde
     id: 'c1', lang, connect, task, idleMs, now: clock.now, timers: clock, stopTask: () => dsh.cancel(), onCost: (cost) => costs.push(cost), ...(quick ? { quick } : {}), ...(quickOn ? { quickOn } : {}),
     emit: (message) => {
       out.push(message);
+      // The page answers at once, as one whose microphone is as the Host has it; `silent`: it does not.
+      if (message.t === 'check' && !silent) call.checked(message.n, call.muted, call.turn);
       if (message.t === 'do' && accept) { dsh.take(message.requestId, message.text); if (message.mode === 'steer') dsh.join(); else if (task.turn === undefined) dsh.begin(); }
     },
   });

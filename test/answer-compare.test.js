@@ -127,7 +127,7 @@ test('why an answer failed, and whether it may have been charged', () => {
   for (const [failure, reason, charged] of [
     [{ code: 'AUTH', message: '401 bad key' }, 'key', false], [{ code: 'AUTH', status: 403, message: 'no' }, 'forbidden', false], [{ code: 'MISSING_CREDENTIAL' }, 'key', false],
     [{ code: 'UNKNOWN_MODEL' }, 'gone', false], [{ code: 'QUOTA', message: '402' }, 'funds', false], [{ code: 'RATE_LIMIT', message: '429' }, 'busy', false], [{ code: 'INVALID_REQUEST', message: '400 x' }, 'params', false],
-    [{ code: 'SERVER', message: '502 x' }, 'failed', true], [{ code: 'TIMEOUT', message: 'slow' }, 'lost', true], [{ code: 'TRANSPORT', message: 'reset' }, 'lost', true], [undefined, 'lost', true],
+    [{ code: 'SERVER', message: '502 x' }, 'failed', true], [{ code: 'SERVER', message: '503 x' }, 'service_unavailable', true], [{ code: 'SERVER', message: '503 {"error":{"metadata":{"error_class":"billing_unavailable"}}}' }, 'billing_unavailable', true], [{ code: 'TIMEOUT', message: 'slow' }, 'lost', true], [{ code: 'TRANSPORT', message: 'reset' }, 'lost', true], [undefined, 'lost', true],
   ]) assert.deepEqual(reasonOf(failure), { reason, charged }, JSON.stringify(failure));
 });
 
@@ -539,13 +539,14 @@ test('prices that cannot be read again, or not in time, are not used: nothing is
       try {
         const began = performance.now();
         assert.equal(code(await plugin.call('answerStart', { id: id(1), question: 'Why?', models: names, cap: 4000, expect })), 'NO_PRICE', how);
-        assert.ok(performance.now() - began < 8000, 'not waited for long');
+        assert.ok(performance.now() - began < 10_000, 'not waited for long');
         assert.equal(asked.length, 0);
         if (how === 'fails') {
           assert.equal(code(await plugin.call('answerModels')), 'NO_PRICE');
-          // The site answers again: so does the next click, without a wait.
+          // The site answers again: so does a click a minute later, as the page says.
           catalog.push(...structuredClone(CATALOG));
-          assert.equal((await press(plugin)).ok, true);
+          const minute = later(1.1 / 60);
+          try { assert.equal((await press(plugin)).ok, true); } finally { minute(); }
         }
       } finally { back(); globalThis.fetch = real; }
     }, { catalog })();

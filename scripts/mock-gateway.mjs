@@ -118,7 +118,7 @@ const IMAGE_PROTOCOL = { 'gpt-image-2': ['openai_images', 'openai_images_edits']
 const TOPUP = 'Your available balance cannot cover this request. Add funds or reduce the request size, then retry. Top up at https://console.modelgo.ai/billing?from=api_reservation_exceeds_funds';
 const BUDGET = 'This request exceeds the configured budget. Adjust the budget in the console or contact your administrator.';
 const BALANCE = { error_class: 'billing_insufficient', app_error_id: 4021, error_code: 'TENANT_BALANCE_INSUFFICIENT', block_layer: 'tenant_billing' };
-/** The gateway's refusals for want of money: what it says, and `error.metadata`. All are HTTP 402, before any model is called. */
+/** Sample refusals, by name: the message, `error.metadata`, and the HTTP status where that is not 402. */
 export const REFUSALS = {
   billing_insufficient: [TOPUP, BALANCE],
   reservation_exceeds_funds: [TOPUP, { ...BALANCE, reason: 'reservation_exceeds_funds' }],
@@ -127,6 +127,8 @@ export const REFUSALS = {
   workspace_budget_limit_reached: [BUDGET, { error_class: 'workspace_budget_limit_reached', app_error_id: 4023, error_code: 'WORKSPACE_BUDGET_LIMIT_REACHED' }],
   key_budget_limit_reached: [BUDGET, { error_class: 'key_budget_limit_reached', app_error_id: 4025, error_code: 'KEY_BUDGET_LIMIT_REACHED' }],
   api_key_limit_reached: [BUDGET, { error_class: 'api_key_limit_reached', app_error_id: 4022 }],
+  billing_unavailable: ['Billing is temporarily unavailable. Please try again later.', { error_class: 'billing_unavailable', app_error_id: 5033 }, 503],
+  service_unavailable: ['Service temporarily unavailable.', {}, 503],
 };
 
 /**
@@ -146,10 +148,13 @@ export const REFUSALS = {
  * @param options.gemini - the whole answer to a Gemini image request, instead of one with a picture.
  * @param options.unlisted - `{ id: protocols }`: models it answers for that its list does not name.
  * @param options.chat - `(body) => undefined | { text } | { call: { name, args } }`, or a promise of it: what a Chat Completions request gets, instead of the usual reply.
- * @param options.refuse - () => why to refuse chats (402), a name in {@link REFUSALS}, or undefined.
- * @returns the origin, every request seen so far, and a close function.
+ * @param options.onList - called as the model list is asked for; an HTTP status it answers with is the refusal sent instead.
+ * @param options.refuse - (body) => why to refuse chats, a name in {@link REFUSALS}, or undefined.
+ * @param options.image - `(body, model) => undefined | { status, body } | { hangUp: true } | { usage, width, height }`, or a promise of it: how one image request
+ *   ends, instead of the usual picture; the last kind is a picture of that size, with the tokens it took.
+ * @returns the origin, every request seen so far, a close function, and one that also ends what is still being answered (`drop`).
  */
-export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-sonnet-5'], imageDelayMs = 0, catalog = CATALOG, catalogDelayMs = 0, hidden = [], hiddenDelayMs = 0, usage = { input: 5, cached: 0, output: 3 }, thinkMs = 0, listing = {}, keyInfo, refuse, gemini, unlisted = {}, chat } = {}) {
+export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-sonnet-5'], imageDelayMs = 0, catalog = CATALOG, catalogDelayMs = 0, hidden = [], hiddenDelayMs = 0, usage = { input: 5, cached: 0, output: 3 }, thinkMs = 0, listing = {}, onList, keyInfo, refuse, gemini, unlisted = {}, chat, image } = {}) {
   const offered = (id) => unlisted[id] ?? protocolsOf(id);
   const seen = [];
   const server = http.createServer(async (req, res) => {
@@ -184,20 +189,32 @@ export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-so
       res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'private, no-store', ...headers });
       return res.end(JSON.stringify(answer));
     }
-    const refused = req.method === 'POST' && ['/v1/chat/completions', '/v1/messages'].includes(route) ? refuse?.() : undefined;
+    const refused = req.method === 'POST' && ['/v1/chat/completions', '/v1/messages'].includes(route) ? refuse?.(payload) : undefined;
     if (refused) {
-      const [message, metadata] = REFUSALS[refused];
-      const error = { message, code: 402, metadata: { request_id: 'gw_mock', ...metadata } };
-      return json(res, 402, route === '/v1/messages'
-        ? { type: 'error', error: { type: 'billing_error', ...error }, request_id: 'gw_mock' }
-        : { error: { type: 'insufficient_quota', param: null, ...error }, trace_id: 'mock' });
+      const [message, metadata, status = 402] = REFUSALS[refused];
+      const error = { message, code: status, metadata: { request_id: 'gw_mock', ...metadata } };
+      return json(res, status, route === '/v1/messages'
+        ? { type: 'error', error: { type: status === 402 ? 'billing_error' : 'api_error', ...error }, request_id: 'gw_mock' }
+        : { error: { type: status === 402 ? 'insufficient_quota' : 'server_error', param: null, ...error }, trace_id: 'mock' });
     }
     if (req.method === 'GET' && route === '/v1/models') {
+      const status = await onList?.();
+      if (status) return json(res, status, { error: { code: status, message: 'refused' } });
       return json(res, 200, { object: 'list', data: [...models.map((id) => ({ ...item(id), ...listing[id] })), ...Object.keys(IMAGE_PROTOCOL).map(imageItem), { ...item('text-embedding-3-large'), output_modalities: ['embedding'] }] });
     }
     const endpoints = route.match(/^\/v1\/models\/([^/]+)\/endpoints$/);
     if (req.method === 'GET' && endpoints) {
       return json(res, 200, { object: 'list', model: endpoints[1], data: offered(endpoints[1]).map((code) => ({ code })) });
+    }
+    const drawing = req.method === 'POST' && (/^\/v1\/(images\/generations|modelgo\/images)$/.test(route) || route.endsWith(':generateContent'));
+    const drawn = drawing ? await image?.(payload, payload.model ?? /models\/([^/]+):/.exec(route)?.[1]) : undefined;
+    if (drawn?.hangUp) return req.socket.destroy();
+    if (drawn?.status) return json(res, drawn.status, drawn.body ?? {});
+    if (drawn) {
+      const picture = samplePng(drawn.width, drawn.height).toString('base64');
+      return json(res, 200, route.endsWith(':generateContent')
+        ? { candidates: [{ content: { parts: [{ inlineData: { mimeType: 'image/png', data: picture } }] }, finishReason: 'STOP' }], usageMetadata: drawn.usage }
+        : { created: 1795395612, data: [{ b64_json: picture }], ...(drawn.usage ? { usage: drawn.usage } : {}) });
     }
     if (req.method === 'POST' && offered(route.match(/^\/v1beta\/models\/([^/]+):generateContent$/)?.[1] ?? '').includes('gemini_generate_content_managed')) {
       if (gemini) return json(res, 200, gemini);
@@ -283,7 +300,7 @@ export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-so
     return json(res, 404, { error: { code: 404, message: `no mock for ${req.method} ${route}` } });
   });
   await new Promise((resolve) => server.listen(port, '127.0.0.1', resolve));
-  return { origin: `http://127.0.0.1:${server.address().port}`, seen, close: () => server.close() };
+  return { origin: `http://127.0.0.1:${server.address().port}`, seen, close: () => server.close(), drop: () => server.closeAllConnections(), server };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
