@@ -35,11 +35,16 @@ const withPlugin = (vision, run, { llm } = {}) => async () => {
     yield { type: 'usage', usage: { inputTokens: 100, outputTokens: 20 } };
     yield { type: 'finish', reason: { kind: 'stop' } };
   };
-  it.ready = async () => {
-    const { inner } = await plugin.adapter.bind('modelgo');
+  // The inner adapter is built anew whenever something it stands on changes, such as prices that come in late: each one gets the wire.
+  const { adapter } = plugin;
+  const bind = adapter.bind.bind(adapter);
+  adapter.bind = async (...args) => {
+    const bound = await bind(...args);
+    const { inner } = bound;
     inner.stream = wire;
     inner.resolveModel = async (provider, id) => ({ provider, id, name: id, inputModalities: id === BLIND ? ['text'] : ['text', 'image'], reasoning: { efforts: [{ id: 'off' }, { id: 'high' }] } });
     inner.prepareCall = async (provider, id) => ({ model: await inner.resolveModel(provider, id), stream: wire });
+    return bound;
   };
   it.ask = async (options, prepared = true) => {
     const all = { provider: 'modelgo', model: BLIND, sessionId: 's', ...options };
@@ -51,7 +56,6 @@ const withPlugin = (vision, run, { llm } = {}) => async () => {
   it.sees = async () => Object.fromEntries((await plugin.adapter.listModels('modelgo')).map((m) => [m.id, m.inputModalities.includes('image')]));
   // The page has been opened: every plugin has loaded.
   if (vision?.enabled) await plugin.call('vision');
-  await it.ready();
   try { await run(it); } finally { await plugin.dispose(); gateway.close(); }
 };
 let n = 0;
