@@ -80,7 +80,7 @@ export MODELGO_API_KEY=mgk_...
 | 💰 **Balance and quota** | See the account balance, what this key can still spend, and its budgets. |
 | 🔎 **See where tokens and time go** | The **Insight** tab adds up every DSH session on this computer, whatever the provider, and estimates what ModelGo would save. Read on this computer only, never uploaded. |
 | 📋 **Keep the picker short** | Switch models on or off, search and rename them on the **Models** tab; changes apply at once. |
-| 🎯 **Decide which model to use** | **Pick by use** recommends up to three models each for coding, everyday questions, long documents and more. |
+| 🎯 **Decide which model to use** | **Pick by use** recommends up to three models each for coding, everyday questions, long documents and more. You can also have 2–3 models answer one question side by side, charged by use. |
 | 🧮 **Know roughly what you spend** | Each answer shows its estimated cost, and the **Usage** tab adds it up by day, model and project. |
 | ⏰ **Avoid peak-hour prices** | Tells you when the conversation's model is in peak hours, and which models cost less right now. |
 | 🎨 **Generate images in a conversation** | Turn it on in the **Images** tab, then ask for a picture; off by default, and **every image is charged**. You can also have 2–3 models draw one prompt and compare them side by side. |

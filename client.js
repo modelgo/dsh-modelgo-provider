@@ -568,6 +568,7 @@ window.__ModuleLoader__.load({
       cmpDismiss: '收起',
       cmpTook: (s) => `${s} 秒`,
       cmpAbt: (price) => `约 ${price}`,
+      cmpHeld: '请先看一眼新价格，按钮马上可以点。',
       cmpNoCost: '费用未知',
       cmpCancelled: '已取消。',
       cmpInterrupted: 'DSH 停止或插件重新加载，这张没有等到结果。',
@@ -756,7 +757,7 @@ window.__ModuleLoader__.load({
       usageUnpricedShort: (n) => `${n} 次未定价`,
       usageRulesNoPrice: '缺少定价数据，暂无法判断计费档位。',
       usageRulesSome: (n) => `已定价调用均按基础价计费，另有 ${n} 次调用缺少定价。`,
-      usagePurpose: { 'session-title': '生成标题', compaction: '压缩上下文', 'modelgo-vision': '看图', 'image-compare': '生图对比', 'image-again': '再画一次' },
+      usagePurpose: { 'session-title': '生成标题', compaction: '压缩上下文', 'modelgo-vision': '看图', 'image-compare': '生图对比', 'image-again': '再画一次', 'answer-compare': '回答对比' },
       usageImages: (n) => `含 ${n} 次在插件页发起的生图（对比和再画一次）。对话里生成的图片没有计入，实际花费会更高。`,
       eyes: {
         name: '让不会看图的模型也能看图', title: '看图：',
@@ -1417,6 +1418,7 @@ window.__ModuleLoader__.load({
       cmpDismiss: 'Close results',
       cmpTook: (s) => `${s} s`,
       cmpAbt: (price) => `about ${price}`,
+      cmpHeld: 'Check the new price first. The button is back in a moment.',
       cmpNoCost: 'cost unknown',
       cmpCancelled: 'Cancelled.',
       cmpInterrupted: 'DSH stopped or the plugin was reloaded before this image arrived.',
@@ -1605,7 +1607,7 @@ window.__ModuleLoader__.load({
       usageUnpricedShort: (n) => `${n} unpriced`,
       usageRulesNoPrice: 'Pricing data is unavailable for this period.',
       usageRulesSome: (n) => `All priced calls used base rates. ${n} ${n === 1 ? 'call lacks' : 'calls lack'} pricing data.`,
-      usagePurpose: { 'session-title': 'session title', compaction: 'compaction', 'modelgo-vision': 'reading a picture', 'image-compare': 'image comparison', 'image-again': 'image drawn again' },
+      usagePurpose: { 'session-title': 'session title', compaction: 'compaction', 'modelgo-vision': 'reading a picture', 'image-compare': 'image comparison', 'image-again': 'image drawn again', 'answer-compare': 'answer comparison' },
       usageImages: (n) => `Includes ${n} image ${n === 1 ? 'request' : 'requests'} from the Images tab (comparisons and redraws). Images made in chat are not counted, so the real cost of images is higher.`,
       eyes: {
         name: 'Pictures for models that cannot see', title: 'Pictures: ',
@@ -2144,6 +2146,7 @@ window.__ModuleLoader__.load({
       cmpDismiss: '結果を閉じる',
       cmpTook: (s) => `${s} 秒`,
       cmpAbt: (price) => `約 ${price}`,
+      cmpHeld: '新しい価格をご確認ください。ボタンはすぐに押せます。',
       cmpNoCost: '費用不明',
       cmpCancelled: 'キャンセルしました。',
       cmpInterrupted: 'DSH の停止またはプラグインの再読み込みにより、この画像を受け取れませんでした。',
@@ -2305,6 +2308,7 @@ window.__ModuleLoader__.load({
       cmpDismiss: '결과 닫기',
       cmpTook: (s) => `${s}초`,
       cmpAbt: (price) => `약 ${price}`,
+      cmpHeld: '새 가격을 먼저 확인하세요. 버튼은 곧 누를 수 있습니다.',
       cmpNoCost: '비용 알 수 없음',
       cmpCancelled: '취소했습니다.',
       cmpInterrupted: 'DSH가 중지되었거나 플러그인이 다시 로드되어 이 이미지를 받지 못했습니다.',
@@ -2972,7 +2976,7 @@ window.__ModuleLoader__.load({
       const old = document.getElementById('mgo-card-styles');
       const style = old ?? document.createElement('style');
       style.id = 'mgo-card-styles';
-      style.textContent = CSS + GLASS_CSS + NEWS_CSS + PANEL_CSS;
+      style.textContent = CSS + GLASS_CSS + NEWS_CSS + PANEL_CSS + ANSWER_CSS;
       if (!old) document.head.appendChild(style);
     };
 
@@ -4504,6 +4508,36 @@ window.__ModuleLoader__.load({
       return { ...state, load, refresh };
     }
 
+    /** How long a price that has just changed stays on a button before the button can be pressed: longer than a double click. */
+    const PRICE_SEEN_MS = 1200;
+    /**
+     * The button that spends, held back after a click that was refused because its price or its models had changed: until the new
+     * price is there and has been on screen for a moment. Else the second half of a double click would accept it unseen.
+     * @param read - when the prices on screen were read; undefined while there are none to rely on.
+     * @param models - the chosen models, as one text: after one was gone, another choice brings another price.
+     */
+    function usePriceSeen(read, models) {
+      const [held, setHeld] = useState(undefined);
+      const now = useRef(read);
+      now.current = read;
+      const gone = useRef(undefined);
+      useEffect(() => { if (gone.current !== undefined && gone.current !== models) { gone.current = models; setHeld({}); } }, [models]);
+      useEffect(() => {
+        if (!held || read === undefined || held.old === read) return undefined;
+        const timer = setTimeout(() => setHeld(undefined), PRICE_SEEN_MS);
+        return () => clearTimeout(timer);
+      }, [held, read]);
+      return {
+        held: held !== undefined,
+        refused(code) {
+          if (!['PRICE_CHANGED', 'MODEL_GONE'].includes(code)) return;
+          gone.current = code === 'MODEL_GONE' ? models : undefined;
+          setHeld({ old: now.current });
+        },
+        started() { gone.current = undefined; },
+      };
+    }
+
     /** What stands in for a tab's content while there is none. */
     function Pending({ t, state }) {
       if (!state.error) return h('p', { className: 'mgo-empty', role: 'status' }, t.loading);
@@ -5470,21 +5504,28 @@ window.__ModuleLoader__.load({
       // Until the user chooses: the three that cost least, as long as they are offered.
       const cheapest = () => [...priced].sort((a, b) => a.quotes[shape].high - b.quotes[shape].high).slice(0, COMPARE_MAX).map((model) => model.id);
       const chosen = (picked ?? cheapest()).filter((id) => quoteOf(id));
+      const seen = usePriceSeen(state.busy || state.error || data?.pricesUnread ? undefined : state.at, chosen.join());
+      // Drawing again was refused for its price: the next one a picture shows is new.
+      const againMoved = useRef(false);
       const text = prompt.trim();
       const quotes = chosen.map(quoteOf);
       const total = quotes.length && quotes.every((quote) => quote.currency === quotes[0].currency)
         ? quotes.reduce((sum, quote) => ({ ...sum, low: sum.low + quote.low, high: sum.high + quote.high + (quote.perChar ?? 0) * text.length }), { currency: quotes[0].currency, low: 0, high: 0 }) : undefined;
       const start = async (payload) => {
-        if (busy || run?.running) return false;
+        if (busy || run?.running || (seen.held && !payload.again)) return false;
         setBusy(true);
         setMessage(undefined);
         try {
           const answer = await call('imageRunStart', { ...payload, id: newRunId() });
           setLost(false);
           setRun(answer);
+          seen.started();
+          againMoved.current = false;
           return true;
         } catch (error) {
           setMessage(t.cmpFail[error?.code] ?? (error?.code ? t.loadFailed(describe(t, error)) : t.cmpStartLost));
+          seen.refused(error?.code);
+          if (payload.again && error?.code === 'PRICE_CHANGED') againMoved.current = true;
           // The price or the models moved, or it may have started after all: shown as they are now.
           void state.load();
           return false;
@@ -5492,7 +5533,7 @@ window.__ModuleLoader__.load({
       };
       return {
         state, data, enabled, models, priced, quoteOf, chosen, total, prompt, setPrompt, shape, setShape, run, busy, lost, message,
-        available: data?.available === true,
+        available: data?.available === true, held: seen.held, againMoved,
         toggle: (on) => {
           setWanted(on);
           setMessage(undefined);
@@ -5563,8 +5604,8 @@ window.__ModuleLoader__.load({
           h('div', { className: 'mgo-cmp-shapes', role: 'group', 'aria-label': t.cmpShape }, ['square', 'landscape', 'portrait'].map((id) => h('button', {
             key: id, type: 'button', 'aria-pressed': shape === id, disabled: working, onClick: () => compare.setShape(id),
           }, h('i', { className: id, 'aria-hidden': true }), t.cmpShapes[id]))),
-          need ? h('span', { className: 'mgo-note' }, need) : null,
-          h('button', { type: 'button', className: 'mgo-btn primary', disabled: working || Boolean(need) || !total, onClick: compare.compare },
+          need ? h('span', { className: 'mgo-note' }, need) : compare.held ? h('span', { className: 'mgo-note' }, t.cmpHeld) : null,
+          h('button', { type: 'button', className: 'mgo-btn primary', disabled: working || Boolean(need) || !total || compare.held, onClick: compare.compare },
             busy ? t.cmpStarting : total && chosen.length > 1 ? t.cmpGo(chosen.length, priceRange(total, true)) : t.cmpGoIdle)),
         h('p', { key: 'once', className: 'mgo-note' }, t.cmpOnce),
       ];
@@ -5595,6 +5636,13 @@ window.__ModuleLoader__.load({
       const [busy, setBusy] = useState(false);
       const [missing, setMissing] = useState(false);
       useEffect(() => { setCopied(false); setAsking(false); setFailed(false); setMissing(false); dialog.current?.showModal(); }, [file]);
+      // After a refusal the new price is looked at first, from when it is here.
+      const [held, setHeld] = useState(() => compare.againMoved.current);
+      useEffect(() => {
+        if (!held || waiting) return undefined;
+        const timer = setTimeout(() => { compare.againMoved.current = false; setHeld(false); }, PRICE_SEEN_MS);
+        return () => clearTimeout(timer);
+      }, [held, waiting]);
       const close = () => dialog.current?.close();
       const remove = async () => {
         setBusy(true);
@@ -5609,7 +5657,7 @@ window.__ModuleLoader__.load({
             h('button', { type: 'button', className: 'mgo-btn', onClick: async () => setCopied(await copyText(record.prompt)) }, copied ? t.copied : t.artCopy)),
           h('p', null, record.prompt),
           h('p', { className: 'mgo-note' }, facts.filter(Boolean).join(' · '))) : missing ? null : h('p', { className: 'mgo-note' }, t.hisNone),
-        record ? h('p', { className: 'mgo-note' }, waiting ? t.loading : !again ? t.hisAgainOff : record.quote ? t.hisAgainNote : t.hisAgainNo) : null,
+        record ? h('p', { className: 'mgo-note' }, waiting ? t.loading : !again ? t.hisAgainOff : record.quote ? (held ? t.cmpHeld : t.hisAgainNote) : t.hisAgainNo) : null,
         asking ? h('p', { className: 'mgo-notice' }, t.hisDeleteNote) : null,
         failed ? h('p', { className: 'mgo-notice bad', role: 'alert' }, t.hisDeleteFail) : null,
         h('div', { className: 'mgo-row mgo-img-actions' },
@@ -5617,7 +5665,7 @@ window.__ModuleLoader__.load({
           missing ? null : h('a', { className: 'mgo-link', href: imageURL(file), download: file }, t.download),
           missing && !record ? null : h('button', { type: 'button', className: 'mgo-btn danger', disabled: busy, onClick: () => (asking ? void remove() : setAsking(true)) }, asking ? t.hisDeleteSure : t.hisDelete),
           asking ? h('button', { type: 'button', className: 'mgo-btn', onClick: () => setAsking(false) }, t.cancel) : null,
-          record?.quote && again && !asking ? h('button', { type: 'button', className: 'mgo-btn primary', disabled: compare.busy || Boolean(compare.run?.running), onClick: () => { close(); void compare.again(file, record.quote); } }, t.hisAgain(priceRange(record.quote, true))) : null,
+          record?.quote && again && !asking ? h('button', { type: 'button', className: 'mgo-btn primary', disabled: held || compare.busy || Boolean(compare.run?.running), onClick: () => { close(); void compare.again(file, record.quote); } }, t.hisAgain(priceRange(record.quote, true))) : null,
           asking ? null : h('button', { type: 'button', className: 'mgo-btn', onClick: close }, t.closeImage)));
     }
 
@@ -5877,6 +5925,7 @@ window.__ModuleLoader__.load({
     const panelIcons = {
       setup: 'M8 2v12M2 8h12', usage: 'M3 13V8M8 13V2M13 13V6', insight: 'M7 2a5 5 0 1 0 0 10A5 5 0 1 0 7 2M10.6 10.6 14 14M5 8.5V7M7 8.5V5M9 8.5V6.2',
       models: 'M1 5l7-3.6L15 5 8 8.6zM1 8l7 3.6L15 8M1 11l7 3.6 7-3.6',
+      answers: 'M2 2.5h4.5v8H4l-2 2zM9.5 2.5H14v10l-2-2H9.5z',
       image: 'M3 2h10q1 0 1 1v10q0 1-1 1H3q-1 0-1-1V3q0-1 1-1M2 12l4-4 3 3 2-2 3 3M10 5.5h.3',
     };
     function Scene({ setup }) {
@@ -6373,6 +6422,8 @@ window.__ModuleLoader__.load({
         return () => { left = true; };
       }, [pricesState.busy, pricesState.at]);
       const prices = { ...pricesState, value: useRenewedPrices(pricesState, call), byUse: pricesOk && !apart ? pricesState.value.byUse : undefined, reload: () => { freshPrices.current = true; setPriceVersion((n) => n + 1); } };
+      const answers = useAnswers(t, call);
+      // A comparison that ended: the usage figures have new calls in them.
       const facts = useKeyFacts(call, version);
       const { account, funds, refused } = facts;
       // Another credential than the one read before, and it was not saved here: set, replaced or removed elsewhere, or
@@ -6473,7 +6524,8 @@ window.__ModuleLoader__.load({
             h(CheckPanel, { key: 'check', t, call, version, active: checking && tab === 'usage', onDone: () => { void k.check(); void models.refresh(); } }),
             h(UpdateSettings, { key: 'updates', t, call, allowed: updateAllowed }))]],
         ['insight', t.tabInsight, () => h(InsightPanel, { t, call, active: tab === 'insight' })],
-        ['models', t.tabModels, () => [h(VoiceHint, { key: 'voice', t, onOpen: openVoiceCard }), h(EyesCard, { key: 'eyes', t, call, version, prices: prices.value }), h(ModelsPanel, { key: 'models', t, left: facts.left, models, prices, fresh: freshValue, call, focus, onImages: () => { setTab('image'); document.getElementById('mgo-tab-image')?.focus(); } })]],
+        ['models', t.tabModels, () => [h(VoiceHint, { key: 'voice', t, onOpen: openVoiceCard }), h(EyesCard, { key: 'eyes', t, call, version, prices: prices.value }), h(AnswerCard, { key: 'answers', t, answers, onOpen: () => { setTab('answers'); document.getElementById('mgo-tab-answers')?.focus(); } }), h(ModelsPanel, { key: 'models', t, left: facts.left, models, prices, fresh: freshValue, call, focus, onImages: () => { setTab('image'); document.getElementById('mgo-tab-image')?.focus(); } })]],
+        !setup && answers.info?.available && answers.info.enabled ? ['answers', (t === ZH ? ANSWER_CARD.zh : ANSWER_CARD.en).tab, () => h(AnswerPanel, { t, call, version, active: picked === 'answers', initial: answers.info.run, onEnd: () => setSpent((n) => n + 1) })] : null,
         image.data && !image.data.available ? null : ['image', t.tabImage, () => h(ImagePanel, { t, image, call, version, onSpent: () => setSpent((n) => n + 1), active: picked === 'image', prices: prices.value, fresh: freshValue })],
       ].filter(Boolean);
       // Without a key the page opens on setting one; with one, on usage.
@@ -9188,10 +9240,12 @@ window.__ModuleLoader__.load({
       // What happened to the switch: the host also keeps the model as the default
       // for new sessions, so a success says so, as the peak hint does.
       const [outcome, setOutcome] = useState(undefined);
-      useEffect(() => forOpened(sessionId, () => selectModelCall && pendingStart, () => { pendingStart = undefined; }, ({ model }) => {
+      useEffect(() => forOpened(sessionId, () => (selectModelCall || pendingStart?.note) && pendingStart, () => { pendingStart = undefined; }, ({ model, note }) => {
+        // `note`: what the page had to say about this conversation is said here, as the page itself is out of sight by now.
+        if (!selectModelCall) { setOutcome({ note }); return; }
         Promise.resolve().then(() => selectModelCall({ sessionId, provider: ROUTE, model })).then(
-          (result) => setOutcome({ ok: result?.ok !== false, model }),
-          () => setOutcome({ ok: false, model }),
+          (result) => setOutcome({ ok: result?.ok !== false, model, note }),
+          () => setOutcome({ ok: false, model, note }),
         );
       }), [sessionId]);
       // A conversation nothing was sent in has no header yet, so the voice call hears of it here.
@@ -9207,7 +9261,7 @@ window.__ModuleLoader__.load({
       }, [sessionId]);
       if (!outcome) return here !== undefined && here === sessionId ? h(CallHere, { t, sessionId, onClose: () => setHere(undefined) }) : null;
       return h(DockNotice, { t, ok: outcome.ok, onClose: () => setOutcome(undefined) },
-        outcome.ok ? t.startDone(outcome.model) : t.startFailed(outcome.model));
+        outcome.note ? `${outcome.note} ` : null, outcome.model === undefined ? null : outcome.ok ? t.startDone(outcome.model) : t.startFailed(outcome.model));
     }
 
     /** In a conversation opened for a voice call that the host did not name: the call starts with a click here. */
@@ -11386,6 +11440,531 @@ window.__ModuleLoader__.load({
           })) : null,
         today?.calls || today?.usd ? h('p', { className: 'mgo-note' }, h('strong', null, w.today(voiceUsd(today.usd), today.calls)), ' ', w.estimate, today.uncounted ? ` ${w.uncounted(today.uncounted)}` : '') : null,
         message ? h('p', { className: 'mgo-notice bad', role: 'alert' }, message) : null);
+    }
+
+    // ------------------------------------------- one question, several models
+    // The work is the Host's (lib/answer-compare.js): one request per model, which go on while no page is open. This is the switch on
+    // the Models tab and the tab it adds. An answer is only ever drawn as text: no HTML, no link, no picture of it is loaded.
+    const ANSWER_CSS = `
+      .mgo-ans{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:16px;border:1px solid var(--mgo-line);border-radius:14px;background:var(--mgo-card);min-width:0}
+      .mgo-ans-facts{display:grid;gap:3px;font-size:12px;line-height:18px;color:var(--mgo-ink2)}
+      .mgo-page .mgo-ans-facts{padding-left:16px;list-style:disc}
+      .mgo-ans-q{width:100%;min-height:84px;padding:9px 12px;border-radius:10px;border:1px solid var(--mgo-line);background:var(--mgo-card);color:var(--mgo-ink);font:inherit;font-size:13px;line-height:20px;resize:vertical}
+      .mgo-ans-q::placeholder{color:var(--mgo-ink3)}
+      .mgo-ans-q:focus{outline:2px solid var(--mgo-blue);outline-offset:-1px}
+      #mgo-ans-now{scroll-margin-top:24px}
+      .mgo-ans-label{font-size:13px;font-weight:600}
+      .mgo-ans-side{margin-left:auto;font-size:12px;color:var(--mgo-ink2);font-variant-numeric:tabular-nums}
+      .mgo-ans-side.over{color:var(--mgo-bad)}
+      .mgo-ans-list{display:grid;border:1px solid var(--mgo-line);border-radius:10px;overflow:hidden}
+      .mgo-ans-pick{display:flex;align-items:center;gap:8px;min-width:0;padding:7px 12px;font-size:13px;cursor:pointer}
+      .mgo-ans-pick+.mgo-ans-pick{border-top:1px solid var(--mgo-hair)}
+      .mgo-ans-pick:hover{background:var(--mgo-hover)}
+      .mgo-ans-pick.off{cursor:default;color:var(--mgo-ink3)}
+      .mgo-ans-pick input{flex:none;margin:0;accent-color:var(--mgo-blue)}
+      .mgo-ans-name{min-width:0;overflow-wrap:anywhere}
+      .mgo-ans-more{max-height:292px;overflow:auto}
+      .mgo-ans-price{flex:none;margin-left:auto;font-size:12px;color:var(--mgo-ink2);font-variant-numeric:tabular-nums;white-space:nowrap}
+      .mgo-ans-caps{display:inline-flex;gap:2px;padding:2px;border-radius:9px;background:var(--mgo-soft)}
+      .mgo-ans-caps button{height:28px;padding:0 11px;border:0;border-radius:7px;background:none;color:var(--mgo-ink2);font:inherit;font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap;cursor:pointer}
+      .mgo-ans-caps button[aria-pressed=true]{background:var(--mgo-card);color:var(--mgo-blue-text);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.12)}
+      body[data-ds-dark-theme] .mgo-ans-caps button[aria-pressed=true]{background:#343741}
+      .mgo-ans-caps button:focus-visible,.mgo-ans-old>summary:focus-visible{outline:2px solid var(--mgo-blue-text);outline-offset:1px}
+      .mgo-ans-asked{margin:0;font-size:13px;line-height:20px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:120px;overflow:auto}
+      .mgo-ans-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start}
+      .mgo-ans-one{display:flex;flex-direction:column;gap:9px;min-width:0;padding:12px 14px;border:1px solid var(--mgo-line);border-radius:12px;background:var(--mgo-card)}
+      .mgo-ans-head{display:flex;align-items:center;gap:8px;min-width:0;min-height:28px;font-weight:600}
+      .mgo-ans-head .mgo-btn{margin-left:auto;flex:none}
+      .mgo-ans-text{font-size:13px;line-height:21px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto}
+      .mgo-ans-wait{color:var(--mgo-ink2)}
+      .mgo-ans-nums{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;margin:0;padding-top:9px;border-top:1px solid var(--mgo-hair);font-size:12px;line-height:17px}
+      .mgo-ans-nums div{min-width:0}
+      .mgo-ans-nums dt{color:var(--mgo-ink2)}
+      .mgo-ans-nums dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+      .mgo-ans-nums dd span{font-weight:400;color:var(--mgo-ink2)}
+      .mgo-ans-one>.mgo-btn{align-self:flex-start}
+      .mgo-ans-old{border-top:1px solid var(--mgo-hair)}
+      .mgo-page .mgo-ans-old>summary{width:auto;color:var(--mgo-ink);display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline;padding:9px 2px;cursor:pointer;font-size:13px;border-radius:6px}
+      .mgo-ans-old>summary>b{flex:1 1 200px;min-width:0;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .mgo-ans-old>summary>span{font-size:12px;color:var(--mgo-ink2);font-variant-numeric:tabular-nums}
+      .mgo-ans-old>div{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:2px 0 14px}
+      /* With this tab there are five: they have to fit beside each other on a narrow page. */
+      @container mgo (max-width:510px){body [data-mgo-panel] .mgo-tabs:has(#mgo-tab-answers){gap:12px;justify-content:space-between}}
+      @container mgo (min-width:620px){.mgo-ans-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.mgo-ans-grid.three>:last-child{grid-column:1 / -1}}
+      @container mgo (min-width:960px){.mgo-ans-grid.three{grid-template-columns:repeat(3,minmax(0,1fr))}.mgo-ans-grid.three>:last-child{grid-column:auto}}
+    `;
+
+    const ANSWERS = {
+      zh: {
+        and: '、',
+        what: ['只比文字回答：不带工具，不读写文件，也不带上任何会话的内容。', '你写的问题会经 ModelGo 发给选中的每个模型，每个模型各收一次费。点发送之前不花钱，失败了也不会自动重发。', '关掉页面不会停下，回答会照常写完、照常计费。按停止或退出 DSH，已经发出的请求仍可能计费。'],
+        question: '问题', ask: '写下想问的问题。每个模型只会看到这段文字。', models: '模型', chosen: (n, max) => `已选 ${n} / ${max}`, least: '至少选 2 个模型。', change: '更换模型', fold: '收起列表', search: '搜索模型', none: '没有匹配的模型。', gone: '（现在不能用）',
+        cap: '每个模型最多写', capUnit: 'tokens，含思考', capWhy: '约价的低位按 300 tokens 的短回答算，高位按写满上限算。到了上限会停下，回答可能不完整。推理模型思考也算在内。',
+        send: (n, range) => `发给 ${n} 个模型，约 ${range}`, sendPlain: '发送', sending: '正在发送…', about: (range) => `约 ${range}`, estimate: '按 ModelGo 当前公开价估算，已含折扣和高峰价，以账单为准。', more: (names) => `${names} 有几档价格（按服务等级或提问长度分），这里按最低的一档算，实际可能更高。`,
+        noPrice: '读不到最新价格，没法先告诉你大约多少钱，所以现在不能发送。请过一分钟再试。', cutOff: '与 DSH 的连接断了，下面是断开前收到的内容。连上后会自动接着显示。',
+        said: { start: (n) => `${n} 个模型开始回答。`, done: (model) => `${model} 写完了。`, failed: (model) => `${model} 没有完成。`, stopped: (model) => `${model} 已停止。`, interrupted: (model) => `${model} 中断了。`, all: '全部结束。' },
+        poor: (left) => `余额剩 ${left}，写满上限时可能不够。可以换便宜的模型，或把上限调低。`, pricesOff: '费用估算已关闭，没法先告诉你大约多少钱，所以不能对比。请在配置里打开 pricing.enabled。', few: '这把密钥能用、又有公开价的对话模型不到 2 个，没法对比。',
+        now: '这次的回答', stopAll: '全部停止', stop: '停止', waiting: '等待回答…', thinking: '正在思考…', total: (cost) => `合计约 ${cost}`, partial: '（不含还在写的）',
+        first: '首字', ms: '总耗时', soFar: '已用时', length: '长度', cost: '费用', chars: (n) => `${n} 字`, tokens: (n) => `${n} tokens`, thought: (n) => `，思考 ${n}`, spent: (cost) => `约 ${cost}`, free: '没有计费', noAnswer: '—',
+        guess: '没有收到用量，费用按已收到的文字估算，实际可能更高，以 ModelGo 账单为准。', cut: '写到了上限，回答可能不完整。', empty: '模型没有写出文字。',
+        held: '请先看一眼新价格，按钮马上可以点。', unsent: '这个请求没有发出。',
+        stopped: '已停止。已经发出的请求仍可能计费。', interrupted: 'DSH 退出或插件重新加载时中断了。已经发出的请求仍可能计费。', elsewhere: '另一个 DSH 还在写。',
+        go: '用这个继续', going: '正在打开…', goHint: '开一个新会话，选好这个模型，带上这次的问题和回答。这个模型也会成为新会话的默认模型。', noPlace: '还没有工作区，开不了新会话。请先在侧边栏新建一个工作区，再回来点“用这个继续”。', loose: '这个会话可能不在侧边栏的列表里，需要的话请先把内容存下来。', halfHere: '没能把回答带过来，这是一个空会话。输入框里没有问题的话，直接粘贴即可，已经复制好了。', goHalf: '没能把回答带过去，已改为开一个空会话。输入框里没有问题的话，直接粘贴即可，已经复制好了。', goMade: '新会话已经建好，但没能自动打开。请在侧边栏的会话列表里点开它，并选好模型。', goLost: '没能打开会话，请稍后再试。',
+        old: '最近的对比', oldNote: '最近 20 次存在这台电脑上，包括问题和回答，不会上传。', noOld: '还没有更早的对比。', clear: '清空', clearSure: '确认全部删除', cancel: '取消', cleared: '已全部删除。', unsaved: '这次对比没能存到这台电脑，请检查磁盘空间。', retry: '重试', loading: '正在读取…',
+        why: {
+          billing_unavailable: 'ModelGo 的计费服务暂时不可用。这和你的余额无关，请稍等一会儿再试。', service_unavailable: 'ModelGo 暂时不可用。请稍等一会儿再试。',
+          off: '多模型对比回答已关闭，这个请求没有发出。', gone: '这把密钥现在不能用这个模型，请换一个。', params: '这个模型不接受这次请求，请换一个模型，或把上限调低。', key: 'ModelGo 不接受当前的密钥，请更换密钥。', forbidden: '这把密钥没有使用这个模型的权限，请在控制台开通，或换一个模型。',
+          busy: '请求太多，请等一会儿再试。', lost: '回答还没写完，连接就断了。请检查网络，稍后再试。', failed: 'ModelGo 或模型出错了。请稍后再试，或换一个模型。', funds: 'ModelGo 因费用问题拒绝了这次请求。请在控制台检查余额和限额。',
+          billing_insufficient: '余额或额度不够写这个回答。补足后再试，也可以换一个便宜些的模型。用的是团队的密钥时，请联系管理员。', reservation_exceeds_funds: '余额或额度不够写这个回答。补足后再试，也可以换一个便宜些的模型。用的是团队的密钥时，请联系管理员。',
+          temporary_hold: '余额暂时被其他进行中的请求占用。不用充值，等那些请求结束后再试。', api_key_limit_reached: '这把密钥剩余的消费限额不够写这个回答。可以在 ModelGo 控制台调高限额，或等限额重置后再试。',
+          key_budget_limit_reached: '这把密钥的剩余预算不够写这个回答。请联系管理员调高预算，或等预算重置后再试。', workspace_budget_limit_reached: '所在空间的剩余预算不够写这个回答。请联系空间管理员调高预算，再试。', member_budget_limit_reached: '你在这个空间的剩余成员预算不够写这个回答。请联系空间管理员调高预算，再试。',
+        },
+        fail: {
+          PRICE_CHANGED: '价格刚刚变了，没有发送。按钮上已是新价格，请看过再点一次。', MODEL_GONE: '选中的模型现在不能用了，没有发送。请重新选择。', BUSY: '已经有回答在写，这次没有发送。请等它写完，或先停止。', NO_PRICE: '读不到最新价格，没有发送，也没有花钱。请过一分钟再试。',
+          OFF: '多模型对比回答已关闭，没有发送。', MISSING_CREDENTIAL: '还没有保存 API 密钥。', CLEAR_FAILED: '没能全部删除，请稍后再试。', NO_ANSWER: '这个回答已经不在了。',
+        },
+        lost: '没有收到 DSH 的回应，不确定有没有发出。请先看下面和用量统计，再决定要不要重试。', readFailed: '读取失败，请检查网络后重试。', other: 'DSH 没有完成这个操作，请稍后再试。',
+      },
+      en: {
+        and: ', ',
+        what: ['Text answers only: no tools, no reading or writing of files, and nothing from any conversation is sent.', 'Your question goes through ModelGo to each model you choose, and each one is charged once. Nothing is spent before you click send, and a failed request is never sent again by itself.', 'Closing the page does not stop the answers: they are finished and charged as usual. If you stop them or quit DSH, requests already sent may still be charged.'],
+        question: 'Question', ask: 'Write your question. This text is all each model gets.', models: 'Models', chosen: (n, max) => `${n} of ${max} chosen`, least: 'Choose at least 2 models.', change: 'Change models', fold: 'Hide the list', search: 'Search models', none: 'No model matches.', gone: ' (not available now)',
+        cap: 'Each model writes at most', capUnit: 'tokens, thinking included', capWhy: 'The low end of an estimate is a short answer of 300 tokens, the high end one that uses the whole limit. A model stops at the limit, so its answer may be incomplete. Thinking counts too.',
+        send: (n, range) => `Ask ${n} models, about ${range}`, sendPlain: 'Send', sending: 'Sending…', about: (range) => `about ${range}`, estimate: 'Estimated at current public ModelGo prices, with discounts and peak hours; your bill is what counts.', more: (names) => `${names} ${names.includes(', ') ? 'have' : 'has'} several prices, by service tier or question length. This uses the lowest, so the cost may be higher.`,
+        noPrice: 'The latest prices cannot be read, so the cost cannot be shown first and nothing can be sent now. Try again in a minute.', cutOff: 'The connection to DSH was lost. Below is what arrived before that; the rest shows by itself once DSH is back.',
+        said: { start: (n) => `${n} models started answering.`, done: (model) => `${model} finished.`, failed: (model) => `${model} did not finish.`, stopped: (model) => `${model} was stopped.`, interrupted: (model) => `${model} was cut short.`, all: 'All answers have ended.' },
+        poor: (left) => `You have ${left} left, which may not cover answers that use the whole limit. Choose cheaper models or lower the limit.`, pricesOff: 'Cost estimates are off, so the price cannot be shown first and answers cannot be compared. Turn on pricing.enabled in the configuration.', few: 'This key has fewer than 2 chat models with a public price, so there is nothing to compare.',
+        now: 'Answers', stopAll: 'Stop all', stop: 'Stop', waiting: 'Waiting for an answer…', thinking: 'Thinking…', total: (cost) => `About ${cost} in total`, partial: ' (without answers still being written)',
+        first: 'First text', ms: 'Total time', soFar: 'So far', length: 'Length', cost: 'Cost', chars: (n) => `${n} characters`, tokens: (n) => `${n} tokens`, thought: (n) => `, ${n} thinking`, spent: (cost) => `about ${cost}`, free: 'Not charged', noAnswer: '—',
+        guess: 'No usage was received, so the cost is estimated from the text that arrived. It may be higher; your ModelGo bill is what counts.', cut: 'It reached the limit, so the answer may be incomplete.', empty: 'The model wrote no text.',
+        held: 'Check the new price first. The button is back in a moment.', unsent: 'This request was not sent.',
+        stopped: 'Stopped. The request already sent may still be charged.', interrupted: 'Cut short when DSH quit or the plugin was reloaded. The request already sent may still be charged.', elsewhere: 'Another DSH is still writing this.',
+        go: 'Continue with this', going: 'Opening…', goHint: 'Opens a new conversation with this model selected and this question and answer in it. The model also becomes the default for new conversations.', noPlace: 'There is no workspace yet, so no conversation can be opened. Create a workspace in the sidebar, then come back and choose “Continue with this”.', loose: 'This conversation may be missing from the list in the sidebar. Save what you need from it.', halfHere: 'The answer could not be brought along, so this conversation is empty. If the question is not in the message box, paste it: it has been copied.', goHalf: 'The answer could not be taken along, so an empty conversation was opened. If the question is not in the message box, paste it: it has been copied.', goMade: 'The new conversation was made but could not be opened from here. Open it from the list in the sidebar and choose the model there.', goLost: 'The conversation could not be opened. Try again later.',
+        old: 'Recent comparisons', oldNote: 'The last 20 are kept on this computer, questions and answers included. They are not uploaded.', noOld: 'No earlier comparisons yet.', clear: 'Clear', clearSure: 'Yes, delete all', cancel: 'Cancel', cleared: 'All deleted.', unsaved: 'This comparison could not be saved on this computer. Check the disk space.', retry: 'Try again', loading: 'Loading…',
+        why: {
+          billing_unavailable: 'ModelGo billing is unavailable for the moment. This is not about your balance: wait a little, then try again.', service_unavailable: 'ModelGo is unavailable for the moment. Wait a little, then try again.',
+          off: 'Answer comparison was turned off, so this request was not sent.', gone: 'This key cannot use this model right now. Choose another.', params: 'This model did not accept the request. Choose another model or lower the limit.', key: 'ModelGo did not accept the current key. Replace it.', forbidden: 'This key may not use this model. Allow it in the console, or choose another model.',
+          busy: 'Too many requests. Wait a moment and try again.', lost: 'The connection ended before the answer was finished. Check your network and try again later.', failed: 'ModelGo or the model had a problem. Try again later, or choose another model.', funds: 'ModelGo refused this request over its cost. Check the balance and limits in the console.',
+          billing_insufficient: 'The balance or a limit does not cover this answer. Once it does, try again; a cheaper model may do too. With a team’s key, ask your admin.', reservation_exceeds_funds: 'The balance or a limit does not cover this answer. Once it does, try again; a cheaper model may do too. With a team’s key, ask your admin.',
+          temporary_hold: 'Your balance is held by other calls that are still running. No need to top up: try again once they have finished.', api_key_limit_reached: 'What is left of this key’s spending limit does not cover this answer. Raise the limit in the ModelGo console, or try again after it resets.',
+          key_budget_limit_reached: 'What is left of this key’s budget does not cover this answer. Ask your admin to raise it, or try again after it resets.', workspace_budget_limit_reached: 'What is left of the workspace budget does not cover this answer. Ask your workspace admin to raise it, then try again.', member_budget_limit_reached: 'What is left of your member budget in this workspace does not cover this answer. Ask your workspace admin to raise it, then try again.',
+        },
+        fail: {
+          PRICE_CHANGED: 'The price has just changed, so nothing was sent. The button shows the new price: check it and click again.', MODEL_GONE: 'A chosen model is no longer available, so nothing was sent. Choose again.', BUSY: 'Answers are being written already, so nothing was sent. Wait for them or stop them first.', NO_PRICE: 'The latest prices could not be read, so nothing was sent or charged. Try again in a minute.',
+          OFF: 'Answer comparison is off, so nothing was sent.', MISSING_CREDENTIAL: 'No API key is saved yet.', CLEAR_FAILED: 'Not everything could be deleted. Try again later.', NO_ANSWER: 'This answer is no longer here.',
+        },
+        lost: 'DSH did not reply, so it is not certain whether anything was sent. Look below and on the Usage tab before you try again.', readFailed: 'Could not load. Check your network and try again.', other: 'DSH did not complete this. Try again later.',
+      },
+      ja: {
+        and: '、',
+        what: ['比べるのは文章の回答だけです。ツールは使わず、ファイルも読み書きせず、会話の内容も送りません。', '書いた質問は ModelGo を通じて選んだ各モデルに送られ、モデルごとに 1 回ずつ課金されます。送信を押すまで費用はかからず、失敗しても自動で再送しません。', 'ページを閉じても止まらず、回答は最後まで書かれ、通常どおり課金されます。停止した場合や DSH を終了した場合も、送信済みのリクエストは課金されることがあります。'],
+        question: '質問', ask: '質問を書いてください。各モデルに届くのはこの文章だけです。', models: 'モデル', chosen: (n, max) => `${n} / ${max} 個選択中`, least: 'モデルを 2 個以上選んでください。', change: 'モデルを変更', fold: '一覧を閉じる', search: 'モデルを検索', none: '一致するモデルがありません。', gone: '（現在使えません）',
+        cap: '各モデルの出力上限', capUnit: 'トークン（思考を含む）', capWhy: '概算の下限は 300 トークンの短い回答、上限は出力上限まで書いた場合です。上限に達すると止まるため、回答が途中で終わることがあります。思考の分も含みます。',
+        send: (n, range) => `${n} 個のモデルに送信、約 ${range}`, sendPlain: '送信', sending: '送信中…', about: (range) => `約 ${range}`, estimate: 'ModelGo の現在の公開価格による概算です（割引とピーク料金を反映）。実際の金額は請求書をご確認ください。', more: (names) => `${names} にはサービス階層や質問の長さによる複数の価格があります。ここでは最も安い価格で計算しているため、実際は高くなることがあります。`,
+        noPrice: '最新の価格を読み取れず、事前に金額を示せないため、今は送信できません。1 分ほどしてからもう一度お試しください。', cutOff: 'DSH との接続が切れました。以下は切れる前に届いた内容です。つながると自動で続きを表示します。',
+        said: { start: (n) => `${n} 個のモデルが回答を開始しました。`, done: (model) => `${model} が完了しました。`, failed: (model) => `${model} は完了できませんでした。`, stopped: (model) => `${model} を停止しました。`, interrupted: (model) => `${model} が中断しました。`, all: 'すべての回答が終わりました。' },
+        poor: (left) => `残高は ${left} です。上限まで書くと足りない可能性があります。安いモデルを選ぶか、出力上限を下げてください。`, pricesOff: '費用の推定がオフのため、事前に金額を示せず、比較できません。設定で pricing.enabled をオンにしてください。', few: 'このキーで使え、公開価格のある会話モデルが 2 個未満のため、比較できません。',
+        now: '今回の回答', stopAll: 'すべて停止', stop: '停止', waiting: '回答を待っています…', thinking: '思考中…', total: (cost) => `合計 約 ${cost}`, partial: '（作成中の回答を除く）',
+        first: '最初の文字', ms: '合計時間', soFar: '経過時間', length: '長さ', cost: '費用', chars: (n) => `${n} 文字`, tokens: (n) => `${n} トークン`, thought: (n) => `、思考 ${n}`, spent: (cost) => `約 ${cost}`, free: '課金なし', noAnswer: '—',
+        guess: '使用量が届かなかったため、受け取った文章から費用を推定しています。実際はこれより高いことがあります。ModelGo の請求書をご確認ください。', cut: '出力上限に達したため、回答が途中で終わっている可能性があります。', empty: 'モデルは文章を出力しませんでした。',
+        held: '新しい価格をご確認ください。ボタンはすぐに押せます。', unsent: 'このリクエストは送信していません。',
+        stopped: '停止しました。送信済みのリクエストは課金されることがあります。', interrupted: 'DSH の終了かプラグインの再読み込みで中断しました。送信済みのリクエストは課金されることがあります。', elsewhere: '別の DSH がまだ作成中です。',
+        go: 'これで続ける', going: '開いています…', goHint: 'このモデルを選んだ新しい会話を、今回の質問と回答が入った状態で開きます。このモデルは新しい会話の既定にもなります。', noPlace: 'ワークスペースがまだないため、会話を開けません。サイドバーでワークスペースを作成してから、もう一度「これで続ける」を押してください。', loose: 'この会話はサイドバーの一覧に表示されないことがあります。必要な内容は保存してください。', halfHere: '回答を引き継げなかったため、この会話は空です。入力欄に質問がなければ、コピー済みなので貼り付けてください。', goHalf: '回答を引き継げなかったため、空の会話を開きました。入力欄に質問がなければ、コピー済みなので貼り付けてください。', goMade: '新しい会話は作成しましたが、自動で開けませんでした。サイドバーの一覧から開き、モデルを選んでください。', goLost: '会話を開けませんでした。しばらくしてからお試しください。',
+        old: '最近の比較', oldNote: '直近 20 回分を、質問と回答を含めてこのパソコンに保存します。アップロードはしません。', noOld: '以前の比較はまだありません。', clear: '消去', clearSure: 'すべて削除する', cancel: 'キャンセル', cleared: 'すべて削除しました。', unsaved: 'この比較をこのパソコンに保存できませんでした。ディスクの空き容量をご確認ください。', retry: '再試行', loading: '読み込み中…',
+        why: {
+          billing_unavailable: 'ModelGo の課金サービスが一時的に使えません。残高とは関係ありません。少し待ってからお試しください。', service_unavailable: 'ModelGo が一時的に使えません。少し待ってからお試しください。',
+          off: '回答の比較がオフになったため、このリクエストは送信していません。', gone: 'このキーでは現在このモデルを使えません。別のモデルを選んでください。', params: 'このモデルはリクエストを受け付けませんでした。別のモデルを選ぶか、出力上限を下げてください。', key: '現在のキーは ModelGo で受け付けられません。キーを変更してください。', forbidden: 'このキーにはこのモデルを使う権限がありません。コンソールで許可するか、別のモデルを選んでください。',
+          busy: 'リクエストが多すぎます。少し待ってからお試しください。', lost: '回答の途中で接続が切れました。ネットワークを確認して、しばらくしてからお試しください。', failed: 'ModelGo またはモデルで問題が起きました。しばらくしてから試すか、別のモデルを選んでください。', funds: '費用の問題で ModelGo がリクエストを拒否しました。コンソールで残高と上限をご確認ください。',
+          billing_insufficient: '残高または上限がこの回答には足りません。補充してからもう一度試すか、安いモデルを選んでください。チームのキーを使っている場合は、管理者に連絡してください。', reservation_exceeds_funds: '残高または上限がこの回答には足りません。補充してからもう一度試すか、安いモデルを選んでください。チームのキーを使っている場合は、管理者に連絡してください。',
+          temporary_hold: '残高が実行中のほかのリクエストに一時的に確保されています。チャージは不要です。それらが終わってからもう一度お試しください。', api_key_limit_reached: 'このキーの残りの利用上限がこの回答には足りません。ModelGo コンソールで上限を上げるか、リセット後にもう一度お試しください。',
+          key_budget_limit_reached: 'このキーの残りの予算がこの回答には足りません。管理者に引き上げを依頼するか、リセット後にもう一度お試しください。', workspace_budget_limit_reached: 'ワークスペースの残りの予算がこの回答には足りません。ワークスペースの管理者に引き上げを依頼してから、もう一度お試しください。', member_budget_limit_reached: 'このワークスペースでのあなたの残りのメンバー予算がこの回答には足りません。ワークスペースの管理者に引き上げを依頼してから、もう一度お試しください。',
+        },
+        fail: {
+          PRICE_CHANGED: '価格が変わったため、送信していません。ボタンの新しい価格を確認して、もう一度押してください。', MODEL_GONE: '選んだモデルが使えなくなったため、送信していません。選び直してください。', BUSY: 'すでに回答を作成中のため、送信していません。終わるのを待つか、先に停止してください。', NO_PRICE: '最新の価格を読み取れないため、送信していません。費用もかかっていません。1 分ほどしてからもう一度お試しください。',
+          OFF: '回答の比較がオフのため、送信していません。', MISSING_CREDENTIAL: 'API キーがまだ保存されていません。', CLEAR_FAILED: 'すべては削除できませんでした。しばらくしてからお試しください。', NO_ANSWER: 'この回答はもうありません。',
+        },
+        lost: 'DSH から応答がなく、送信されたかどうか分かりません。もう一度試す前に、下の表示と使用量を確認してください。', readFailed: '読み込めませんでした。ネットワークを確認して、もう一度お試しください。', other: 'DSH がこの操作を完了できませんでした。しばらくしてからお試しください。',
+      },
+      ko: {
+        and: ', ',
+        what: ['글로 된 답변만 비교합니다. 도구를 쓰지 않고, 파일을 읽거나 쓰지 않으며, 대화 내용도 보내지 않습니다.', '작성한 질문은 ModelGo를 거쳐 선택한 각 모델에 전송되고, 모델마다 한 번씩 요금이 부과됩니다. 보내기를 누르기 전에는 비용이 들지 않으며, 실패해도 자동으로 다시 보내지 않습니다.', '페이지를 닫아도 멈추지 않고 답변이 끝까지 작성되며 평소대로 요금이 부과됩니다. 중지하거나 DSH를 종료해도 이미 보낸 요청에는 요금이 부과될 수 있습니다.'],
+        question: '질문', ask: '질문을 적으세요. 각 모델에는 이 글만 전달됩니다.', models: '모델', chosen: (n, max) => `${n} / ${max}개 선택`, least: '모델을 2개 이상 선택하세요.', change: '모델 변경', fold: '목록 접기', search: '모델 검색', none: '일치하는 모델이 없습니다.', gone: ' (지금 사용할 수 없음)',
+        cap: '모델별 최대 출력', capUnit: '토큰, 추론 포함', capWhy: '예상 비용의 낮은 쪽은 300토큰의 짧은 답변, 높은 쪽은 한도까지 쓴 경우입니다. 한도에 이르면 멈추므로 답변이 끝나지 않을 수 있습니다. 추론도 포함됩니다.',
+        send: (n, range) => `모델 ${n}개에 보내기, 약 ${range}`, sendPlain: '보내기', sending: '보내는 중…', about: (range) => `약 ${range}`, estimate: 'ModelGo의 현재 공개 가격으로 추정한 값입니다(할인과 피크 요금 반영). 실제 금액은 청구서를 확인하세요.', more: (names) => `${names}에는 서비스 등급이나 질문 길이에 따라 여러 가격이 있습니다. 여기서는 가장 낮은 가격으로 계산하므로 실제로는 더 높을 수 있습니다.`,
+        noPrice: '최신 가격을 읽을 수 없어 금액을 미리 보여 줄 수 없으므로 지금은 보낼 수 없습니다. 1분쯤 뒤에 다시 시도하세요.', cutOff: 'DSH와의 연결이 끊겼습니다. 아래는 끊기기 전에 받은 내용입니다. 다시 연결되면 자동으로 이어서 표시합니다.',
+        said: { start: (n) => `모델 ${n}개가 답변을 시작했습니다.`, done: (model) => `${model} 완료.`, failed: (model) => `${model} 완료하지 못했습니다.`, stopped: (model) => `${model} 중지했습니다.`, interrupted: (model) => `${model} 중단되었습니다.`, all: '모든 답변이 끝났습니다.' },
+        poor: (left) => `잔액이 ${left} 남아 있어 한도까지 쓰면 부족할 수 있습니다. 더 저렴한 모델을 고르거나 최대 출력을 낮추세요.`, pricesOff: '비용 추정이 꺼져 있어 금액을 미리 보여 줄 수 없으므로 비교할 수 없습니다. 설정에서 pricing.enabled를 켜세요.', few: '이 키로 쓸 수 있고 공개 가격이 있는 대화 모델이 2개 미만이라 비교할 수 없습니다.',
+        now: '이번 답변', stopAll: '모두 중지', stop: '중지', waiting: '답변을 기다리는 중…', thinking: '추론하는 중…', total: (cost) => `합계 약 ${cost}`, partial: ' (작성 중인 답변 제외)',
+        first: '첫 글자', ms: '총 소요 시간', soFar: '경과 시간', length: '길이', cost: '비용', chars: (n) => `${n}자`, tokens: (n) => `${n}토큰`, thought: (n) => `, 추론 ${n}`, spent: (cost) => `약 ${cost}`, free: '요금 없음', noAnswer: '—',
+        guess: '사용량을 받지 못해 도착한 글을 기준으로 비용을 추정했습니다. 실제로는 더 높을 수 있으니 ModelGo 청구서를 확인하세요.', cut: '최대 출력에 도달해 답변이 끝나지 않았을 수 있습니다.', empty: '모델이 글을 쓰지 않았습니다.',
+        held: '새 가격을 먼저 확인하세요. 버튼은 곧 누를 수 있습니다.', unsent: '이 요청은 보내지 않았습니다.',
+        stopped: '중지했습니다. 이미 보낸 요청에는 요금이 부과될 수 있습니다.', interrupted: 'DSH가 종료되었거나 플러그인이 다시 로드되어 중단되었습니다. 이미 보낸 요청에는 요금이 부과될 수 있습니다.', elsewhere: '다른 DSH가 아직 작성 중입니다.',
+        go: '이 모델로 계속', going: '여는 중…', goHint: '이 모델을 선택하고 이번 질문과 답변을 담은 새 대화를 엽니다. 이 모델은 새 대화의 기본 모델도 됩니다.', noPlace: '아직 워크스페이스가 없어 대화를 열 수 없습니다. 사이드바에서 워크스페이스를 만든 뒤 돌아와 “이 모델로 계속”을 누르세요.', loose: '이 대화는 사이드바 목록에 보이지 않을 수 있습니다. 필요한 내용은 저장해 두세요.', halfHere: '답변을 옮기지 못해 이 대화는 비어 있습니다. 입력란에 질문이 없으면 붙여 넣으세요. 이미 복사해 두었습니다.', goHalf: '답변을 옮기지 못해 빈 대화를 열었습니다. 입력란에 질문이 없으면 붙여 넣으세요. 이미 복사해 두었습니다.', goMade: '새 대화는 만들었지만 자동으로 열지 못했습니다. 사이드바 목록에서 열고 모델을 선택하세요.', goLost: '대화를 열지 못했습니다. 잠시 후 다시 시도하세요.',
+        old: '최근 비교', oldNote: '최근 20회를 질문과 답변까지 이 컴퓨터에 저장합니다. 업로드하지 않습니다.', noOld: '이전 비교가 아직 없습니다.', clear: '지우기', clearSure: '모두 삭제', cancel: '취소', cleared: '모두 삭제했습니다.', unsaved: '이번 비교를 이 컴퓨터에 저장하지 못했습니다. 디스크 공간을 확인하세요.', retry: '다시 시도', loading: '불러오는 중…',
+        why: {
+          billing_unavailable: 'ModelGo 결제 서비스를 잠시 사용할 수 없습니다. 잔액과는 관계가 없습니다. 잠시 후 다시 시도하세요.', service_unavailable: 'ModelGo를 잠시 사용할 수 없습니다. 잠시 후 다시 시도하세요.',
+          off: '답변 비교가 꺼져 이 요청은 보내지 않았습니다.', gone: '이 키로는 지금 이 모델을 쓸 수 없습니다. 다른 모델을 고르세요.', params: '이 모델이 요청을 받아들이지 않았습니다. 다른 모델을 고르거나 최대 출력을 낮추세요.', key: 'ModelGo가 현재 키를 받아들이지 않습니다. 키를 교체하세요.', forbidden: '이 키에는 이 모델을 쓸 권한이 없습니다. 콘솔에서 허용하거나 다른 모델을 고르세요.',
+          busy: '요청이 너무 많습니다. 잠시 후 다시 시도하세요.', lost: '답변이 끝나기 전에 연결이 끊겼습니다. 네트워크를 확인하고 나중에 다시 시도하세요.', failed: 'ModelGo 또는 모델에 문제가 생겼습니다. 나중에 다시 시도하거나 다른 모델을 고르세요.', funds: 'ModelGo가 비용 문제로 요청을 거절했습니다. 콘솔에서 잔액과 한도를 확인하세요.',
+          billing_insufficient: '잔액이나 한도가 이 답변에 부족합니다. 보충한 뒤 다시 시도하거나 더 저렴한 모델을 선택하세요. 팀 키를 쓰고 있다면 관리자에게 문의하세요.', reservation_exceeds_funds: '잔액이나 한도가 이 답변에 부족합니다. 보충한 뒤 다시 시도하거나 더 저렴한 모델을 선택하세요. 팀 키를 쓰고 있다면 관리자에게 문의하세요.',
+          temporary_hold: '진행 중인 다른 요청이 잔액을 잠시 잡고 있습니다. 충전할 필요는 없습니다. 그 요청들이 끝난 뒤 다시 시도하세요.', api_key_limit_reached: '이 키의 남은 사용 한도가 이 답변에 부족합니다. ModelGo 콘솔에서 한도를 올리거나 초기화된 뒤 다시 시도하세요.',
+          key_budget_limit_reached: '이 키의 남은 예산이 이 답변에 부족합니다. 관리자에게 증액을 요청하거나 초기화된 뒤 다시 시도하세요.', workspace_budget_limit_reached: '워크스페이스의 남은 예산이 이 답변에 부족합니다. 워크스페이스 관리자에게 증액을 요청한 뒤 다시 시도하세요.', member_budget_limit_reached: '이 워크스페이스에서 남은 내 멤버 예산이 이 답변에 부족합니다. 워크스페이스 관리자에게 증액을 요청한 뒤 다시 시도하세요.',
+        },
+        fail: {
+          PRICE_CHANGED: '방금 가격이 바뀌어 보내지 않았습니다. 버튼의 새 가격을 확인하고 다시 누르세요.', MODEL_GONE: '선택한 모델을 더는 쓸 수 없어 보내지 않았습니다. 다시 선택하세요.', BUSY: '이미 답변을 작성 중이라 보내지 않았습니다. 끝나기를 기다리거나 먼저 중지하세요.', NO_PRICE: '최신 가격을 읽을 수 없어 보내지 않았고 요금도 없습니다. 1분쯤 뒤에 다시 시도하세요.',
+          OFF: '답변 비교가 꺼져 있어 보내지 않았습니다.', MISSING_CREDENTIAL: '저장된 API 키가 없습니다.', CLEAR_FAILED: '모두 삭제하지 못했습니다. 나중에 다시 시도하세요.', NO_ANSWER: '이 답변은 더 이상 없습니다.',
+        },
+        lost: 'DSH의 응답이 없어 보냈는지 확실하지 않습니다. 다시 시도하기 전에 아래와 사용량을 확인하세요.', readFailed: '불러오지 못했습니다. 네트워크를 확인하고 다시 시도하세요.', other: 'DSH가 이 작업을 완료하지 못했습니다. 나중에 다시 시도하세요.',
+      },
+    };
+    /** The switch and the tab's name: part of the page, which is in Chinese or English. */
+    const ANSWER_CARD = {
+      zh: {
+        tab: '回答对比', name: '多模型对比回答', open: '去对比',
+        about: '同一个问题让 2 到 3 个模型同时回答，并排看质量、速度和价格，满意哪个就用哪个接着聊。只比文字，不带工具，不读写文件，也不带上会话内容。问题会经 ModelGo 发给选中的模型，每个模型按用量各收一次费；开启不花钱，发送前会先显示约多少钱。最近 20 次的问题和回答存在这台电脑上。',
+        kept: (n) => `这台电脑上还存着 ${n} 次对比的问题和回答。`, clear: '删除它们', cleared: '已全部删除。',
+      },
+      en: {
+        tab: 'Answers', name: 'Compare answers', open: 'Compare',
+        about: 'Two or three models answer the same question at once. See quality, speed and price side by side, then go on with the one you like. Text only: no tools, no files, nothing from your conversations. Your question goes through ModelGo to the models you choose, and each is charged once by use. Turning this on costs nothing, and you see about how much before you send. The last 20 questions with their answers are kept on this computer.',
+        kept: (n) => `${n} ${n === 1 ? 'comparison is' : 'comparisons are'} still kept on this computer, questions and answers included.`, clear: 'Delete', cleared: 'All deleted.',
+      },
+    };
+    const ANSWER_MAX = 3;
+    const ANSWER_POLL_MS = 400;
+    const ANSWER_AWAY_MS = 2000;
+    const ANSWER_ELSEWHERE_MS = 5000;
+    const ANSWER_REPLY_MS = 8000;
+    const ANSWER_SEEK = 15;
+    const ANSWER_LONGEST = 4000;
+
+    // The same sums as lib/answer-compare.js; the Host sends nothing when they differ. test/answer-page.test.js holds the two together.
+    const roughTokens = (text) => {
+      let other = 0;
+      for (let i = 0; i < text.length; i += 1) if (text.charCodeAt(i) > 0x7f) other += 1;
+      return Math.ceil((text.length - other) / 4) + other;
+    };
+    const answerQuote = (rates, question, cap) => {
+      const asked = roughTokens(question);
+      return { currency: rates.currency, low: (asked * rates.input + 300 * rates.output) / 1e6, high: ((asked * 1.5 + 50) * rates.input + cap * rates.output) / 1e6 };
+    };
+    const answerSum = (quotes) => (quotes.length && quotes.every((one) => one && one.currency === quotes[0].currency)
+      ? quotes.reduce((sum, one) => ({ currency: one.currency, low: sum.low + one.low, high: sum.high + one.high }), { low: 0, high: 0 }) : undefined);
+    const answerRange = ({ currency, low, high }) => {
+      const digits = (n) => (n >= 0.1 ? n.toFixed(2) : n >= 0.01 ? n.toFixed(3) : String(+n.toFixed(n >= 0.0001 ? 4 : 6)));
+      const [from, to] = [digits(low), digits(high)];
+      const text = from === to ? from : `${from}–${to}`;
+      return SYMBOLS[currency] ? `${SYMBOLS[currency]}${text}` : `${text} ${currency}`;
+    };
+    /** What the Host sent, on top of the text the page has. */
+    const answerMerge = (was, next) => (was && next && was.id === next.id
+      ? { ...next, entries: next.entries.map((entry, i) => ({ ...entry, text: was.entries[i].text.slice(0, entry.from ?? 0) + entry.text })) } : next);
+
+    /** Whether the comparison is on, for the card and for the tab. */
+    function useAnswers(t, call) {
+      const [info, setInfo] = useState(undefined);
+      const [message, setMessage] = useState(undefined);
+      // Asked for and not yet in force: the switch shows it, the tab waits for DSH.
+      const [wanted, setWanted] = useState(undefined);
+      const load = () => call('answers').then((value) => setInfo(value), () => {});
+      useEffect(() => { if (call) void load(); }, [Boolean(call)]);
+      return {
+        info, message, wanted,
+        async set(enabled) {
+          setMessage(undefined);
+          setWanted(enabled);
+          try { await call('setAnswers', { enabled }); } catch (error) { setMessage(t.saveFailed(describe(t, error))); }
+          await load();
+          setWanted(undefined);
+        },
+        async clear() {
+          setMessage(undefined);
+          try { await call('answerClear'); } catch (error) { setMessage((t === ZH ? ANSWERS.zh : ANSWERS.en).fail[error?.code] ?? t.saveFailed(describe(t, error))); }
+          await load();
+        },
+      };
+    }
+
+    /** On the Models tab: the switch, what it means, and the way to the tab. */
+    function AnswerCard({ t, answers, onOpen }) {
+      const { info, message, wanted } = answers;
+      if (!info?.available) return null;
+      const w = t === ZH ? ANSWER_CARD.zh : ANSWER_CARD.en;
+      return h('section', { className: 'mgo-voice-card', 'aria-labelledby': 'mgo-ans-title' },
+        h('div', { className: 'mgo-row' },
+          glyph(17, panelIcons.answers),
+          h('h3', { id: 'mgo-ans-title', className: 'mgo-title mgo-grow' }, w.name),
+          h('input', {
+            id: 'mgo-ans-switch', type: 'checkbox', role: 'switch', className: 'mgo-switch', 'aria-labelledby': 'mgo-ans-title', 'aria-describedby': 'mgo-ans-about',
+            checked: (wanted ?? info.enabled) === true, disabled: info.writable === false || wanted !== undefined, 'aria-busy': wanted !== undefined, onChange: (event) => void answers.set(event.target.checked),
+          })),
+        h('p', { id: 'mgo-ans-about', className: 'mgo-note' }, w.about),
+        info.enabled ? h('div', { className: 'mgo-row' }, h('button', { type: 'button', className: 'mgo-btn', onClick: onOpen }, w.open)) : null,
+        // Off, the tab is gone, but what it kept is not.
+        !info.enabled && info.kept ? h('div', { className: 'mgo-row' }, h('p', { className: 'mgo-note mgo-grow' }, w.kept(info.kept)), h('button', { type: 'button', className: 'mgo-btn quiet', onClick: () => void answers.clear() }, w.clear)) : null,
+        message ? h('p', { className: 'mgo-notice bad', role: 'alert' }, message) : null);
+    }
+
+    /** One model's answer with its figures. */
+    function AnswerOne({ w, t, entry, elapsed, lost, onStop, onGo, going }) {
+      const running = entry.state === 'running';
+      const live = running && !entry.elsewhere && !lost;
+      const { cost } = entry;
+      const count = (n) => n.toLocaleString();
+      const note = entry.elsewhere ? w.elsewhere : entry.unsent ? (entry.reason === 'off' ? undefined : w.unsent) : entry.state === 'stopped' ? w.stopped : entry.state === 'interrupted' ? w.interrupted : entry.state === 'failed' ? undefined : entry.cut ? w.cut : undefined;
+      const fact = (name, value, more) => h('div', { key: name }, h('dt', null, name), h('dd', null, value, more ? h('span', null, more) : null));
+      return h('article', { className: 'mgo-ans-one', 'aria-label': entry.model, 'aria-busy': live },
+        h('div', { className: 'mgo-ans-head' },
+          h(Logo, { family: familyOf(entry.model), id: entry.model, size: 22 }), h('span', { className: 'mgo-ans-name' }, entry.model),
+          running && onStop ? h('button', { type: 'button', className: 'mgo-btn quiet', 'aria-label': `${w.stop} ${entry.model}`, onClick: () => onStop(entry.model) }, w.stop) : null),
+        entry.state === 'failed' ? h('div', { className: 'mgo-notice bad' }, h('span', { className: 'mgo-grow' }, (Object.hasOwn(w.why, entry.reason ?? '') ? w.why[entry.reason] : w.why.failed)),
+          TOPUP.includes(entry.reason) ? h(FailedTopup, { t, className: 'mgo-link' }) : null) : null,
+        entry.text ? h('div', { className: 'mgo-ans-text', tabIndex: 0 }, entry.text)
+          : live ? h('p', { className: 'mgo-ans-wait' }, entry.thinking ? w.thinking : w.waiting)
+            : entry.state === 'done' ? h('p', { className: 'mgo-ans-wait' }, w.empty) : null,
+        note ? h('p', { className: 'mgo-note' }, note) : null,
+        h('dl', { className: 'mgo-ans-nums' },
+          fact(w.first, entry.firstMs === undefined ? w.noAnswer : duration(entry.firstMs)),
+          fact(running ? w.soFar : w.ms, running ? (elapsed === undefined ? w.noAnswer : duration(elapsed)) : entry.ms === undefined ? w.noAnswer : duration(entry.ms)),
+          fact(w.length, w.chars(count([...entry.text].length)), running || !entry.output ? null : ` · ${w.tokens(`${entry.about ? '≈' : ''}${count(entry.output)}`)}${entry.thinking ? w.thought(count(entry.thinking)) : ''}`),
+          fact(w.cost, running ? w.about(answerRange(entry.quote)) : entry.free ? w.free : cost ? w.spent(money(cost.cost, cost.currency)) : w.about(answerRange(entry.quote)))),
+        !running && entry.about ? h('p', { className: 'mgo-note' }, w.guess) : null,
+        !running && entry.text && onGo ? h('button', { type: 'button', className: 'mgo-btn', title: w.goHint, disabled: Boolean(going), onClick: () => onGo(entry.model) }, going === entry.model ? w.going : w.go) : null);
+    }
+
+    const AnswerGrid = ({ w, t, run, lost, onStop, onGo, going }) => h('div', { className: `mgo-ans-grid${run.entries.length > 2 ? ' three' : ''}` },
+      run.entries.map((entry) => h(AnswerOne, { key: entry.model, w, t, entry, elapsed: run.elapsed, lost, onStop, onGo, going })));
+
+    /** The tab: the question, the models with what each may cost, the answers side by side, and the ones before. */
+    function AnswerPanel({ t, call, version, active, initial, onEnd }) {
+      const w = ANSWERS[voiceLang()];
+      const [opened, setOpened] = useState(active);
+      useEffect(() => { if (active) setOpened(true); }, [active]);
+      const [again, setAgain] = useState(0);
+      const offer = useLoad(opened && call, 'answerModels', `${version}|${again}|${active}`, undefined, true);
+      const [question, setQuestion] = useState('');
+      const [chosen, setChosen] = useState(undefined);
+      const [cap, setCap] = useState(undefined);
+      const [listing, setListing] = useState(false);
+      const [query, setQuery] = useState('');
+      const [run, setRun] = useState(initial);
+      const [sending, setSending] = useState(false);
+      const [message, setMessage] = useState(undefined);
+      const [going, setGoing] = useState(undefined);
+      const [asking, setAsking] = useState(false);
+      // Sent: the answers come below the form, often out of sight.
+      const [started, setStarted] = useState(0);
+      // The one line a screen reader is told: start, each answer that ends, the end.
+      const [spoken, setSpoken] = useState('');
+      const heard = useRef(undefined);
+      // How often in a row DSH did not say how far it is.
+      const [missed, setMissed] = useState(0);
+      const lost = missed >= 2;
+      // Another window's comparison that is still being prepared: looked for this many times more.
+      const [seek, setSeek] = useState(0);
+      const opening = useRef(false);
+      useEffect(() => { if (started) document.getElementById('mgo-ans-now')?.scrollIntoView?.({ block: 'start', behavior: 'smooth' }); }, [started]);
+      const running = Boolean(run?.running);
+      const kept = useLoad(opened && call, 'answerHistory', `${run?.id}|${running}|${active}`, undefined, true);
+      const latest = useRef(undefined);
+      latest.current = run;
+
+      const poll = () => {
+        const was = latest.current;
+        // A DSH that was killed may leave a question without any reply at all.
+        let timer;
+        const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('no reply')), ANSWER_REPLY_MS); });
+        return Promise.race([call('answerState', { id: was?.id, seen: was?.entries.map((entry) => entry.text.length) }), late]).finally(() => clearTimeout(timer)).then(({ run: next }) => {
+          setMissed(0);
+          // Another comparison, or none, by now: started or cleared while this was asked.
+          if (latest.current === was) setRun(answerMerge(was, next));
+        });
+      };
+      // Another window's comparison is found when the tab is opened, and when the user comes back to it.
+      useEffect(() => {
+        if (!active || !call) return undefined;
+        const look = () => { if (!latest.current?.running) void poll().catch(() => {}); };
+        look();
+        window.addEventListener('focus', look);
+        return () => window.removeEventListener('focus', look);
+      }, [active]);
+      useEffect(() => {
+        if (!running) return undefined;
+        // Seldom while another tab is looked at: only to know when it ends.
+        const timer = setTimeout(() => { void poll().catch(() => { setMissed((n) => n + 1); setRun((was) => was && { ...was }); }); }, active && !lost ? ANSWER_POLL_MS : ANSWER_AWAY_MS);
+        return () => clearTimeout(timer);
+      }, [run, active]);
+      useEffect(() => {
+        if (!seek || running) return undefined;
+        const timer = setTimeout(() => { void poll().catch(() => {}).then(() => setSeek((n) => Math.max(0, n - 1))); }, ANSWER_POLL_MS);
+        return () => clearTimeout(timer);
+      }, [seek, running]);
+      // Written by another DSH: only its file says when it is done.
+      const elsewhere = active && Boolean(kept.value?.runs?.some((one) => one.entries.some((entry) => entry.elsewhere)));
+      useEffect(() => {
+        if (!elsewhere) return undefined;
+        const timer = setTimeout(() => void kept.load(), ANSWER_ELSEWHERE_MS);
+        return () => clearTimeout(timer);
+      }, [elsewhere, kept.value]);
+      useEffect(() => {
+        const before = heard.current;
+        heard.current = run && { id: run.id, states: run.entries.map((entry) => entry.state) };
+        if (!run) return;
+        if (before?.id !== run.id) { if (running) setSpoken(w.said.start(run.entries.length)); return; }
+        const ended = run.entries.filter((entry, i) => before.states[i] === 'running' && entry.state !== 'running');
+        if (ended.length) setSpoken([...ended.map((entry) => (w.said[entry.state] ?? w.said.failed)(entry.model)), ...(running ? [] : [w.said.all])].join(' '));
+      }, [run]);
+      useEffect(() => { setSpoken((was) => (lost ? w.cutOff : was === w.cutOff ? '' : was)); }, [lost]);
+      useEffect(() => { if (message && message.kind !== 'bad') setSpoken(message.text); }, [message]);
+      const was = useRef(running);
+      useEffect(() => { if (was.current && !running) onEnd(); was.current = running; }, [running]);
+
+      const say = (error) => setMessage({ kind: 'bad', text: w.fail[error?.code] ?? w.other });
+      const { value } = offer;
+      const known = new Map((value?.models ?? []).map((model) => [model.id, model]));
+      const picked = chosen ?? value?.picked ?? [];
+      const limit = cap ?? value?.cap ?? 4000;
+      const text = question.trim();
+      const quoteFor = (id) => { const rates = known.get(id)?.rates; return rates && answerQuote(rates, text, limit); };
+      const total = answerSum(picked.map(quoteFor));
+      const { balance } = value ?? {};
+      const poor = total && balance && balance.currency === total.currency && total.high > balance.amount;
+      const seen = usePriceSeen(offer.busy || offer.error ? undefined : offer.at, picked.join());
+      const ready = !seen.held && Boolean(text) && text.length <= ANSWER_LONGEST && picked.length >= 2 && total && !running && !sending;
+      const toggle = (id) => { setMessage(undefined); setChosen(picked.includes(id) ? picked.filter((one) => one !== id) : [...picked, id]); };
+
+      const send = async () => {
+        setSending(true);
+        setMessage(undefined);
+        const id = Array.from({ length: 16 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
+        try {
+          setRun(await call('answerStart', { id, question: text, models: picked, cap: limit, expect: total }));
+          seen.started();
+          setListing(false);
+          setStarted((n) => n + 1);
+        } catch (error) {
+          if (error?.code) {
+            say(error);
+            seen.refused(error.code);
+            // The price and the models on screen are out of date.
+            if (['PRICE_CHANGED', 'MODEL_GONE'].includes(error.code)) setAgain((n) => n + 1);
+            // Another window's: it is shown here, with the way to stop it.
+            if (error.code === 'BUSY') { await poll().catch(() => {}); if (latest.current?.running) setStarted((n) => n + 1); else setSeek(ANSWER_SEEK); }
+          } else {
+            // No answer at all: it may have started. Never sent a second time from here.
+            const found = await call('answerState', {}).catch(() => undefined);
+            if (found?.run?.id === id) setRun(found.run); else setMessage({ kind: 'bad', text: w.lost });
+          }
+        } finally { setSending(false); }
+      };
+      const stop = (model) => { void call('answerStop', { id: run.id, ...(model === undefined ? {} : { model }) }).then(poll).catch(() => setMessage({ kind: 'bad', text: w.other })); };
+
+      const canGo = hostNav.openSession() || typeof hostNav.workspace?.startSession === 'function';
+      const carry = async (id, model) => {
+        const ask = () => call('answerContinue', { id, model, near: voice.session });
+        const made = await ask();
+        if (made?.reason !== 'workspace') return made ?? {};
+        // As DSH's own "New session" does it. DSH makes one only for a user who never had any.
+        const place = await Promise.resolve().then(() => workspacesSource?.initializeDefault?.()).catch(() => undefined);
+        return place ? ask() : made;
+      };
+      const go = (from) => (canGo ? async (model) => {
+        // Before the page is drawn again a second click is still possible.
+        if (opening.current) return;
+        opening.current = true;
+        setGoing(`${from.id} ${model}`);
+        setMessage(undefined);
+        try {
+          const { sessionId, reason, loose } = hostNav.openSession() ? await carry(from.id, model) : {};
+          if (reason === 'workspace') { setMessage({ kind: 'warn', text: w.noPlace }); return; }
+          pendingStart = { model, at: Date.now(), main: mainSession(), ...(sessionId ? { sessionId, named: true, ...(loose ? { note: w.loose } : {}) } : { note: w.halfHere }) };
+          if (sessionId) {
+            // Made on the Host: this page does not know of it before it has read the list again.
+            try { await sessionsSource?.refresh?.(); hostNav.workspace.openSession(sessionId); } catch { pendingStart = undefined; setMessage({ kind: 'warn', text: loose ? w.goLost : w.goMade }); }
+          }
+          else {
+            // The question is copied too: DSH before 0.2.2 opens the conversation without it.
+            await copyText(from.question);
+            pendingStart.at = Date.now();
+            hostNav.workspace.startSession(undefined, { prompt: from.question, whenDraftExists: 'append' });
+            setMessage({ kind: 'warn', text: w.goHalf });
+          }
+        } catch (error) { pendingStart = undefined; setMessage({ kind: 'bad', text: w.fail[error?.code] ?? w.goLost }); } finally { opening.current = false; setGoing(undefined); }
+      } : undefined);
+      const goingIn = (one) => (going?.startsWith(`${one.id} `) ? going.slice(one.id.length + 1) : going ? '' : undefined);
+
+      const clear = async () => {
+        setAsking(false);
+        try { await call('answerClear'); setRun(undefined); await kept.load(); setMessage({ kind: 'ok', text: w.cleared }); } catch (error) { say(error); }
+      };
+
+      const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      const found = [...known.values()].filter(({ id, name }) => words.every((word) => `${id} ${name ?? ''} ${familyOf(id).names.join(' ')}`.toLowerCase().includes(word)));
+      const row = (id) => {
+        const on = picked.includes(id);
+        const quote = quoteFor(id);
+        const off = !on && picked.length >= ANSWER_MAX;
+        const { name } = known.get(id) ?? {};
+        return h('label', { key: id, className: `mgo-ans-pick${off ? ' off' : ''}` },
+          h('input', { type: 'checkbox', checked: on, disabled: off || running || sending, 'aria-label': id, onChange: () => toggle(id) }),
+          h(Logo, { family: familyOf(id), id, size: 20 }), h('span', { className: 'mgo-ans-name' }, name ?? id, known.has(id) ? null : w.gone),
+          h('span', { className: 'mgo-ans-price' }, quote ? w.about(answerRange(quote)) : '—'));
+      };
+      const done = run?.entries.filter((entry) => entry.cost && !entry.free) ?? [];
+      const spent = done.length && done.every((entry) => entry.cost.currency === done[0].cost.currency) ? { cost: done.reduce((sum, entry) => sum + entry.cost.cost, 0), currency: done[0].cost.currency } : undefined;
+      const dearer = picked.filter((id) => known.get(id)?.more).map((id) => known.get(id).name ?? id);
+      const old = (kept.value?.runs ?? []).filter((one) => one.id !== run?.id);
+
+      const offerFailed = offer.error?.code === 'NO_PRICE' ? w.noPrice : w.fail[offer.error?.code] ?? w.readFailed;
+      const compose = !value ? (offer.error
+        ? h('div', { className: 'mgo-notice bad' }, h('span', { className: 'mgo-grow', role: 'alert' }, offerFailed), h('button', { type: 'button', className: 'mgo-btn', onClick: () => void offer.load() }, w.retry))
+        : h('p', { className: 'mgo-empty' }, w.loading))
+        : value.pricesOff ? h('p', { className: 'mgo-notice warn' }, w.pricesOff)
+          : known.size < 2 ? h('p', { className: 'mgo-notice warn' }, w.few) : [
+            h('div', { key: 'q', className: 'mgo-row' }, h('label', { className: 'mgo-ans-label', htmlFor: 'mgo-ans-question' }, w.question),
+              h('span', { className: `mgo-ans-side${text.length > ANSWER_LONGEST ? ' over' : ''}` }, `${text.length.toLocaleString()} / ${ANSWER_LONGEST.toLocaleString()}`)),
+            h('textarea', { key: 'text', id: 'mgo-ans-question', className: 'mgo-ans-q', rows: 4, value: question, placeholder: w.ask, onChange: (event) => setQuestion(event.target.value) }),
+            h('div', { key: 'm', className: 'mgo-row' }, h('span', { className: 'mgo-ans-label' }, w.models), h('span', { className: 'mgo-note' }, w.chosen(picked.length, ANSWER_MAX)),
+              h('button', { type: 'button', className: 'mgo-btn quiet', style: { marginLeft: 'auto' }, 'aria-expanded': listing, onClick: () => setListing(!listing) }, listing ? w.fold : w.change)),
+            picked.length ? h('div', { key: 'picked', className: 'mgo-ans-list', role: 'group', 'aria-label': w.models }, picked.map(row)) : null,
+            picked.length < 2 ? h('p', { key: 'least', className: 'mgo-note' }, w.least) : null,
+            listing ? h('div', { key: 'find', className: 'mgo-row' }, modelSearch(w.search, query, setQuery)) : null,
+            listing ? h('div', { key: 'list', className: 'mgo-ans-list mgo-ans-more' }, found.filter(({ id }) => !picked.includes(id)).map(({ id }) => row(id)), found.length ? null : h('p', { className: 'mgo-ans-pick off' }, w.none)) : null,
+            h('div', { key: 'cap', className: 'mgo-row' }, h('span', { className: 'mgo-ans-label' }, w.cap),
+              h('div', { className: 'mgo-ans-caps', role: 'group', 'aria-label': w.cap }, value.caps.map((n) => h('button', { key: n, type: 'button', 'aria-pressed': limit === n, disabled: running || sending, onClick: () => { setMessage(undefined); setCap(n); } }, n.toLocaleString()))),
+              h('span', { className: 'mgo-note' }, w.capUnit)),
+            h('p', { key: 'why', className: 'mgo-note' }, w.capWhy),
+            poor ? h('p', { key: 'poor', className: 'mgo-notice warn' }, w.poor(money(balance.amount, balance.currency))) : null,
+            // The prices on screen are old and the new ones cannot be had: no price is offered.
+            offer.error ? h('div', { key: 'go', className: 'mgo-notice bad' }, h('span', { className: 'mgo-grow', role: 'alert' }, offerFailed), h('button', { type: 'button', className: 'mgo-btn', onClick: () => void offer.load() }, w.retry)) : h('div', { key: 'go', className: 'mgo-row' },
+              h('button', { type: 'button', className: 'mgo-btn primary', disabled: !ready, onClick: () => void send() }, sending ? w.sending : total && picked.length >= 2 ? w.send(picked.length, answerRange(total)) : w.sendPlain),
+              seen.held ? h('span', { className: 'mgo-note' }, w.held) : null),
+            h('p', { key: 'est', className: 'mgo-note' }, w.estimate),
+            dearer.length ? h('p', { key: 'more', className: 'mgo-note' }, w.more(dearer.join(w.and))) : null,
+          ];
+
+      return [
+        h('p', { key: 'said', className: 'mgo-sr', role: 'status' }, spoken),
+        h('section', { key: 'ask', className: 'mgo-ans', 'aria-label': w.question }, h('ul', { className: 'mgo-ans-facts' }, w.what.map((line) => h('li', { key: line }, line))), compose),
+        message ? h('p', { key: 'message', className: `mgo-notice ${message.kind}`, ...(message.kind === 'bad' ? { role: 'alert' } : {}) }, message.text) : null,
+        run ? h('section', { key: 'run', className: 'mgo-ans', 'aria-labelledby': 'mgo-ans-now' },
+          h('div', { className: 'mgo-row' }, h('h3', { id: 'mgo-ans-now', className: 'mgo-title' }, w.now),
+            spent ? h('span', { className: 'mgo-note' }, w.total(money(spent.cost, spent.currency)), running ? w.partial : null) : null,
+            running && !lost ? h('button', { type: 'button', className: 'mgo-btn danger', style: { marginLeft: 'auto' }, onClick: () => stop() }, w.stopAll) : null),
+          running && lost ? h('p', { className: 'mgo-notice warn' }, w.cutOff) : null,
+          h('p', { className: 'mgo-ans-asked' }, run.question),
+          h(AnswerGrid, { w, t, run, lost, onStop: lost ? undefined : stop, onGo: go(run), going: goingIn(run) }),
+          run.unsaved ? h('p', { className: 'mgo-notice warn' }, w.unsaved) : null) : null,
+        h('section', { key: 'old', className: 'mgo-ans', 'aria-labelledby': 'mgo-ans-old' },
+          h('div', { className: 'mgo-row' }, h('h3', { id: 'mgo-ans-old', className: 'mgo-title' }, w.old),
+            (old.length || run) && !running ? asking
+              ? h('span', { className: 'mgo-row', style: { marginLeft: 'auto' } }, h('button', { type: 'button', className: 'mgo-btn danger', onClick: () => void clear() }, w.clearSure), h('button', { type: 'button', className: 'mgo-btn', onClick: () => setAsking(false) }, w.cancel))
+              : h('button', { type: 'button', className: 'mgo-btn quiet', style: { marginLeft: 'auto' }, onClick: () => setAsking(true) }, w.clear) : null),
+          h('p', { className: 'mgo-note' }, w.oldNote),
+          kept.error ? h('p', { className: 'mgo-notice bad', role: 'alert' }, w.readFailed) : old.length ? h('div', null, old.map((one) => h('details', { key: one.id, className: 'mgo-ans-old' },
+            h('summary', null, h('b', null, one.question), h('span', null, one.entries.map((entry) => entry.model).join(w.and)), h('span', null, new Date(one.startedAt).toLocaleString(voiceLang(), { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }))),
+            h('div', null, h('p', { className: 'mgo-ans-asked' }, one.question), h(AnswerGrid, { w, t, run: one, onGo: go(one), going: goingIn(one) })))))
+            : h('p', { className: 'mgo-note' }, w.noOld)),
+      ];
     }
 
     return {

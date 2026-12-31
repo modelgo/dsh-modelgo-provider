@@ -6,6 +6,7 @@
 
 ## Unreleased
 
+- 🆕 **Compare answers** (off by default; **Models** tab): 2–3 models answer one question side by side; go on with the one you like. Text only. Each is charged, with the price shown first. [The last 20 stay on this computer](privacy.en.md#comparing-answers).
 - 🆕 Compare image models on the **Images** tab: one prompt, 2–3 models, results side by side with time and estimated cost. The button shows the price first; you can cancel, and failures are never retried. Off by default; every image is charged.
 - 🆕 While that is on, every image, those made in chat too, keeps its prompt, model and settings on this computer. In **History** you can read or copy the prompt, or **Draw again** with the price shown. Older images still show.
 - 🆕 Images can be deleted in **History**, along with their record.

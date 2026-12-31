@@ -176,12 +176,12 @@ export function loadClient({ expose, lang = 'en', services = ['connection', 'uiC
     sessions: { list: sessionList ?? { getSnapshot: () => ({ ids: Object.keys(titles ?? {}), byId: Object.fromEntries(Object.entries(titles ?? {}).map(([id, row]) => [id, { id, ...(typeof row === 'string' ? { title: row } : row) }])) }), subscribe: () => () => {} } },
     // The host's New Session, when a test gives it (`startSession`).
     ...(workspace ? { uiWorkspace: workspace } : {}),
-    // The host's public list of workspaces, when a test gives it.
+    // The host's public list of workspaces, when a test gives it (or `initializeDefault`).
     ...(workspaces ? { workspaces } : {}),
     // DSH's own events in the page (`connection/reset`).
     on: (name, listener) => { (ownListeners[name] ??= new Set()).add(listener); return () => ownListeners[name].delete(listener); },
     effect: (run) => { const undo = run(); if (typeof undo === 'function') undos.push(undo); return undo; },
-    inject: (names, run) => { if (names.every((name) => services.includes(name) || (name === 'remote.session' && session) || (name === 'remote.pluginManager' && pluginManager) || (name === 'uiWorkspace' && workspace))) run(ctx); },
+    inject: (names, run) => { if (names.every((name) => services.includes(name) || (name === 'remote.session' && session) || (name === 'remote.pluginManager' && pluginManager) || (name === 'uiWorkspace' && workspace) || (name === 'workspaces' && workspaces))) run(ctx); },
   };
   client.apply(ctx);
 
