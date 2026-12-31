@@ -80,6 +80,8 @@ const DONE = { type: 'finish', reason: { kind: 'stop' } };
 const word = (value) => ({ type: 'text-delta', text: value });
 const used = (inputTokens, outputTokens) => ({ type: 'usage', usage: { inputTokens, outputTokens } });
 const failed = (code, status, kind = 'error') => ({ type: 'finish', reason: { kind, failure: { code, status, message: 'x' } } });
+/** What the usage page and a session's tab say: they are in Chinese or English, whatever the browser speaks. */
+const PAGE_MORE = (lang) => MORE[lang === 'zh' ? 'zh' : 'en'];
 const MORE = { zh: (n) => `另有 ${n} 次调用费用未知，可能已收费`, en: (n) => `${n} more ${n === 1 ? 'call' : 'calls'} at an unknown cost, possibly charged`, ja: (n) => `ほかに費用不明の呼び出しが ${n} 回あります（課金された可能性あり）`, ko: (n) => `그 밖에 비용을 알 수 없는 호출 ${n}회(과금되었을 수 있음)` };
 
 const press = async ({ plugin }, id, models = PAIR) => {
@@ -100,14 +102,17 @@ test('two pictures whose line broke: the overview does not say $0, in any langua
   assert.deepEqual([value.total.calls, value.total.cost, value.total.unknown, value.total.unpriced, value.vsOfficial.calls, value.vsOfficial.uncounted], [2, 0, 2, 0, 0, 0]);
   for (const lang of ['zh', 'en', 'ja', 'ko']) {
     const { cost, view } = await overview(it, lang);
-    assert.ok(cost.includes(MORE[lang](2)), `${lang}: ${cost}`);
+    assert.ok(cost.includes(PAGE_MORE(lang)(2)), `${lang}: ${cost}`);
+    if (lang !== 'zh') assert.doesNotMatch(say(view.find((node) => node.props.id === 'mgo-panel-usage')[0]), /[ぁ-んァ-ヶ가-힣一-龥]/, `${lang}: one language on the page`);
+    const [note] = view.find((node) => node.props.className === 'mgo-unknown');
+    assert.match(note.props.title, lang === 'zh' ? /也包括旧版本里判断不了的记录，不代表新增扣款/ : /Records of earlier versions that do not tell are among them; it does not mean new charges/);
     assert.doesNotMatch(cost, /\$0/, lang);
     // By model and in the list of calls too.
     const recent = say(view.find((node) => String(node.props.className) === 'mgo-box mgo-box-recent')[0]);
     assert.doesNotMatch(recent, /\$|未定价|Not priced/, lang);
-    assert.equal(recent.split({ zh: '费用未知', en: 'Cost unknown', ja: '費用不明', ko: '비용 알 수 없음' }[lang]).length - 1, 2, lang);
+    assert.equal(recent.split(lang === 'zh' ? '费用未知' : 'Cost unknown').length - 1, 2, lang);
     const share = say(view.find((node) => String(node.props.className) === 'mgo-box mgo-box-distribution')[0]);
-    assert.ok(share.includes(MORE[lang](1)) || share.includes(MORE[lang](2)), `${lang}: ${share}`);
+    assert.ok(share.includes(PAGE_MORE(lang)(1)) || share.includes(PAGE_MORE(lang)(2)), `${lang}: ${share}`);
   }
 }));
 
@@ -164,14 +169,15 @@ test('a conversation: stopped, timed out, broken off or answered without usage m
   assert.doesNotMatch(JSON.stringify(value.recent.filter((row) => row.outcome === undefined && row.input === 0)), /"cost"/);
   for (const lang of ['zh', 'en', 'ja', 'ko']) {
     const { view, cost } = await overview(it, lang);
-    assert.ok(cost.includes(MORE[lang](5)) && /\$0\.0022/.test(cost), `${lang}: ${cost}`);
-    for (const box of ['distribution', 'sessions']) assert.ok(say(view.find((node) => String(node.props.className) === `mgo-box mgo-box-${box}`)[0]).includes(MORE[lang](5)), `${lang} ${box}`);
+    assert.ok(cost.includes(PAGE_MORE(lang)(5)) && /\$0\.0022/.test(cost), `${lang}: ${cost}`);
+    for (const box of ['distribution', 'sessions']) assert.ok(say(view.find((node) => String(node.props.className) === `mgo-box mgo-box-${box}`)[0]).includes(PAGE_MORE(lang)(5)), `${lang} ${box}`);
     const start = { type: 'turn/start', time: Date.now(), data: { turn: 1 } };
     const tab = (await it.page(lang, [start])).mount(VIEW, { sessionId: 's' });
     await settled(tab, () => /\d/.test(boxOf(tab, 'turns')));
     const tile = say(tab.find((node) => node.props.className === 'mgo-tile').find((node) => /估算费用|Estimated cost/.test(say(node))));
-    assert.ok(tile.includes(MORE[lang](5)), `${lang}: ${tile}`);
-    for (const box of ['models', 'turns']) assert.ok(say(tab.find((node) => String(node.props.className) === `mgo-box mgo-box-${box}`)[0]).includes(MORE[lang](5)), `${lang} ${box}`);
+    assert.ok(tile.includes(PAGE_MORE(lang)(5)), `${lang}: ${tile}`);
+    if (lang !== 'zh') assert.doesNotMatch(tab.text(), /[ぁ-んァ-ヶ가-힣一-龥]/, `${lang}: one language on the tab`);
+    for (const box of ['models', 'turns']) assert.ok(say(tab.find((node) => String(node.props.className) === `mgo-box mgo-box-${box}`)[0]).includes(PAGE_MORE(lang)(5)), `${lang} ${box}`);
   }
 }));
 
@@ -206,11 +212,11 @@ const message = (id, ...pictures) => ({ id, role: 'user', source: { kind: 'user'
 const START = (turn) => ({ type: 'turn/start', time: Date.now(), data: { turn } });
 const REPLY = (turn, usage) => ({ type: 'assistant/message', time: Date.now(), data: { turn, step: 1, message: { source: { provider: 'modelgo', model: BLIND } }, usage } });
 /** What stands under the reply of a turn, on a page of its own or a given one. */
-const under = async (client, turn, usage, shows) => {
+const under = async (client, turn, usage, shows) => { // ready once the turn's amount is there, and `shows` with it
   const definition = client.definitions.find((one) => one.kind === 'modelgo-cost');
   const state = definition.update({ state: definition.start({}, { event: START(turn) }, { previous: () => undefined }) }, { event: REPLY(turn, usage) });
   const tail = client.mount(TAIL, { sessionId: 's', turn: { turn, data: new Map([['modelgo-cost', state]]) } });
-  await settled(tail, () => (shows ? shows.test(tail.text()) && /\$/.test(tail.text()) : /\$|费用未知|Cost unknown/.test(tail.text())));
+  await settled(tail, () => tail.find((node) => node.props.className === 'mgo-cost-trigger').length > 0 && (!shows || shows.test(tail.text())));
   return tail;
 };
 
@@ -255,9 +261,9 @@ test('a picture read without a word on its usage: its cost is unknown under the 
     assert.doesNotMatch(said, /没有再花钱|no further cost/);
     const tab = client.mount(VIEW, { sessionId: 's' });
     await settled(tab, () => /\d/.test(boxOf(tab, 'turns')));
-    assert.ok(say(tab.find((node) => String(node.props.className) === 'mgo-box mgo-box-turns')[0]).includes(MORE[lang](1)), lang);
+    assert.ok(say(tab.find((node) => String(node.props.className) === 'mgo-box mgo-box-turns')[0]).includes(PAGE_MORE(lang)(1)), lang);
     const { cost } = await overview(it, lang);
-    assert.ok(cost.includes(MORE[lang](1)), cost);
+    assert.ok(cost.includes(PAGE_MORE(lang)(1)), cost);
   }
   // The same picture and words again: nothing is asked, and only then it says so.
   it.start(2);
@@ -265,6 +271,23 @@ test('a picture read without a word on its usage: its cost is unknown under the 
   const again = (await under(await it.page('zh', [START(2)]), 2, usage, /之前的识别结果/)).text();
   assert.match(again, /1 张用了之前的识别结果，没有再花钱/);
   assert.doesNotMatch(again, /费用未知，可能|看了/);
+}));
+
+test('a picture read from the cache alone counts under the reply as it does in its turn', withPlugin({}, async (it) => {
+  const usage = { inputTokens: 10_000, outputTokens: 0 };
+  it.start(1);
+  it.say = ({ model }) => (model === EYE ? [word('notes'), { type: 'usage', usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 400_000 } }, DONE] : [word('ok'), { type: 'usage', usage }, DONE]);
+  await it.chat(undefined, { model: BLIND, messages: [message('m', 'p')] });
+  await until(() => rows().length === 2, 'two records');
+  const eye = rows().find(({ m }) => m === EYE).c;
+  assert.ok(eye > 0.01);
+  const both = `$${(rows().find(({ m }) => m === BLIND).c + eye).toFixed(4)}`;
+  const client = await it.page('zh', [START(1), REPLY(1, usage)]);
+  const said = (await under(client, 1, usage, /看了/)).text();
+  assert.ok(said.includes(`看了 1 张 · 约 $${eye.toFixed(4)}`) && said.includes(both), said);
+  const tab = client.mount(VIEW, { sessionId: 's' });
+  await settled(tab, () => /\d/.test(boxOf(tab, 'turns')));
+  assert.ok(boxOf(tab, 'turns').includes(both), boxOf(tab, 'turns'));
 }));
 
 test('a reply stopped before its usage came says that its cost is unknown, not $0', withPlugin({}, async (it) => {

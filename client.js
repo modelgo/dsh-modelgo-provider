@@ -2382,8 +2382,12 @@ window.__ModuleLoader__.load({
       },
     };
     const unknownWords = (t) => UNKNOWN[langOf(t)];
+    /** The same on the usage page, the Insight tab and a session's tab, which are in Chinese or English: a page keeps to one language. */
+    const pageUnknown = (t) => UNKNOWN[t === ZH ? 'zh' : 'en'];
+    /** What a sum on those pages can hold besides, for whoever sees a large number after an update. */
+    const pageWhy = (t) => (t === ZH ? `${pageUnknown(t).why}也包括旧版本里判断不了的记录，不代表新增扣款。` : `${pageUnknown(t).why} Records of earlier versions that do not tell are among them; it does not mean new charges.`);
     /** Beside a sum: how many of its calls may have been charged without anyone knowing how much; nothing when none. */
-    const unknownNote = (t, sum) => (sum?.unknown ? h('span', { key: 'unknown', className: 'mgo-unknown', title: unknownWords(t).why }, unknownWords(t).more(sum.unknown)) : null);
+    const unknownNote = (t, sum) => (sum?.unknown ? h('span', { key: 'unknown', className: 'mgo-unknown', title: pageWhy(t) }, pageUnknown(t).more(sum.unknown)) : null);
     /** A sub-line of a tile with that note after it, each on a line of its own. */
     const withUnknown = (t, sub, sum) => (sum?.unknown ? [sub ? h('span', { key: 'sub', className: 'mgo-unknown-sub' }, sub) : null, unknownNote(t, sum)] : sub);
 
@@ -6707,7 +6711,7 @@ window.__ModuleLoader__.load({
       const input = (p) => p.input + p.cacheRead + p.cacheWrite;
       const lines = cost ? [[t.usageCost, costOf]] : side ? [[t.insight.own, (p) => p.own], [t.insight.other, (p) => p.tokens - p.own]] : [[t.usageInput, input], [t.usageOutput, (p) => p.output]];
       const text = (p) => side ? `${t.insight.own} ${shortTokens(p.own)} · ${t.insight.other} ${shortTokens(p.tokens - p.own)}` : !cost ? `${t.usageInput} ${shortTokens(input(p))} · ${t.usageOutput} ${shortTokens(p.output)}`
-        : (costOf(p) === undefined ? (noPrice(p) ? t.usageNoPrice : unknownWords(t).one) : money(p.cost, currency) + (p.unpriced ? ` · ${t.usageUnpricedShort(p.unpriced)}` : '')) + (p.unknown ? ` · ${unknownWords(t).more(p.unknown)}` : '');
+        : (costOf(p) === undefined ? (noPrice(p) ? t.usageNoPrice : pageUnknown(t).one) : money(p.cost, currency) + (p.unpriced ? ` · ${t.usageUnpricedShort(p.unpriced)}` : '')) + (p.unknown ? ` · ${pageUnknown(t).more(p.unknown)}` : '');
       const high = Math.max(0, ...points.map((p) => cost ? p.cost : side ? Math.max(p.own, p.tokens - p.own) : Math.max(input(p), p.output)));
       const unit = 10 ** Math.floor(Math.log10((high || 1) / 4));
       const max = Math.ceil((high || 1) / (2 * unit)) * 2 * unit;
@@ -6738,7 +6742,7 @@ window.__ModuleLoader__.load({
             })),
           h('div', { key: 'tip', className: 'mgo-trend-tip' + (x(active) > 250 ? ' before' : ''), style: { '--x': left }, role: 'tooltip', 'aria-live': 'polite' },
             h('div', null, h('strong', null, date), h('span', null, t.usageCallsN(p.calls))),
-            cost ? row(t.usageCost, noPrice(p) ? t.usageNoPrice : costOf(p) === undefined ? unknownWords(t).one : money(p.cost, currency), colors[0]) : null,
+            cost ? row(t.usageCost, noPrice(p) ? t.usageNoPrice : costOf(p) === undefined ? pageUnknown(t).one : money(p.cost, currency), colors[0]) : null,
             cost ? unknownNote(t, p) : null,
             cost && p.unpriced && !noPrice(p) ? h('span', null, t.usageUnpricedShort(p.unpriced)) : null,
             row(t.chartTotal, p.tokens),
@@ -7288,7 +7292,7 @@ window.__ModuleLoader__.load({
               h('td', null, row.cacheWrite.toLocaleString()),
               h('td', null, row.output.toLocaleString()),
               h('td', null, latency(row)),
-              h('td', null, row.cost === undefined ? h('span', { className: 'mgo-dim', title: row.unknown ? unknownWords(t).why : undefined }, row.unknown ? unknownWords(t).one : t.costNoPrice) : h(Amount, { t, value: row.cost, currency }))))))) : nothing,
+              h('td', null, row.cost === undefined ? h('span', { className: 'mgo-dim', title: row.unknown ? pageWhy(t) : undefined }, row.unknown ? pageUnknown(t).one : t.costNoPrice) : h(Amount, { t, value: row.cost, currency }))))))) : nothing,
           remaining > 0 ? h('button', {
             type: 'button', className: 'mgo-link mgo-recent-toggle', 'aria-controls': 'mgo-recent-calls', 'aria-expanded': recentExpanded,
             onClick: () => setRecentExpanded((open) => !open),
@@ -8908,7 +8912,7 @@ window.__ModuleLoader__.load({
               [row.models.join(' · '),
                 vs?.calls ? (row.compared ? savingLine(t, row.saved, currency) : t.sessionTurnNoCompare) : null,
                 row.unpriced ? (down ? t.usageUnpricedDown(row.unpriced) : t.usageUnpriced(row.unpriced)) : null,
-                row.unknown ? unknownWords(t).more(row.unknown) : null,
+                row.unknown ? pageUnknown(t).more(row.unknown) : null,
                 fromFile && row.inexact ? t.sessionTurnNow : null].filter(Boolean).join(' · '),
               shareBar(whole$ && row.priced ? Math.min(1, row.cost / whole$) : undefined),
               h(Amount, { t, value: row.priced ? costOf({ ...row, calls: 1 + row.unpriced }) : undefined, currency }),
@@ -10159,7 +10163,7 @@ window.__ModuleLoader__.load({
       if (!value || !rows.length) return value;
       const done = eyed.get(rows) ?? eyed.set(rows, new WeakMap()).get(rows);
       if (done.has(value)) return done.get(value);
-      const mine = rows.filter((row) => row.m && row.u === value.turn && row.usage.inputTokens + row.usage.outputTokens > 0).map((row) => ({ model: row.m, time: row.at, usage: row.usage }));
+      const mine = rows.filter((row) => row.m && row.u === value.turn && spent(row.usage)).map((row) => ({ model: row.m, time: row.at, usage: row.usage }));
       const unknown = (value.unknown ?? 0) + rows.filter((row) => row.m && row.u === value.turn && row.unknown).length;
       const whole = { ...value, calls: [...mine, ...value.calls], ...(unknown ? { unknown } : {}), before: withEyes(value.before, rows) };
       done.set(value, whole);
@@ -10178,7 +10182,7 @@ window.__ModuleLoader__.load({
       const failed = new Map();
       for (const row of sums) for (const [why, n] of Object.entries(row.failed ?? {})) failed.set(why, { n: (failed.get(why)?.n ?? 0) + n, most: row.most });
       // What was charged: a call that brought nothing can be among them.
-      const paid = calls.filter((row) => row.usage.inputTokens + row.usage.outputTokens > 0);
+      const paid = calls.filter((row) => spent(row.usage));
       const estimates = paid.map((row) => { const price = priceFor(table, row.m); return price && estimateCall(price, row.usage, row.at); });
       const known = estimates.length > 0 && estimates.every(Boolean);
       // Charged or not, nobody knows: said as such. So is a reading without any trace of its call, which is never called free.
