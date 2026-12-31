@@ -1517,7 +1517,7 @@ test('the session\'s "ModelGo" tab: this session\'s cost, models, cache hits and
   assert.deepEqual(calls.filter((c) => c.method === 'modelgo.sessionUsage').map((c) => c.payload), [{ sessionId: 'sess-b' }]);
   const text = view.text();
   assert.match(text, /本会话用量/);
-  assert.match(text, /估算费用 包含标题生成、上下文压缩等辅助调用。 \$0\.0443/, 'this session only');
+  assert.match(text, /估算费用 包含看图、标题生成、上下文压缩等辅助调用。 \$0\.0443/, 'this session only');
   assert.match(text, /调用次数 2/);
   assert.match(text, /缓存命中率 缓存读 ÷ 全部输入 69%/, '18,400 of 26,600 input tokens read from the cache');
   assert.match(text, /平均首字 1\.14 s/);

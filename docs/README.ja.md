@@ -23,7 +23,7 @@
 コマンドライン：
 
 ```sh
-dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.15.1
+dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.16.0
 ```
 
 ほかのプロファイルでは `--profile tui` または `--profile headless` を指定します。
@@ -58,7 +58,7 @@ DSH 0.2.1-rc.1 以降、0.5.0 未満が必要です（0.5.0 とそのプレリ�
 </tr>
 </table>
 
-キーは保存前に検証され、DSH の資格情報ストアにだけ保存されます。既定のモデルを選んだことがなく、ほかのプロバイダーの追加や設定もない場合は、おすすめのモデルを新しいセッションの既定に一度だけ設定します。自分で選んだモデルは変更しません（[詳細と例外](costs.ja.md#最初の会話で使うモデル)）。プラグインの画面は中国語と英語のみで、本ページのボタン名は英語画面の表記です。
+キーは保存前に検証され、DSH の資格情報ストアにだけ保存されます。既定のモデルを選んだことがなく、ほかのプロバイダーの追加や設定もない場合は、おすすめのモデルを新しいセッションの既定に一度だけ設定します。自分で選んだモデルを自動で変えることはありません（[詳細と例外](costs.ja.md#最初の会話で使うモデル)）。ボタンを押したときは変わります。おすすめのモデルで会話を始める、別のモデルで続ける、比較のあとに**これで続ける**を押す（質問と回答を引き継いだ新しいセッションが開きます）と、そのモデルが以後の新しいセッションの既定になります。プラグインの画面は中国語と英語で、画像生成、音声通話、回答の比較は日本語と韓国語でも表示します。本ページのボタン名は、これらを除き英語画面の表記です。
 
 ヘッドレス環境やスクリプトで使う場合は、DSH を起動する環境に設定することもできます。
 
@@ -94,7 +94,7 @@ export MODELGO_API_KEY=mgk_...
 <td width="50%" align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-models-en-dark.png">
-  <img alt="ModelGo ページの Models タブ。上部に接続状態、伏せ字のキー、Replace key、Console。音声通話をオンにできることを示す小さな行。価格の出典、通貨、価格のあるモデル数、読み取り時刻を示す行。Pick by use には Coding 向けの 3 モデルがあり、それぞれにスコア、タスクあたりの費用、価格、New chat。その下に検索欄、フィルター、By discount。開いた Claude グループの各行に、モデル名、入力と出力の種類を示すアイコン、ModelGo 価格、スイッチ。割引のある行には割引バッジも表示" src="images/screenshot-models-en-light.png" width="100%">
+  <img alt="ModelGo ページの Models タブ。上部に接続状態、伏せ字のキー、Replace key、Console。音声通話をオンにできることを示す小さな行。「Pictures for models that cannot see」と「Compare answers」の二つのカード（どちらもオフ）。価格の出典、通貨、価格のあるモデル数、読み取り時刻を示す行。Pick by use には Coding 向けの 3 モデルがあり、それぞれにスコア、タスクあたりの費用、価格、New chat。その下に検索欄、フィルター、By discount。開いた Claude グループの各行に、モデル名、入力と出力の種類を示すアイコン、ModelGo 価格、スイッチ。割引のある行には割引バッジも表示" src="images/screenshot-models-en-light.png" width="100%">
 </picture>
 <br><sub>ベンダーごとにまとまったモデル。表示するモデルを選び、名前も変更できます</sub>
 </td>

@@ -23,7 +23,7 @@
 명령줄:
 
 ```sh
-dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.15.1
+dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.16.0
 ```
 
 다른 프로필에서는 `--profile tui` 또는 `--profile headless`를 사용하세요.
@@ -58,7 +58,7 @@ DSH 0.2.1-rc.1 이상, 0.5.0 미만이 필요합니다(0.5.0과 그 사전 출�
 </tr>
 </table>
 
-키는 저장하기 전에 검증하며 DSH 자격 증명 저장소에만 보관됩니다. 기본 모델을 고른 적이 없고 다른 공급자를 추가하거나 설정하지도 않았으면, 추천 모델을 새 세션의 기본값으로 한 번만 설정합니다. 직접 고른 모델은 바꾸지 않습니다([자세한 내용과 예외](costs.ko.md#첫-대화에-쓰는-모델)). 플러그인 화면은 중국어와 영어로만 제공되며, 이 문서의 버튼 이름은 영어 화면의 표기를 따릅니다.
+키는 저장하기 전에 검증하며 DSH 자격 증명 저장소에만 보관됩니다. 기본 모델을 고른 적이 없고 다른 공급자를 추가하거나 설정하지도 않았으면, 추천 모델을 새 세션의 기본값으로 한 번만 설정합니다. 직접 고른 모델을 자동으로 바꾸지는 않습니다([자세한 내용과 예외](costs.ko.md#첫-대화에-쓰는-모델)). 직접 누른 버튼은 바꿉니다. 추천 모델로 대화를 시작하거나, 다른 모델로 계속하거나, 비교한 뒤 **이 모델로 계속**을 누르면(질문과 답변을 이어받은 새 세션이 열림) 그 모델이 이후 새 세션의 기본값이 됩니다. 플러그인 화면은 중국어와 영어이며, 이미지 생성, 음성 통화, 답변 비교는 일본어와 한국어로도 표시됩니다. 이 문서의 버튼 이름은 이들을 제외하고 영어 화면의 표기를 따릅니다.
 
 헤드리스 환경이나 스크립트에서는 DSH를 시작하는 환경에 키를 설정할 수도 있습니다.
 
@@ -94,7 +94,7 @@ export MODELGO_API_KEY=mgk_...
 <td width="50%" align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-models-en-dark.png">
-  <img alt="ModelGo 페이지의 Models 탭. 상단에 연결 상태, 가려진 키, Replace key, Console. 음성 통화를 켤 수 있다고 알려 주는 작은 줄. 가격 출처, 통화, 가격이 있는 모델 수, 읽은 시각을 알려 주는 줄. Pick by use에는 Coding용 모델 세 개가 있고 각각 점수, 작업당 비용, 가격, New chat 표시. 그 아래 검색창, 필터, By discount. 펼쳐진 Claude 그룹의 각 행에 모델 이름, 입력과 출력 종류를 나타내는 아이콘, ModelGo 가격, 스위치. 할인이 있는 행에는 할인 배지도 표시" src="images/screenshot-models-en-light.png" width="100%">
+  <img alt="ModelGo 페이지의 Models 탭. 상단에 연결 상태, 가려진 키, Replace key, Console. 음성 통화를 켤 수 있다고 알려 주는 작은 줄. “Pictures for models that cannot see”와 “Compare answers” 카드 두 개(모두 꺼짐). 가격 출처, 통화, 가격이 있는 모델 수, 읽은 시각을 알려 주는 줄. Pick by use에는 Coding용 모델 세 개가 있고 각각 점수, 작업당 비용, 가격, New chat 표시. 그 아래 검색창, 필터, By discount. 펼쳐진 Claude 그룹의 각 행에 모델 이름, 입력과 출력 종류를 나타내는 아이콘, ModelGo 가격, 스위치. 할인이 있는 행에는 할인 배지도 표시" src="images/screenshot-models-en-light.png" width="100%">
 </picture>
 <br><sub>공급사별로 묶인 모델: 표시할 모델을 고르고 이름도 바꿀 수 있습니다</sub>
 </td>

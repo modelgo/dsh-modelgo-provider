@@ -65,6 +65,22 @@ test('pictures in a tool\'s result are read too, with the question of the turn, 
   assert.ok(it.seen.every(({ text }) => text.includes('look at big.png')), 'a message that is not the user\'s changes no question');
 });
 
+test('asked before each picture whether it may still go: what comes after the change is not even offered to the seeing model, nor held against the picture', async () => {
+  for (const why of ['off', 'moved']) {
+    let halted;
+    const it = reader({ perTurn: 5, act: async (id) => { if (id === 'p2') halted = why; } });
+    const list = [user(words('q'), ...Array.from({ length: 9 }, (_, i) => picture(`p${i}`)))];
+    const out = await it.ask(list, { halted: () => halted });
+    assert.deepEqual(it.ids(), ['p0', 'p1', 'p2']);
+    assert.match(out, /notes on p2[\s\S]*before (it|this one) was sent/);
+    assert.deepEqual((await it.vision.said('s')).map(({ read, failed }) => [read, failed]), [[3, { [why]: 6 }]]);
+    halted = undefined;
+    // Three of the turn's five were used: two more fit.
+    await it.ask(list, { halted: () => halted });
+    assert.deepEqual(it.ids(), ['p0', 'p1', 'p2', 'p3', 'p4'], why);
+  }
+});
+
 test('the same picture with the same words is paid for once: in later steps, later turns, another conversation and after a restart', async () => {
   const it = reader();
   const first = user(words('q'), picture('p'));

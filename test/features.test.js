@@ -546,9 +546,10 @@ test('each finished call is recorded with its estimate; nothing of the conversat
   assert.deepEqual(chunks.map((c) => c.type), ['text-delta', 'usage', 'finish'], 'the stream passes through untouched');
   await chatOnce(plugin, { model: 'claude-sonnet-5', sessionId: 'sess-2', usage: { inputTokens: 10, outputTokens: 5 }, purpose: 'title' });
   await chatOnce(plugin, { model: 'gpt-5', usage: undefined });
-  await written(2);
+  await written(3);
   const lines = fs.readFileSync(usageFile(), 'utf8').split('\n').filter((l) => l.trim()).map((l) => JSON.parse(l));
-  assert.equal(lines.length, 2, 'a call that reports no usage is not counted');
+  assert.equal(lines.length, 3);
+  assert.deepEqual([lines[2].i, lines[2].o, lines[2].uc, lines[2].c], [0, 0, 1, undefined], 'a call that reports no usage is counted as one at an unknown cost');
   // The estimate's currency with it; gpt-5's struck-out price is not a checked official one, so no official cost (`oc`).
   assert.deepEqual(Object.keys(lines[0]).sort(), ['c', 'cr', 'cur', 'cw', 'd', 'ft', 'i', 'm', 'o', 's', 'sg', 't'], 'counts, estimate and timing only');
   assert.equal(lines[0].cur, 'USD');
@@ -560,13 +561,13 @@ test('each finished call is recorded with its estimate; nothing of the conversat
 
   const { value } = await plugin.call('usage', { range: 'today' });
   assert.equal(value.enabled, true);
-  assert.equal(value.total.calls, 2);
+  assert.deepEqual([value.total.calls, value.total.unknown], [3, 1]);
   assert.equal(value.total.sessions, 2);
   // gpt-5's struck-out catalog price is a list price, not a checked official one: money saved does not count it.
   assert.deepEqual([value.vsOfficial.calls, value.vsOfficial.uncounted], [0, 2]);
   assert.deepEqual(value.byModel.map((m) => m.model), ['gpt-5', 'claude-sonnet-5']);
   assert.deepEqual(value.bySession.map((s) => s.sessionId).sort(), ['sess-1', 'sess-2']);
-  assert.equal(value.recent[0].model, 'claude-sonnet-5');
+  assert.deepEqual(value.recent.map(({ model, unknown }) => [model, unknown]), [['gpt-5', true], ['claude-sonnet-5', undefined], ['gpt-5', undefined]]);
   assert.equal(value.series.points.length, 24);
   assert.ok(value.total.saved > 0, 'cache reads saved money against the input price');
 
@@ -592,7 +593,7 @@ test('each finished call is recorded with its estimate; nothing of the conversat
 
   // Kept across a restart of the plugin.
   const again = startPlugin({ key: MOCK_KEY, config: at(mock) });
-  assert.equal((await again.call('usage', { range: 'all' })).value.total.calls, 2);
+  assert.equal((await again.call('usage', { range: 'all' })).value.total.calls, 3);
   assert.deepEqual((await again.call('usageClear')).value, { cleared: true });
   assert.equal(fs.existsSync(usageFile()), false);
   assert.equal((await again.call('usage')).value.kept, 0);

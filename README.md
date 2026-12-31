@@ -23,7 +23,7 @@
 命令行：
 
 ```sh
-dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.15.1
+dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.16.0
 ```
 
 其他 profile 把 `web` 换成 `tui` 或 `headless`。
@@ -58,7 +58,7 @@ dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.15.1
 </tr>
 </table>
 
-Key 保存前会先验证，只存在 DSH 凭据库里。如果你没选过默认模型，也没装或配置别家模型服务，插件会把一个推荐模型设为新会话的默认，只设一次；你选过的不会改（[细节和例外](docs/costs.zh.md#第一次对话用哪个模型)）。插件界面目前提供中文和英文。
+Key 保存前会先验证，只存在 DSH 凭据库里。如果你没选过默认模型，也没装或配置别家模型服务，插件会把一个推荐模型设为新会话的默认，只设一次，你选过的不会自动改（[细节和例外](docs/costs.zh.md#第一次对话用哪个模型)）。你自己点的按钮会改：用推荐模型开始对话、换模型继续，或对比后点**用这个继续**（带着问答开新会话），那个模型都会成为以后新会话的默认。插件界面是中文和英文，图像生成、语音通话和回答对比另有日文和韩文。
 
 无界面或脚本场景，可以改为在启动 DSH 的环境里设置：
 
@@ -94,7 +94,7 @@ export MODELGO_API_KEY=mgk_...
 <td width="50%" align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/modelgo/dsh-modelgo-provider/HEAD/docs/images/screenshot-models-zh-dark.png">
-  <img alt="ModelGo 页面的模型管理页签：顶部是连接状态、打码的密钥、更换密钥和控制台；一行小字提示可以开启语音通话；一行写明价格来源、币种、有价格的模型数和读取时间；「场景推荐」列出编程开发的三个模型，各有评分、单任务成本、价格和「开始会话」；下面是搜索框、筛选和「按折扣排序」；Claude 一组展开，每行是模型名、输入和输出能力的图标、ModelGo 价和开关，有折扣的另有折扣标识" src="docs/images/screenshot-models-zh-light.png" width="100%">
+  <img alt="ModelGo 页面的模型管理页签：顶部是连接状态、打码的密钥、更换密钥和控制台；一行小字提示可以开启语音通话；「让不会看图的模型也能看图」和「多模型对比回答」两张卡片，开关都关着；一行写明价格来源、币种、有价格的模型数和读取时间；「场景推荐」列出编程开发的三个模型，各有评分、单任务成本、价格和「开始会话」；下面是搜索框、筛选和「按折扣排序」；Claude 一组展开，每行是模型名、输入和输出能力的图标、ModelGo 价和开关，有折扣的另有折扣标识" src="docs/images/screenshot-models-zh-light.png" width="100%">
 </picture>
 <br><sub>按厂商分组，选择要显示的模型，也可以改名</sub>
 </td>

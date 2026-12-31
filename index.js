@@ -51,14 +51,14 @@ import { PRICES_TTL_MS, Pricing, catalogUrlFor, estimateCall, priceRow, ratesFor
 import { APIS, LEVELS, resolveModel } from './lib/profiles.js';
 import { loadRecommendations } from './lib/recommend.js';
 import { SITES, resolveSites, consoleLink } from './lib/sites.js';
-import { SESSION_CALLS, UsageLog, callOf, summarize, usageRow } from './lib/usage.js';
+import { SESSION_CALLS, UsageLog, callOf, hasTokens, summarize, usageRow } from './lib/usage.js';
 import { Activity, DEFAULT_AUTO, PACKAGE, QUIET_MS, UpdateStore, Updater, commandFor, profileKeyOf, profileOf } from './lib/updates.js';
 import { redact, siteRoot } from './lib/util.js';
 import { startBar } from './lib/voice-bar.js';
 import { IDLE_SECONDS, Voice } from './lib/voice.js';
 import { VoiceGate, isVoiceTask } from './lib/voice-gate.js';
 import { noteFor } from './lib/voice-words.js';
-import { PER_TURN, PREFERRED, Rival, SETTLE_MS, Vision, eyeOf, rivalIn } from './lib/vision.js';
+import { PER_TURN, PREFERRED, PURPOSE as VISION, Rival, SETTLE_MS, Vision, eyeOf, rivalIn } from './lib/vision.js';
 import { VisionStore } from './lib/vision-store.js';
 
 /** The account's home directory, whatever HOME says here: a new terminal starts from this one. */
@@ -441,7 +441,7 @@ export function apply(ctx, config) {
   const calledNote = new FirstNote(path.join(dataDir, 'called.json'));
   let called = false;
   const noteCalled = () => { if (!called) { called = true; calledNote.make('call'); } };
-  const onUsage = ({ provider, model, sessionId, purpose, usage, time, timing, input }) => {
+  const onUsage = ({ provider, model, sessionId, purpose, usage, time, timing, input, charge }) => {
     if (!pricingConfig().enabled) { noteCalled(); return; }
     // The comparison counts its own calls: also one that ended without its usage (lib/answer-compare.js).
     if (purpose === COMPARE) return;
@@ -450,11 +450,13 @@ export function apply(ctx, config) {
     // How the input split by class: estimated token counts only (lib/breakdown.js). A count that fails leaves the row without it.
     let parts;
     try { parts = input?.(); } catch { parts = undefined; }
-    const record = () => usageLog.record(usageRow({ time, sessionId, model, purpose, usage, timing, input: parts, ...estimateFor(site, model, usage, time) }));
+    const turn = purpose === undefined || purpose === VISION ? vision.turnNumber(sessionId) : undefined;
+    const record = () => usageLog.record(usageRow({ time, sessionId, model, purpose, usage, timing, input: parts, charge, turn, ...estimateFor(site, model, usage, time) }));
     // The first calls of a new install end before the first price read does. The estimate is only ever made with the
     // record, so the record (never the call) waits for that read, for a while.
     const url = pricesUrl(site);
-    if (!url || priceIn(pricesFor(site), model) || !pricing.reading(site.id, url)) {
+    // Without tokens there is nothing to price, so nothing to wait for.
+    if (charge || !url || priceIn(pricesFor(site), model) || !pricing.reading(site.id, url)) {
       record();
       recheck(site.id, model);
       return;
@@ -992,24 +994,25 @@ export function apply(ctx, config) {
       if (!compareOn()) throw unsent('off', 'image comparison is off');
       const time = Date.now();
       const began = performance.now();
-      const count = ({ images = 0, usage, estimate, outcome, code }) => usageLog.record(usageRow({
-        time, model, purpose: source === 'again' ? 'image-again' : 'image-compare', images, estimate,
+      const count = ({ images = 0, usage, estimate, outcome, code, charge }) => usageLog.record(usageRow({
+        time, model, purpose: source === 'again' ? 'image-again' : 'image-compare', images, estimate, charge,
         usage: usage && { inputTokens: usage.inputTokens, outputTokens: usage.imageTokens + usage.textTokens },
         timing: { totalMs: performance.now() - began, ...(outcome ? { outcome, code } : {}) },
       }));
       const price = imagePrice(site, model);
       let result;
+      signal.throwIfAborted();
       try {
-        signal.throwIfAborted();
         result = await send(signal);
       } catch (error) {
-        // Refused outright: nothing was charged. Otherwise the estimate stays open, as the charge does.
+        // Refused outright: nothing was charged. Otherwise nobody knows, and the record says so.
         const free = !signal.aborted && !reasonOf(error).charged;
-        count({ outcome: signal.aborted ? 'aborted' : 'error', code: signal.aborted ? undefined : error?.refusal ? 'QUOTA' : error?.code, estimate: free && price ? { cost: 0, currency: price.currency } : undefined });
+        count({ outcome: signal.aborted ? 'aborted' : 'error', code: signal.aborted ? undefined : error?.refusal ? 'QUOTA' : error?.code, estimate: free && price ? { cost: 0, currency: price.currency } : undefined, charge: free ? 'none' : 'unknown' });
         throw error;
       }
       const cost = costOfImages(price, model, { images: result.images, usage: result.usage, args, time });
-      count({ images: result.images.length, usage: result.usage, estimate: cost && { cost: cost.high, currency: cost.currency } });
+      // Drawn, but the model charges by tokens and did not say how many.
+      count({ images: result.images.length, usage: result.usage, charge: !cost && price && !result.usage ? 'unknown' : undefined, estimate: cost && { cost: cost.high, currency: cost.currency } });
       let saved;
       try {
         saved = await saveImages(imagesDir, result.images, { record: { model, args, source, ms: performance.now() - began, keep: compareOn }, onError: imageRecordFailed });
@@ -1104,7 +1107,8 @@ export function apply(ctx, config) {
       // As for any other call: with cost estimates off nothing is recorded.
       if (!pricingConfig().enabled) return undefined;
       const priced = estimateFor(site, model, usage, time);
-      usageLog.record(usageRow({ time, model, purpose: COMPARE, usage, timing, ...priced }));
+      // What came without its usage is estimated from the text (lib/answer-compare.js): only a refused request has no tokens.
+      usageLog.record(usageRow({ time, model, purpose: COMPARE, usage, timing, charge: hasTokens(usage) ? undefined : 'none', ...priced }));
       recheck(site.id, model);
       return priced.estimate && { cost: priced.estimate.cost, currency: priced.estimate.currency };
     },

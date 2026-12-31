@@ -2,7 +2,7 @@
 
 # Features in detail
 
-The plugin interface is in Chinese and English; the **Images** tab is in Japanese and Korean too, following the language of DSH.
+The plugin interface is in Chinese and English; the **Images** tab, the bar of a voice call and the **Answers** tab are in Japanese and Korean too, following the language of DSH.
 
 ## Key and connection
 
@@ -31,7 +31,7 @@ On the **Models** tab of **Plugins → ModelGo**, models are grouped by vendor. 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-models-en-dark.png">
-  <img alt="The Models tab of the ModelGo page: the connection, the masked key, Replace key and Console at the top; one small line says voice calls can be turned on; the next names the price source, currency, how many models are priced and when they were read; Pick by use lists three models for Coding, each with its score, cost per task, price and New chat; then a search box, the filters and By discount; the Claude group is open, each row showing the model, icons for what it takes and gives, the ModelGo price and a switch, and a discounted one also the discount badge" src="images/screenshot-models-en-light.png" width="100%">
+  <img alt="The Models tab of the ModelGo page: the connection, the masked key, Replace key and Console at the top; one small line says voice calls can be turned on; two cards, Pictures for models that cannot see and Compare answers, both switched off; the next line names the price source, currency, how many models are priced and when they were read; Pick by use lists three models for Coding, each with its score, cost per task, price and New chat; then a search box, the filters and By discount; the Claude group is open, each row showing the model, icons for what it takes and gives, the ModelGo price and a switch, and a discounted one also the discount badge" src="images/screenshot-models-en-light.png" width="100%">
 </picture>
 
 ## Pick by use
@@ -117,7 +117,7 @@ It needs prices: with `pricing.enabled` off, or for a model without a published 
 
 Models that take text only, such as DeepSeek V4 Pro and GLM-5.3, normally turn pictures away. Turn on **Pictures for models that cannot see** in the **Models** tab and you can paste a screenshot and ask, and the `read_image` tool works too: the plugin first sends the picture and your message to a ModelGo model that can see, which copies the text and describes the rest, and then gives those notes to the current model.
 
-- **Who it is for.** Only chat models that take no pictures. Models that can see still look for themselves, and turning the switch off puts everything back at once.
+- **Who it is for.** Only chat models that take no pictures. Models that can see still look for themselves, and turning the switch off puts everything back at once: a picture not sent yet is not sent any more, one already on its way is still used and charged. The same goes for choosing another model that looks: the earlier one gets nothing further.
 - **Which model looks.** `deepseek-flash` by default. On 2026-12-30 we tried 10 pictures of our own (errors, code, a table, mixed Chinese and English, charts, a form, a log in small print), twice each: it copied most exactly, in about 6 seconds and for about $0.0002 a picture outside peak hours. As long as you have not chosen one, `qwen4-35b-a3b` and then `glm-5.3-flash` take its place when your key cannot use it or you hid it from the model list. You can choose any model that can see; if that one is not available, no other takes its place unasked: new pictures are turned away until you choose again, and the descriptions you have are still used.
 - **What it costs.** One more call per new picture; the card gives the rough cost at the price now. Within one DSH, the same picture with the same message is charged once, also after a restart; with another message it is looked at again. At most 10 pictures per turn (`vision.perTurn`), counted for each session; every sub-agent has its own count.
 - **Only this turn's pictures.** Those you just sent, and those a tool read in this turn; a message you put in while the model works does not start a new turn. An older one without a description is neither looked at nor charged, for example after you switch from a model that can see, or after you stopped a turn (also when a notice from a background task wakes the conversation later): the current model learns that there is a picture nobody looked at, and asks you to send it again if it is needed. Older descriptions are still used.
