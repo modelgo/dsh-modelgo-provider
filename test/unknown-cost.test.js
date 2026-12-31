@@ -54,10 +54,10 @@ const withPlugin = (options, run) => async () => {
     try { for await (const chunk of adapter.stream({ provider: 'modelgo', model, sessionId, messages })) { if (!chunk) break; n += 1; if (n === after) break; } } catch { /* a failed call */ }
   };
   it.start = (turn) => plugin.fire('session/event', { id: 's' }, { type: 'turn/start', data: { turn } });
-  /** The page on what the plugin itself answers. */
+  /** The page on what the plugin itself answers. Its short waits are over at once; those to look again in half a minute never are, or a slow answer would always be too late. */
   it.page = async (lang, events = []) => {
-    const client = loadClient({ lang, events: { s: events }, timers: { setTimeout: (go) => { setImmediate(go); return 1; }, clearTimeout: () => {} }, answer: (name, payload) => plugin.call(name, payload) });
-    await new Promise((done) => { setTimeout(done, 10); });
+    const client = loadClient({ lang, events: { s: events }, timers: { setTimeout: (go, ms) => { if (!(ms > 1000)) setImmediate(go); return 1; }, clearTimeout: () => {} }, answer: (name, payload) => plugin.call(name, payload) });
+    await until(() => client.slots.has(VIEW) && client.slots.has(PAGE), 'the page\'s parts');
     return client;
   };
   await plugin.call('pricing');
@@ -66,12 +66,15 @@ const withPlugin = (options, run) => async () => {
 };
 const within = (node, check) => [node?.children].flat(Infinity).filter((one) => one && typeof one === 'object').flatMap((one) => [...(check(one) ? [one] : []), ...within(one, check)]);
 const say = (node) => (Array.isArray(node) ? node.map(say).join(' ') : node && typeof node === 'object' ? say(node.children) : node === null || node === undefined || typeof node === 'boolean' ? '' : String(node)).replace(/\s+/g, ' ').trim();
-const settled = async (view) => { for (let i = 0; i < 40; i += 1) { await view.settle(); await new Promise((done) => { setTimeout(done, 5); }); } };
+/** Draws until `ready()` holds, however long the plugin takes to answer: the assertion after it says what is missing. */
+const settled = async (view, ready) => { for (const end = Date.now() + 15_000; ;) { await view.settle(); if (ready() || Date.now() > end) return; await new Promise((done) => { setTimeout(done, 5); }); } };
+const COST = /^(估算费用|Estimated cost)/;
+const boxOf = (view, name) => say(view.find((node) => String(node.props.className) === `mgo-box mgo-box-${name}`)[0]);
 const overview = async (it, lang) => {
   const view = (await it.page(lang)).mount(PAGE, { view: 'page' });
-  await settled(view);
+  await settled(view, () => view.find((node) => String(node.props.className).startsWith('mgo-glass mgo-tile')).some((node) => COST.test(say(node))));
   const tiles = view.find((node) => String(node.props.className).startsWith('mgo-glass mgo-tile')).map(say);
-  return { view, text: view.text(), cost: tiles.find((one) => /^(估算费用|Estimated cost)/.test(one)), tiles };
+  return { view, text: view.text(), cost: tiles.find((one) => COST.test(one)), tiles };
 };
 const DONE = { type: 'finish', reason: { kind: 'stop' } };
 const word = (value) => ({ type: 'text-delta', text: value });
@@ -165,7 +168,7 @@ test('a conversation: stopped, timed out, broken off or answered without usage m
     for (const box of ['distribution', 'sessions']) assert.ok(say(view.find((node) => String(node.props.className) === `mgo-box mgo-box-${box}`)[0]).includes(MORE[lang](5)), `${lang} ${box}`);
     const start = { type: 'turn/start', time: Date.now(), data: { turn: 1 } };
     const tab = (await it.page(lang, [start])).mount(VIEW, { sessionId: 's' });
-    await settled(tab);
+    await settled(tab, () => /\d/.test(boxOf(tab, 'turns')));
     const tile = say(tab.find((node) => node.props.className === 'mgo-tile').find((node) => /估算费用|Estimated cost/.test(say(node))));
     assert.ok(tile.includes(MORE[lang](5)), `${lang}: ${tile}`);
     for (const box of ['models', 'turns']) assert.ok(say(tab.find((node) => String(node.props.className) === `mgo-box mgo-box-${box}`)[0]).includes(MORE[lang](5)), `${lang} ${box}`);
@@ -203,11 +206,11 @@ const message = (id, ...pictures) => ({ id, role: 'user', source: { kind: 'user'
 const START = (turn) => ({ type: 'turn/start', time: Date.now(), data: { turn } });
 const REPLY = (turn, usage) => ({ type: 'assistant/message', time: Date.now(), data: { turn, step: 1, message: { source: { provider: 'modelgo', model: BLIND } }, usage } });
 /** What stands under the reply of a turn, on a page of its own or a given one. */
-const under = async (client, turn, usage) => {
+const under = async (client, turn, usage, shows) => {
   const definition = client.definitions.find((one) => one.kind === 'modelgo-cost');
   const state = definition.update({ state: definition.start({}, { event: START(turn) }, { previous: () => undefined }) }, { event: REPLY(turn, usage) });
   const tail = client.mount(TAIL, { sessionId: 's', turn: { turn, data: new Map([['modelgo-cost', state]]) } });
-  await settled(tail);
+  await settled(tail, () => (shows ? shows.test(tail.text()) && /\$/.test(tail.text()) : /\$|费用未知|Cost unknown/.test(tail.text())));
   return tail;
 };
 
@@ -225,9 +228,9 @@ test('a picture read: the amount under the reply, that of its turn on the sessio
   const client = await it.page('zh', events);
   const [main, eye] = [10_000 * 1.25 / 1e6, (2000 * 1.25 + 100 * 10) / 1e6];
   const usd = (n) => `$${n.toFixed(4)}`;
-  assert.ok((await under(client, 2, usage)).text().includes(usd(main + eye)), 'under the reply');
+  assert.ok((await under(client, 2, usage, /看了/)).text().includes(usd(main + eye)), 'under the reply');
   const tab = client.mount(VIEW, { sessionId: 's' });
-  await settled(tab);
+  await settled(tab, () => /\d/.test(boxOf(tab, 'turns')));
   const tile = say(tab.find((node) => node.props.className === 'mgo-tile').find((node) => /估算费用/.test(say(node))));
   assert.ok(tile.includes(usd(2 * main + eye)), tile);
   const turns = say(tab.find((node) => String(node.props.className) === 'mgo-box mgo-box-turns')[0]);
@@ -246,12 +249,12 @@ test('a picture read without a word on its usage: its cost is unknown under the 
   await until(() => rows().length === 2, 'two records');
   for (const [lang, one] of [['zh', '费用未知'], ['en', 'Cost unknown'], ['ja', '費用不明'], ['ko', '비용 알 수 없음']]) {
     const client = await it.page(lang, [START(1), REPLY(1, usage)]);
-    const said = (await under(client, 1, usage)).text();
+    const said = (await under(client, 1, usage, /看了|looked at/)).text();
     assert.ok(said.includes(`gpt-5 ${lang === 'zh' ? '看了 1 张' : 'looked at 1'} · ${one}`), `${lang}: ${said}`);
     assert.ok(said.includes('*') || said.includes(MORE[lang](1)), 'and the amount beside it is not the whole');
     assert.doesNotMatch(said, /没有再花钱|no further cost/);
     const tab = client.mount(VIEW, { sessionId: 's' });
-    await settled(tab);
+    await settled(tab, () => /\d/.test(boxOf(tab, 'turns')));
     assert.ok(say(tab.find((node) => String(node.props.className) === 'mgo-box mgo-box-turns')[0]).includes(MORE[lang](1)), lang);
     const { cost } = await overview(it, lang);
     assert.ok(cost.includes(MORE[lang](1)), cost);
@@ -259,7 +262,7 @@ test('a picture read without a word on its usage: its cost is unknown under the 
   // The same picture and words again: nothing is asked, and only then it says so.
   it.start(2);
   await it.chat(undefined, { model: BLIND, messages: [message('n', 'p')] });
-  const again = (await under(await it.page('zh', [START(2)]), 2, usage)).text();
+  const again = (await under(await it.page('zh', [START(2)]), 2, usage, /之前的识别结果/)).text();
   assert.match(again, /1 张用了之前的识别结果，没有再花钱/);
   assert.doesNotMatch(again, /费用未知，可能|看了/);
 }));
@@ -280,14 +283,14 @@ test('reading turned on in another window: an open conversation shows its cost w
   const client = await it.page('zh');
   const asked = () => client.calls.filter(({ method }) => method === 'modelgo.visionSaid').length;
   await under(client, 1, usage);
-  assert.equal(asked(), 1);
+  await until(() => asked() === 1, 'the first question');
   await under(client, 1, usage);
   await new Promise((done) => { setTimeout(done, 100); });
   assert.equal(asked(), 1, 'off: nothing more within a turn, and nothing by itself');
   config(true);
   it.start(2);
   await it.chat(undefined, { model: BLIND, messages: [message('m', 'p')] });
-  const said = (await under(client, 2, usage)).text();
+  const said = (await under(client, 2, usage, /看了/)).text();
   assert.equal(asked(), 2);
   assert.match(said, /gpt-5 看了 1 张/);
   assert.ok(said.includes(`$${((10_000 * 1.25 + 2000 * 1.25 + 100 * 10) / 1e6).toFixed(4)}`), said);
