@@ -79,6 +79,17 @@ test('random sessions: tokens, calls, time and money add up however they are spl
   }
 });
 
+test('a call of ModelGo\'s own that came without its usage is neither free nor without a record: it is counted by itself', () => {
+  const log = new Log('m', { at: NOW - 3_600_000 });
+  log.use('modelgo', 'gpt-5').begin();
+  const none = { usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0 } };
+  const usage = [paid(log, 0.1), paid(log, 0, none), { ...paid(log, undefined, none), uc: 1 }];
+  log.end();
+  const s = summarizeInsight([session(log)], { now: NOW, range: 'all', usage });
+  assert.deepEqual([s.modelgo.unknown, s.modelgo.unpriced, s.modelgo.money], [s.modelgo.calls - 1, 0, [{ currency: 'USD', cost: 0.1 }]]);
+  assert.equal(s.modelgo.calls, 3);
+});
+
 test('money: what ModelGo\'s own calls cost comes from the usage record, by currency; the others are compared one by one', () => {
   const log = new Log('m', { at: NOW - 3_600_000 });
   log.use('openrouter', HALF).begin().reply({ usage: { inputTokens: 1e6, outputTokens: 0 } }).reply({ usage: { inputTokens: 0, outputTokens: 0 } });

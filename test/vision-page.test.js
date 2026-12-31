@@ -124,14 +124,20 @@ test('under a reply: who looked, for how much, what cost nothing and what was no
   }
 });
 
-test('under a reply: a call that failed but was charged says what it cost; what another conversation paid for cost nothing', async () => {
+test('under a reply: a call that failed but was charged says what it cost; only what was found already read cost nothing', async () => {
   const time = Date.UTC(2026, 11, 26, 5);
   const call = (outputTokens) => ({ u: 2, at: time, m: EYE, usage: { inputTokens: outputTokens ? 1000 : 0, outputTokens } });
   const sum = (more) => ({ u: 2, by: EYE, read: 0, kept: 0, failed: {}, most: 10, ...more });
   const cases = [
     [[call(1000), sum({ failed: { empty: 1 } })], /看图： 没看成，但看图模型已经收费：约 \$0\.0004[\s\S]*1 张图没看成：看图模型没有给出内容/, /Pictures: +not read, but the model that looks was paid: about \$0\.0004/],
     [[call(1000), call(1000), sum({ read: 1, failed: { empty: 1 } })], /看了 1 张 · 约 \$0\.0008（含没看成但已收费的）/, /looked at 1 · about \$0\.0008 \(with what failed but was charged\)/],
-    [[sum({ read: 1 })], /看了 1 张 · 没有再花钱/, /looked at 1 · at no further cost/],
+    // Without a word on what it used, whether anyone paid is not known.
+    [[sum({ read: 1 })], /^(?!.*没有再花钱).*看了 1 张 · 费用未知/, /^(?!.*(no further|no cost)).*looked at 1 · Cost unknown/],
+    [[{ ...call(0), unknown: true }, sum({ read: 1 })], /看了 1 张 · 费用未知/, /looked at 1 · Cost unknown/],
+    [[call(1000), { ...call(0), unknown: true }, sum({ read: 2 })], /看了 2 张 · 约 \$0\.0004 · 另有 1 次调用费用未知，可能已收费/, /looked at 2 · about \$0\.0004 · 1 more call at an unknown cost, possibly charged/],
+    [[{ ...call(0), unknown: true }, sum({ failed: { timeout: 1 } })], /没看成，费用未知，可能已收费[\s\S]*看图用时太久/, /not read; cost unknown, possibly charged[\s\S]*took too long/],
+    [[sum({ kept: 1 })], /1 张用了之前的识别结果，没有再花钱/, /1 already described earlier, at no cost/],
+    [[sum({ by: '', failed: { off: 2, moved: 1 } })], /2 张图没看成：看图已关闭，图片没有发出去[\s\S]*1 张图没看成：看图模型已更换，图片没有发给原来的模型/, /2 pictures were not read: picture reading was turned off before sending[\s\S]*1 picture was not read: another model was chosen/],
     [[call(0), sum({ failed: { funds: 1 } })], /^(?!.*(收费|没有价格数据)).*1 张图没看成：余额或额度不够看这张图。补足后重新发送.*被其他进行中的请求占用，等它们结束再发/s, /^(?!.*(was paid|no price)).*1 picture was not read: your balance.*wait until they have finished/s],
   ];
   for (const [rows, zh, en] of cases) for (const [lang, words] of [['zh', zh], ['en', en]]) {

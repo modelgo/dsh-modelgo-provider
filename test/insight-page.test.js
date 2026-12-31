@@ -177,6 +177,13 @@ test('nothing to compare is said in words, never as an amount', async () => {
   assert.doesNotMatch(dearer, /Estimated savings/);
 });
 
+test('ModelGo calls at an unknown cost stand beside what the priced ones came to, and are not among them', async () => {
+  for (const [lang, more] of [['zh', '已计价 5 次 · ≈ $2.00另有 3 次调用费用未知，可能已收费'], ['en', '5 priced calls · ≈ $2.003 more calls at an unknown cost, possibly charged']]) {
+    const { box, words } = await open(lang, { answer: (name, payload) => (name === 'insight' ? { ...data.answer(name, payload), modelgo: { calls: 9, unpriced: 1, unknown: 3, money: [{ currency: 'USD', cost: 2 }] } } : undefined) });
+    assert.ok(words(box('saving')).replaceAll(' ', '').includes(more.replaceAll(' ', '')), words(box('saving')));
+  }
+});
+
 test('a session card says what ModelGo would save, and as plainly what it would cost more', async () => {
   for (const [lang, more, less] of [['en', /≈ \$1\.50 more/, /Saving ≈ \$2\.25/], ['zh', /增加 ≈ \$1\.50/, /节省 ≈ \$2\.25/]]) {
     const money = (saved) => [{ currency: 'USD', calls: 1, official: 5, modelgo: 5 - saved, saved }];

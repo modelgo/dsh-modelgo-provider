@@ -8,7 +8,7 @@ import test from 'node:test';
 import { loadClient } from './support/browser.js';
 import { page } from './support/voice-page.js';
 
-const { ZH, EN, VOICE, CHECKS, ANSWERS, ANSWER_CARD } = loadClient({ expose: ['ZH', 'EN', 'VOICE', 'CHECKS', 'ANSWERS', 'ANSWER_CARD'] }).exposed;
+const { ZH, EN, VOICE, CHECKS, ANSWERS, ANSWER_CARD, UNKNOWN } = loadClient({ expose: ['ZH', 'EN', 'VOICE', 'CHECKS', 'ANSWERS', 'ANSWER_CARD', 'UNKNOWN'] }).exposed;
 const FOREIGN = { zh: /[ぁ-んァ-ヶ가-힣]/, en: /[ぁ-んァ-ヶ가-힣一-龥]/, ja: /[가-힣]/, ko: /[ぁ-んァ-ヶ一-龥]/ };
 
 const kind = (value) => (Array.isArray(value) ? 'list' : value === null ? 'null' : typeof value);
@@ -68,6 +68,10 @@ test('the comparison of answers says everything in four languages, and its card 
   for (const lang of ['zh', 'en', 'ja', 'ko']) { compare(ANSWERS.zh, ANSWERS[lang], lang); whole(ANSWERS[lang], lang); }
   compare(ANSWER_CARD.zh, ANSWER_CARD.en, 'en');
   for (const lang of ['zh', 'en']) whole(ANSWER_CARD[lang], lang);
+});
+
+test('calls at an unknown cost, and pictures that were not sent, are told in four languages', () => {
+  for (const lang of ['zh', 'en', 'ja', 'ko']) { compare(UNKNOWN.zh, UNKNOWN[lang], lang); whole(UNKNOWN[lang], lang); }
 });
 
 test('why a call did not start or stopped working: every reason is shown in the page\'s language with its own words, and no two say the same', async () => {

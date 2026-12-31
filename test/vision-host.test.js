@@ -61,7 +61,8 @@ const withPlugin = (vision, run, { llm, extra, offline } = {}) => async () => {
   it.sees = async () => Object.fromEntries((await plugin.adapter.listModels('modelgo')).map((m) => [m.id, m.inputModalities.includes('image')]));
   // The page has been opened: every plugin has loaded.
   if (vision?.enabled) await plugin.call('vision');
-  try { await run(it); } finally { await plugin.dispose(); gateway.close(); }
+  // What is still being written must not land in the next test's folder: this answer waits for it.
+  try { await run(it); } finally { await plugin.call('visionSaid', { sessionId: 's' }); await plugin.dispose(); gateway.close(); }
 };
 let n = 0;
 const message = (words, ...ids) => ({ id: `m${n += 1}`, role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: words }, ...ids.map((attachmentId) => ({ type: 'image', attachment: { attachmentId, name: 'a.png', width: 10, height: 10 } }))] });
@@ -321,6 +322,103 @@ test('another plugin that cannot say what it has is asked again, and the page sa
   assert.equal((await it.plugin.call('vision')).value.unsure, undefined);
   assert.equal((await it.sees())[BLIND], true);
 }, { offline: true }));
+
+const ten = () => message('private', ...Array.from({ length: 10 }, (_, i) => `p${i}`));
+const got = (it, model) => it.sent.filter((o) => o.model === model);
+const failedIn = async (it) => (await it.plugin.call('visionSaid', { sessionId: 's' })).value.rows.filter((row) => row.by !== undefined).map(({ read, kept, failed }) => ({ read, kept, failed }));
+
+test('turned off between preparing a call and sending it: neither the picture nor the words reach the seeing model, and the other one answers without the picture', withPlugin({ enabled: true }, async (it) => {
+  it.plugin.fire('session/event', { id: 's' }, { type: 'turn/start', data: { turn: 1 } });
+  const { stream } = await it.plugin.adapter.prepareCall('modelgo', BLIND);
+  it.configure({ enabled: false });
+  const chunks = [];
+  for await (const chunk of await stream({ provider: 'modelgo', model: BLIND, sessionId: 's', messages: [message('NEW PRIVATE', 'p')] })) chunks.push(chunk);
+  assert.equal(chunks[0].text, `answer of ${BLIND}`);
+  assert.deepEqual(it.sent.map((o) => [o.model, pictures(o)]), [[BLIND, 0]]);
+  assert.match(JSON.stringify(it.sent[0].messages), /turned picture reading off before it was sent/);
+  assert.deepEqual(await failedIn(it), [{ read: 0, kept: 0, failed: { off: 1 } }]);
+  // The older way into the adapter: DSH had let the picture in while reading was on.
+  it.sent.length = 0;
+  await it.ask({ messages: [message('again', 'q')] }, false);
+  assert.deepEqual(it.sent.map((o) => [o.model, pictures(o)]), [[BLIND, 0]]);
+  assert.match(JSON.stringify(it.sent[0].messages), /turned picture reading off before it was sent/);
+}));
+
+test('another seeing model chosen between preparing a call and sending it: the one before gets nothing, the one chosen now reads', withPlugin({ enabled: true, model: EYE }, async (it) => {
+  const { stream } = await it.plugin.adapter.prepareCall('modelgo', BLIND);
+  it.configure({ enabled: true, model: SEES });
+  for await (const chunk of await stream({ provider: 'modelgo', model: BLIND, sessionId: 's', messages: [message('q', 'p')] })) assert.ok(chunk);
+  assert.deepEqual(it.sent.map((o) => [o.model, pictures(o)]), [[SEES, 1], [BLIND, 0]]);
+}));
+
+for (const [what, next, why] of [['turned off', { enabled: false }, 'off'], ['another seeing model chosen', { enabled: true, model: SEES }, 'moved']]) {
+  test(`${what} with four of ten pictures on their way: no other one is sent, those four are used and counted, and none is given up for good`, withPlugin({ enabled: true, model: EYE }, async (it) => {
+    it.plugin.fire('session/event', { id: 's' }, { type: 'turn/start', data: { turn: 1 } });
+    let go;
+    const hold = new Promise((done) => { go = done; });
+    it.say = async (model) => { if (model === EYE) await hold; return `answer of ${model}`; };
+    const asked = ten();
+    const run = it.ask({ messages: [asked] });
+    await until(() => got(it, EYE).length === 4, 'four on their way');
+    it.configure(next);
+    go();
+    const chunks = await run;
+    assert.equal(chunks[0].text, `answer of ${BLIND}`, 'the answer comes all the same');
+    assert.deepEqual([got(it, EYE).length, got(it, SEES).length, pictures(it.sent.at(-1))], [4, 0, 0]);
+    assert.equal(JSON.stringify(it.sent.at(-1).messages).split('looked at it for you').length - 1, 4);
+    assert.deepEqual(await failedIn(it), [{ read: 4, kept: 0, failed: { [why]: 6 } }]);
+    await until(() => usage().filter((row) => row.m === EYE && row.i === 100).length === 4, 'the four records');
+    // Still the same turn and on again with the first model: only the six are read, and nothing says that they failed.
+    it.configure({ enabled: true, model: EYE });
+    await it.ask({ messages: [asked] });
+    assert.equal(got(it, EYE).length, 10);
+    assert.doesNotMatch(JSON.stringify(it.sent.at(-1).messages), /not read/);
+  }));
+}
+
+test('turned off while the seeing model is looked up, or while its request is being written: it does not leave, and is no call', withPlugin({ enabled: true, model: EYE }, async (it) => {
+  const { adapter } = it.plugin;
+  const before = adapter.bind;
+  let step;
+  const left = [];
+  const begun = [];
+  // The wire as the SDK uses it: the request is written, shown to the plugin, and goes out.
+  const wire = { async *stream(model, _context, options) {
+    let end = { kind: 'stop' };
+    try { if (step === 'written') it.configure({ enabled: false }); await options.onPayload({ model: model.id }, model); left.push(model.id); yield { type: 'text-delta', text: 'notes' }; } catch (error) { end = { kind: 'error', failure: { code: 'PI_AI_ERROR', message: error.message } }; }
+    yield { type: 'usage', usage: { inputTokens: 0, outputTokens: 0 } };
+    yield { type: 'finish', reason: end };
+  } };
+  wire.streamSimple = wire.stream;
+  globalThis.mockWireApis = { completions: wire, responses: wire, messages: wire };
+  try {
+    adapter.bound.clear();
+    adapter.bind = async (...args) => {
+      const bound = await before(...args);
+      const { eyes } = bound;
+      const look = eyes.resolveModel;
+      const { piProvider } = eyes.config.profiles().get('modelgo');
+      Object.assign(eyes, {
+        resolveModel: async (...asked) => { const info = await look(...asked); if (step === 'looked up') it.configure({ enabled: false }); return info; },
+        stream: async function* stream(options) { begun.push(step); const model = piProvider.models.find((one) => one.id === options.model); yield* piProvider.api[model.api].stream(model, options, {}); },
+      });
+      return bound;
+    };
+    for (step of ['looked up', 'written', 'left alone']) {
+      it.configure({ enabled: true, model: EYE });
+      const had = usage().length;
+      await it.ask({ messages: [message(step, step)] });
+      assert.equal(pictures(it.sent.at(-1)), 0, step);
+      if (step === 'left alone') break;
+      assert.deepEqual(left, [], step);
+      assert.match(JSON.stringify(it.sent.at(-1).messages), /turned picture reading off before it was sent/, step);
+      await until(() => usage().length === had + 1, 'the answer to be recorded');
+      assert.equal(usage().some((row) => row.m === EYE), false, `${step}: what never left is no call`);
+    }
+    assert.deepEqual(left, [EYE], 'left on, it goes');
+    assert.deepEqual(begun, ['written', 'left alone'], 'turned off before the call, it is not even begun');
+  } finally { delete globalThis.mockWireApis; }
+}));
 
 const other = { listProviders: () => [{ id: 'modelgo' }, { id: 'x', name: 'ModelGo (with vision)' }], listModels: async (id) => (id === 'x' ? [{ id: BLIND, inputModalities: ['text', 'image'] }] : []) };
 test('another plugin that already does this is left alone until the user chooses', withPlugin({ enabled: true }, async (it) => {
