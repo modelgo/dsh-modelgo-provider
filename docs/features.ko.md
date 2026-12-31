@@ -31,7 +31,7 @@ ModelGo는 요청을 보내기 전에 비용을 미리 잡아 두고, 쓰지 않
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-models-en-dark.png">
-  <img alt="ModelGo 페이지의 Models 탭. 상단에 연결 상태, 가려진 키, Replace key, Console. 음성 통화를 켤 수 있다고 알려 주는 작은 줄. 가격 출처, 통화, 가격이 있는 모델 수, 읽은 시각을 알려 주는 줄. Pick by use에는 Coding용 모델 세 개가 있고 각각 점수, 작업당 비용, 가격, New chat 표시. 그 아래 검색창, 필터, By discount. 펼쳐진 Claude 그룹의 각 행에 모델 이름, 입력과 출력 종류를 나타내는 아이콘, ModelGo 가격, 스위치. 할인이 있는 행에는 할인 배지도 표시" src="images/screenshot-models-en-light.png" width="100%">
+  <img alt="ModelGo 페이지의 Models 탭. 상단에 연결 상태, 가려진 키, Replace key, Console. 음성 통화를 켤 수 있다고 알려 주는 작은 줄. “Pictures for models that cannot see”와 “Compare answers” 카드 두 개(모두 꺼짐). 가격 출처, 통화, 가격이 있는 모델 수, 읽은 시각을 알려 주는 줄. Pick by use에는 Coding용 모델 세 개가 있고 각각 점수, 작업당 비용, 가격, New chat 표시. 그 아래 검색창, 필터, By discount. 펼쳐진 Claude 그룹의 각 행에 모델 이름, 입력과 출력 종류를 나타내는 아이콘, ModelGo 가격, 스위치. 할인이 있는 행에는 할인 배지도 표시" src="images/screenshot-models-en-light.png" width="100%">
 </picture>
 
 ## 용도별로 고르기

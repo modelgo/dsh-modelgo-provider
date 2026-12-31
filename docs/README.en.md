@@ -23,7 +23,7 @@ Desktop app: **Plugins → Add plugin**, enter `@model-go/dsh-modelgo-provider`.
 Command line:
 
 ```sh
-dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.15.1
+dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.16.0
 ```
 
 Use `--profile tui` or `--profile headless` for those profiles.
@@ -94,7 +94,7 @@ export MODELGO_API_KEY=mgk_...
 <td width="50%" align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-models-en-dark.png">
-  <img alt="The Models tab of the ModelGo page: the connection, the masked key, Replace key and Console at the top; one small line says voice calls can be turned on; the next names the price source, currency, how many models are priced and when they were read; Pick by use lists three models for Coding, each with its score, cost per task, price and New chat; then a search box, the filters and By discount; the Claude group is open, each row showing the model, icons for what it takes and gives, the ModelGo price and a switch, and a discounted one also the discount badge" src="images/screenshot-models-en-light.png" width="100%">
+  <img alt="The Models tab of the ModelGo page: the connection, the masked key, Replace key and Console at the top; one small line says voice calls can be turned on; two cards, Pictures for models that cannot see and Compare answers, both switched off; the next line names the price source, currency, how many models are priced and when they were read; Pick by use lists three models for Coding, each with its score, cost per task, price and New chat; then a search box, the filters and By discount; the Claude group is open, each row showing the model, icons for what it takes and gives, the ModelGo price and a switch, and a discounted one also the discount badge" src="images/screenshot-models-en-light.png" width="100%">
 </picture>
 <br><sub>Models grouped by vendor: choose which appear, and rename them</sub>
 </td>

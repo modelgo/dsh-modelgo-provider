@@ -31,7 +31,7 @@ ModelGo はリクエストの送信前に料金を確保し、使わなかった
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-models-en-dark.png">
-  <img alt="ModelGo ページの Models タブ。上部に接続状態、伏せ字のキー、Replace key、Console。音声通話をオンにできることを示す小さな行。価格の出典、通貨、価格のあるモデル数、読み取り時刻を示す行。Pick by use には Coding 向けの 3 モデルがあり、それぞれにスコア、タスクあたりの費用、価格、New chat。その下に検索欄、フィルター、By discount。開いた Claude グループの各行に、モデル名、入力と出力の種類を示すアイコン、ModelGo 価格、スイッチ。割引のある行には割引バッジも表示" src="images/screenshot-models-en-light.png" width="100%">
+  <img alt="ModelGo ページの Models タブ。上部に接続状態、伏せ字のキー、Replace key、Console。音声通話をオンにできることを示す小さな行。「Pictures for models that cannot see」と「Compare answers」の二つのカード（どちらもオフ）。価格の出典、通貨、価格のあるモデル数、読み取り時刻を示す行。Pick by use には Coding 向けの 3 モデルがあり、それぞれにスコア、タスクあたりの費用、価格、New chat。その下に検索欄、フィルター、By discount。開いた Claude グループの各行に、モデル名、入力と出力の種類を示すアイコン、ModelGo 価格、スイッチ。割引のある行には割引バッジも表示" src="images/screenshot-models-en-light.png" width="100%">
 </picture>
 
 ## 用途で選ぶ
