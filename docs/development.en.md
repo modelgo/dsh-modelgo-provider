@@ -21,7 +21,7 @@ Every run ends with a list that needs checking by hand: official prices typed in
 
 ## DSH versions checked
 
-CI runs the plugin on 0.2.1-rc.2, 0.2.2-rc.1, 0.2.2-rc.5, 0.2.3-alpha.4, 0.3.0-rc.2, 0.4.0-alpha.1 and 0.4.1-alpha.1. 0.4.x was checked on 0.4.0-alpha.1, 0.4.0-rc.2 and 0.4.1-alpha.1.
+CI runs the plugin on 0.2.1-rc.2, 0.2.2-rc.1, 0.2.2-rc.5, 0.2.3-alpha.4, 0.3.0-rc.2, 0.4.0-alpha.1 and 0.4.1-alpha.2. 0.4.x was checked on 0.4.0-alpha.1, 0.4.0-rc.2 and 0.4.1-alpha.2.
 
 ## Redrawing the banner
 
