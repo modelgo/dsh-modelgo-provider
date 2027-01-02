@@ -51,6 +51,7 @@ test('isChatModel needs text-only output and, when known, a chat protocol', () =
   assert.equal(isChatModel({ id: 'x', output: ['text'], protocols: ['openai_responses', 'anthropic_messages'] }), true);
   assert.equal(isChatModel({ id: 'text-embedding-3-large' }), false);
   assert.equal(isChatModel({ id: 'qwen3-max' }), true);
+  assert.equal(isChatModel({ id: 'x', output: ['text'], protocols: ['toString'] }), false, 'an inherited name is not a chat protocol');
 });
 
 test('protocols are read once per chat candidate and attached to the list', async () => {
