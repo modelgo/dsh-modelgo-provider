@@ -253,3 +253,13 @@ test('a field given in both is the manual one, whole: nested keys are not merged
   });
   assert.deepEqual(merged.a, { reasoning: true, thinkingLevelMap: { medium: null, high: 'max' }, compat: { supportsStore: false, thinkingFormat: 'zai' } });
 });
+
+test('a model id that names an Object.prototype member is an unknown model, not a NaN cap', () => {
+  for (const id of ['constructor', 'toString', '__proto__']) {
+    const { model, ceiling } = resolveModel(site, { id });
+    assert.equal(model.contextWindow, DEFAULT_CONTEXT_WINDOW, id);
+    assert.equal(model.maxTokens, DEFAULT_MAX_TOKENS, id);
+    assert.equal(ceiling, 128000, id);
+  }
+  assert.equal(pickApi('some-model', ['toString']), undefined);
+});
